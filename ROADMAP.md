@@ -40,10 +40,11 @@ infrastructure, not merely visual polish.
 Potential directions include focused file conversion, batch processing,
 verifiable PDF sanitization, and local OCR where it supports a validated
 workflow. Broad catalogs and standalone feature parity are lower priorities.
-LocalFiles may also explore file-first workflow discovery, where selected files
-help surface relevant local actions instead of requiring users to choose a tool
-up front. Scope and sequencing will depend on real usage, browser constraints,
-trust requirements, and maintenance cost.
+LocalFiles may also continue investigating file-first workflow discovery as a
+way to reduce workflow-selection friction, but that direction remains
+exploratory. Scope and sequencing will depend on real usage, browser
+constraints, trust requirements, explicit user control, accessibility, and
+maintenance cost.
 
 ## Explore: Capabilities That Need Research
 

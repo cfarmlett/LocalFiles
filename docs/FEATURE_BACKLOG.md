@@ -102,22 +102,24 @@ context.
 
 **Depends on:** PDF-THUMB-001
 
-### FILE-WS-001: Universal File Intake and Workflow Discovery
+### FILE-WS-001: File-First Workflow Discovery
 
-**Status:** Candidate
+**Status:** Investigating
 
-Explore whether users should be able to drag supported files anywhere onto the
-page, with the page itself acting as a file intake target, and then choose from
-compatible local workflows based on file type, file count, and available
-capabilities. The goal would be to reduce uncertainty about where files belong
-while preserving simpler discovery across PDF tools and possible future file
-categories.
+Investigate whether selected files can help users discover compatible local
+workflows without requiring them to choose a tool first. The desired outcome is
+lower workflow-selection friction and clearer discovery across PDF tools and
+possible future file categories.
 
-This is a product direction candidate, not an approved architecture. It should
-preserve the workspace model, direct workflow navigation, workflow-specific
-upload controls, explicit workflow selection, local processing, predictable user
-control, accessibility, and clear workflow outcomes before moving into
-implementation planning.
+Possible mechanisms include broader file intake, contextual workflow
+suggestions, or workflow switching, but those mechanisms are not product goals
+by themselves. This is not an approved architecture, and implementation
+planning should wait until the interaction model is validated.
+
+Before moving into implementation planning, confirm that the approach preserves
+the workspace model, direct workflow navigation, workflow-specific upload
+controls, explicit workflow selection, local processing, predictable user
+control, accessibility, and clear workflow outcomes.
 
 ## New Local Capabilities
 

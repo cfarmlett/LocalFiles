@@ -225,9 +225,12 @@ surface relevant workflows from that context. For example, one PDF might expose
 single-document PDF actions, multiple PDFs might expose merge-oriented actions,
 and future image support might expose image-specific actions.
 
-This direction is exploratory. If pursued, it should clarify rather than hide
-the available workflow, preserve explicit user choice, avoid surprising
-automation, and remain consistent with the current workspace model.
+This direction is exploratory. The desired outcome is reduced
+workflow-selection friction; universal intake, recommendations, workflow
+switching, and unified editing surfaces are possible mechanisms, not validated
+requirements. If pursued, it should clarify rather than hide the available
+workflow, preserve explicit user choice, avoid surprising automation, and
+remain consistent with the current workspace model.
 
 ---
 
