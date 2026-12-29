@@ -218,19 +218,16 @@ As additional categories are added, separate workspaces may be appropriate.
 
 Within a category, maintaining a unified workflow experience is preferred.
 
-## Possible Future Direction: File-First Entry
+## File-First Entry
 
-LocalFiles may eventually let users start by loading one or more files and then
-surface relevant workflows from that context. For example, one PDF might expose
-single-document PDF actions, multiple PDFs might expose merge-oriented actions,
-and future image support might expose image-specific actions.
+Users can start by choosing files and then pick from the tools that suit them.
+One PDF leads to single-document tools, and several PDFs also lead to Merge.
+Choosing a tool first remains equally supported.
 
-This direction is exploratory. The desired outcome is reduced
-workflow-selection friction; universal intake, recommendations, workflow
-switching, and unified editing surfaces are possible mechanisms, not validated
-requirements. If pursued, it should clarify rather than hide the available
-workflow, preserve explicit user choice, avoid surprising automation, and
-remain consistent with the current workspace model.
+File-first entry exists to reduce workflow-selection friction. Changes to it
+should clarify rather than hide the available workflows, preserve explicit user
+choice, avoid surprising automation, and stay consistent with the workspace
+model. A unified editing surface is a separate idea that has not been validated.
 
 ---
 

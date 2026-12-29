@@ -12,6 +12,8 @@ Statuses:
 - **Planned**: selected for the next suitable implementation window.
 - **Candidate**: useful idea that has not been scheduled.
 - **Investigating**: blocked on feasibility, trust, or product research.
+- **Implemented**: built and reviewed, but not yet released. Move the outcome to
+  the release history once it ships.
 - **Deferred**: intentionally postponed until the product or architecture
   matures.
 
@@ -104,22 +106,24 @@ context.
 
 ### FILE-WS-001: File-First Workflow Discovery
 
-**Status:** Investigating
+**Status:** Implemented
 
-Investigate whether selected files can help users discover compatible local
-workflows without requiring them to choose a tool first. The desired outcome is
-lower workflow-selection friction and clearer discovery across PDF tools and
-possible future file categories.
+The investigation succeeded: users can choose files first, see the tools that
+suit them, and keep the same files while moving between tools. Choosing a tool
+first still works, and when several files are selected, a tool that takes one PDF
+asks which to use. Processing stays local.
 
-Possible mechanisms include broader file intake, contextual workflow
-suggestions, or workflow switching, but those mechanisms are not product goals
-by themselves. This is not an approved architecture, and implementation
-planning should wait until the interaction model is validated.
+Known limitations, none of which block release:
 
-Before moving into implementation planning, confirm that the approach preserves
-the workspace model, direct workflow navigation, workflow-specific upload
-controls, explicit workflow selection, local processing, predictable user
-control, accessibility, and clear workflow outcomes.
+- If a second file finishes opening while a single-PDF tool is using the only
+  one available, the tool asks which PDF to use and keyboard focus is lost. Work
+  returns when the first PDF is chosen again.
+- The same question can appear briefly when an older file opens before the one
+  just picked.
+- While other files are opening, a file that cannot be read may be reported both
+  in the tool and above it.
+- Cancelling discards the result, but the PDF work already started still runs to
+  its end in the background.
 
 ## New Local Capabilities
 

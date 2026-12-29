@@ -58,17 +58,18 @@ The main boundary is `PdfAdapter`. Application code depends on the interface;
 
 ## Where Relevant Code Lives
 
-| Area                     | Location                                                                          | Responsibility                                          |
-| ------------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| App shell and navigation | `apps/web/src/App.tsx`                                                            | Page composition, navigation, privacy copy              |
-| PDF tool screens         | `apps/web/src/*Page.tsx`                                                          | File input, browser state, validation feedback, actions |
-| Workflow planning        | `apps/web/src/*Workflow.ts`                                                       | Mostly pure requests, plans, and output names           |
-| Shared browser helpers   | `apps/web/src/ExportResultPanel.tsx`, `asyncOperationToken.ts`, `pdfObjectUrl.ts` | Export UI and transient resource lifecycle              |
-| Split ZIP generation     | `apps/web/src/splitZip.ts`                                                        | Local ZIP32 creation and limits                         |
-| Domain rules             | `packages/core/src/index.ts`                                                      | Shared types and page-range logic                       |
-| PDF processing           | `packages/pdf/src/index.ts`                                                       | Adapter contracts and local PDF operations              |
-| Shared UI                | `packages/ui/src/index.tsx`                                                       | Small app-shell components                              |
-| Tests                    | colocated `*.test.*`, `tests/e2e`, `tests/smoke.test.ts`                          | Unit, component, browser, and workspace coverage        |
+| Area                     | Location                                                                                    | Responsibility                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| App shell and navigation | `apps/web/src/App.tsx`                                                                      | Page composition, navigation, privacy copy               |
+| PDF tool screens         | `apps/web/src/*Page.tsx`                                                                    | File input, browser state, validation feedback, actions  |
+| Shared file selection    | `apps/web/src/fileWorkspace.ts`, `useFileWorkspace.ts`, `carriedFiles.ts`, `toolCatalog.ts` | Files chosen before a tool, and how they follow the user |
+| Workflow planning        | `apps/web/src/*Workflow.ts`                                                                 | Mostly pure requests, plans, and output names            |
+| Shared browser helpers   | `apps/web/src/ExportResultPanel.tsx`, `asyncOperationToken.ts`, `pdfObjectUrl.ts`           | Export UI and transient resource lifecycle               |
+| Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
+| Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
+| PDF processing           | `packages/pdf/src/index.ts`                                                                 | Adapter contracts and local PDF operations               |
+| Shared UI                | `packages/ui/src/index.tsx`                                                                 | Small app-shell components                               |
+| Tests                    | colocated `*.test.*`, `tests/e2e`, `tests/smoke.test.ts`                                    | Unit, component, browser, and workspace coverage         |
 
 Each application and package directory has a short README for its local
 boundary. Use those before adding package-level prose here.
