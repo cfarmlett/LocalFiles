@@ -1,5 +1,7 @@
 import { PDFDict, PDFDocument, PDFName, degrees } from "pdf-lib";
 
+import { createPageExtractor } from "./extractPages";
+
 export type PdfDocumentMetadata = Readonly<{
   pageCount: number;
   pageRotations?: readonly number[];
@@ -110,6 +112,7 @@ export class LocalPdfAdapter implements PdfAdapter {
 
     const sourceDocument = await loadPdfDocument(request.document);
     const pageCount = sourceDocument.getPageCount();
+    const extractPages = createPageExtractor(sourceDocument);
 
     return Promise.all(
       request.ranges.map(async (range) => {
@@ -120,14 +123,7 @@ export class LocalPdfAdapter implements PdfAdapter {
           );
         }
 
-        const splitDocument = await PDFDocument.create();
-        const pageIndexes = rangeToPageIndexes(range);
-        const copiedPages = await splitDocument.copyPages(
-          sourceDocument,
-          pageIndexes,
-        );
-
-        copiedPages.forEach((page) => splitDocument.addPage(page));
+        const splitDocument = await extractPages(rangeToPageIndexes(range));
 
         return splitDocument.save();
       }),
@@ -201,13 +197,8 @@ export class LocalPdfAdapter implements PdfAdapter {
     const keptPageIndexes = sourceDocument
       .getPageIndices()
       .filter((pageIndex) => !pagesToDelete.has(pageIndex + 1));
-    const outputDocument = await PDFDocument.create();
-    const copiedPages = await outputDocument.copyPages(
-      sourceDocument,
-      keptPageIndexes,
-    );
-
-    copiedPages.forEach((page) => outputDocument.addPage(page));
+    const extractPages = createPageExtractor(sourceDocument);
+    const outputDocument = await extractPages(keptPageIndexes);
 
     return outputDocument.save();
   }

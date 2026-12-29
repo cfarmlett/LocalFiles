@@ -67,7 +67,7 @@ The main boundary is `PdfAdapter`. Application code depends on the interface;
 | Shared browser helpers   | `apps/web/src/ExportResultPanel.tsx`, `asyncOperationToken.ts`, `pdfObjectUrl.ts`           | Export UI and transient resource lifecycle               |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
-| PDF processing           | `packages/pdf/src/index.ts`                                                                 | Adapter contracts and local PDF operations               |
+| PDF processing           | `packages/pdf/src/index.ts`, `extractPages.ts`                                              | Adapter contracts and local PDF operations               |
 | Shared UI                | `packages/ui/src/index.tsx`                                                                 | Small app-shell components                               |
 | Tests                    | colocated `*.test.*`, `tests/e2e`, `tests/smoke.test.ts`                                    | Unit, component, browser, and workspace coverage         |
 
