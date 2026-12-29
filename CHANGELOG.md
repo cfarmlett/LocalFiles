@@ -25,6 +25,8 @@ below.
 - Choose PDFs before choosing a tool: the home page suggests the tools that suit
   the selected files, and the selection follows the user between tools.
 - A More Tools menu for opening any tool directly.
+- Reset tool, in every tool: restores the original pages, order, and settings and
+  keeps the selected files.
 
 ### Fixed
 
@@ -34,6 +36,10 @@ below.
 
 ### Changed
 
+- Clear files replaces each tool's Clear button. It ends the whole session,
+  including work in other tools, and returns to the home page.
+- The Privacy link moves to the Privacy section and marks it, even when it is
+  already in view.
 - Renamed the project from LocalDocs to LocalFiles before public launch,
   including the `localfiles.org` domain, application branding, downloaded file
   naming, and private workspace package scope.

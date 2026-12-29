@@ -26,10 +26,12 @@ import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
+import { ToolResetActions } from "./ToolResetActions";
 
 export type MergePdfPageProps = Readonly<{
   adapter?: PdfAdapter;
   carried?: CarriedFiles;
+  onClearFiles?: () => void;
   onFilesPicked?: FilesPickedHandler;
 }>;
 
@@ -38,11 +40,13 @@ const defaultAdapter = new LocalPdfAdapter();
 export function MergePdfPage({
   adapter = defaultAdapter,
   carried,
+  onClearFiles,
   onFilesPicked,
 }: MergePdfPageProps) {
   const [files, setFiles] = useState<MergeFileItem[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [readingFiles, setReadingFiles] = useState<readonly File[]>([]);
+  const [selectedFiles, setSelectedFiles] = useState<readonly File[]>([]);
   const [isMerging, setIsMerging] = useState(false);
   const [isFileListExpanded, setIsFileListExpanded] = useState(true);
   const [mergeResult, setMergeResult] = useState<MergeResult>();
@@ -51,10 +55,15 @@ export function MergePdfPage({
   const mergeOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
   const isReading = readingFiles.length > 0;
-  const toolFiles = useMemo<readonly ToolFile[]>(
-    () => [...files, ...readingFiles.map((file) => ({ file }))],
-    [files, readingFiles],
-  );
+  // In the order they were selected, not as arranged for merging. That order is
+  // what a reset returns to, and what other tools are given.
+  const toolFiles = useMemo<readonly ToolFile[]>(() => {
+    const heldFiles = [...files, ...readingFiles.map((file) => ({ file }))];
+
+    return selectedFiles.flatMap((selectedFile) =>
+      heldFiles.filter(({ file }) => file === selectedFile),
+    );
+  }, [files, readingFiles, selectedFiles]);
 
   useCarriedFiles({
     carried,
@@ -67,7 +76,7 @@ export function MergePdfPage({
   // Merging uses every selected file, so it waits until all have been opened.
   const canMerge =
     files.length > 0 && !isReading && !isMerging && carried?.isOpening !== true;
-  const canClear =
+  const canReset =
     files.length > 0 ||
     errors.length > 0 ||
     isReading ||
@@ -100,19 +109,20 @@ export function MergePdfPage({
           totalPages > 0 ? `, ${totalPages} total pages` : ""
         }.`;
 
-  function addFiles(selectedFiles: FileList | readonly File[]) {
+  function addFiles(addedFiles: FileList | readonly File[]) {
     const pdfFiles = sortFilesByNaturalFilename(
-      Array.from(selectedFiles).filter((file) => validatePdfFile(file).valid),
+      Array.from(addedFiles).filter((file) => validatePdfFile(file).valid),
     );
 
     clearOutput();
     setErrors(
-      pdfFiles.length < selectedFiles.length ? [unsupportedFilesMessage] : [],
+      pdfFiles.length < addedFiles.length ? [unsupportedFilesMessage] : [],
     );
 
     if (pdfFiles.length > 0) {
       // Files selected earlier may still be opening. They are opened again with
       // the new ones, so that none is left out and their order is kept.
+      setSelectedFiles([...selectedFiles, ...pdfFiles]);
       void openFiles([...readingFiles, ...pdfFiles]);
     }
   }
@@ -167,6 +177,7 @@ export function MergePdfPage({
     );
 
     fileOperations.current.invalidate();
+    setSelectedFiles(carriedFiles);
     setFiles(files.filter((item) => carriedFiles.includes(item.file)));
     setErrors([]);
     setReadingFiles([]);
@@ -211,6 +222,7 @@ export function MergePdfPage({
 
   function clearWorkflow() {
     fileOperations.current.invalidate();
+    setSelectedFiles([]);
     setFiles([]);
     setErrors([]);
     setReadingFiles([]);
@@ -219,11 +231,14 @@ export function MergePdfPage({
     resetInput();
   }
 
-  function startOver() {
+  function resetTool() {
+    const originalFiles = carried?.files ?? toolFiles.map(({ file }) => file);
+
     clearWorkflow();
 
-    if (carried !== undefined) {
-      void openFiles(carried.files);
+    if (originalFiles.length > 0) {
+      setSelectedFiles(originalFiles);
+      void openFiles(originalFiles);
     }
   }
 
@@ -250,9 +265,7 @@ export function MergePdfPage({
         inputRef={inputRef}
         isFileCarried={isCarried}
         multiple
-        onFilesSelected={(selectedFiles) => {
-          addFiles(selectedFiles);
-        }}
+        onFilesSelected={addFiles}
         selectionSummary={selectionSummary}
       />
 
@@ -315,6 +328,9 @@ export function MergePdfPage({
                       setFiles((currentFiles) =>
                         removeMergeFile(currentFiles, file.id),
                       );
+                      setSelectedFiles(
+                        selectedFiles.filter((item) => item !== file.file),
+                      );
                       setErrors([]);
                       clearOutput();
                     }}
@@ -333,14 +349,12 @@ export function MergePdfPage({
         <button disabled={!canMerge} onClick={mergeSelectedFiles} type="button">
           {isMerging ? "Merging..." : "Merge PDFs"}
         </button>
-        <button
-          aria-label={isCarried ? "Start over: Merge PDF" : "Clear Merge PDF"}
-          disabled={!canClear}
-          onClick={isCarried ? startOver : clearWorkflow}
-          type="button"
-        >
-          {isCarried ? "Start over" : "Clear"}
-        </button>
+        <ToolResetActions
+          canReset={canReset}
+          hasFiles={toolFiles.length > 0}
+          onClearFiles={isCarried ? undefined : onClearFiles}
+          onReset={resetTool}
+        />
       </div>
 
       <ExportResultPanel results={downloadableResults} />

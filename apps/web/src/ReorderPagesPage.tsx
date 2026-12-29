@@ -15,6 +15,7 @@ import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
+import { ToolResetActions } from "./ToolResetActions";
 import {
   buildReorderFileItem,
   createDefaultPageOrder,
@@ -30,6 +31,7 @@ import {
 export type ReorderPagesPageProps = Readonly<{
   adapter?: PdfAdapter;
   carried?: CarriedFiles;
+  onClearFiles?: () => void;
   onFilesPicked?: FilesPickedHandler;
 }>;
 
@@ -38,6 +40,7 @@ const defaultAdapter = new LocalPdfAdapter();
 export function ReorderPagesPage({
   adapter = defaultAdapter,
   carried,
+  onClearFiles,
   onFilesPicked,
 }: ReorderPagesPageProps) {
   const [file, setFile] = useState<ReorderFileItem>();
@@ -56,12 +59,13 @@ export function ReorderPagesPage({
   const asyncOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
   const isReading = readingFile !== undefined;
+  const toolFiles = useSingleToolFile(file, readingFile);
 
   useCarriedFiles({
     carried,
     onFilesPicked,
     problems: errors,
-    toolFiles: useSingleToolFile(file, readingFile),
+    toolFiles,
     receiveFiles: (files) => {
       if (files.length === 0) {
         clearWorkflow();
@@ -77,7 +81,7 @@ export function ReorderPagesPage({
     !isReading &&
     !isReordering &&
     !pageOrdersMatch(pages, originalPages);
-  const canClear =
+  const canReset =
     file !== undefined ||
     pages.length > 0 ||
     originalPages.length > 0 ||
@@ -277,11 +281,13 @@ export function ReorderPagesPage({
     setDragTargetPageId(undefined);
   }
 
-  function startOver() {
+  function resetTool() {
+    const files = carried?.files ?? toolFiles.map(({ file }) => file);
+
     clearWorkflow();
 
-    if (carried !== undefined) {
-      void selectFiles(carried.files);
+    if (files.length > 0) {
+      void selectFiles(files);
     }
   }
 
@@ -413,16 +419,12 @@ export function ReorderPagesPage({
         >
           {isReordering ? "Reordering..." : "Reorder Pages"}
         </button>
-        <button
-          aria-label={
-            isCarried ? "Start over: Reorder Pages" : "Clear Reorder Pages"
-          }
-          disabled={!canClear}
-          onClick={isCarried ? startOver : clearWorkflow}
-          type="button"
-        >
-          {isCarried ? "Start over" : "Clear"}
-        </button>
+        <ToolResetActions
+          canReset={canReset}
+          hasFiles={toolFiles.length > 0}
+          onClearFiles={isCarried ? undefined : onClearFiles}
+          onReset={resetTool}
+        />
       </div>
 
       <ExportResultPanel results={downloadableResults} />

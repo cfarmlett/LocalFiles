@@ -310,11 +310,9 @@ async function expectZipUrlRevokedAfterLateInvalidation(
 
     URL.createObjectURL = ((object: Blob | MediaSource) => {
       if (object instanceof Blob && object.type === "application/zip") {
-        document
-          .querySelector<HTMLButtonElement>(
-            '#split button[aria-label="Clear Split PDF"]',
-          )
-          ?.click();
+        Array.from(document.querySelectorAll("#split button"))
+          .find((button) => button.textContent === "Reset tool")
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
         return "blob:stale-split-zip";
       }
@@ -336,8 +334,8 @@ async function expectZipUrlRevokedAfterLateInvalidation(
     .getByRole("button", { name: "Download ZIP" })
     .click();
   await expect(
-    page.locator("#split").getByText("No PDF selected yet."),
-  ).toBeVisible();
+    page.locator("#split").getByRole("region", { name: "Export result" }),
+  ).toHaveCount(0);
   await page.waitForTimeout(50);
 
   const revokedUrls = await page.evaluate(() => {
@@ -477,6 +475,17 @@ async function openToolFromMenu(page: Page, label: string): Promise<void> {
   await expect(toolMenuLink(page, label)).toBeHidden();
 }
 
+/** Clears the files from a tool and checks that this leads back to the start. */
+async function clearFiles(page: Page, toolId: string): Promise<void> {
+  await page.getByRole("button", { name: "Clear files" }).click();
+  await expect(page.locator(".landing h1")).toBeFocused();
+  await expect(page).toHaveURL(/#home$/);
+  await expect(page.locator(`#${toolId}`)).toBeHidden();
+  await expect(
+    page.locator(`#${toolId}`).getByText(/^No PDFs? selected yet\.$/),
+  ).toHaveCount(1);
+}
+
 async function expectOnlyVisibleSections(
   page: Page,
   visibleIds: readonly string[],
@@ -535,7 +544,7 @@ test("the landing page shows no tool interfaces", async ({ page }) => {
 
   await expect(page.getByText("Works with PDFs")).toBeVisible();
   await expect(
-    page.getByText("Your PDFs are not uploaded to a LocalFiles server."),
+    page.getByText("Your files are not uploaded to a LocalFiles server."),
   ).toBeVisible();
   await expectOnlyVisibleSections(page, ["privacy"]);
   await expect(page.locator(".drop-zone:visible")).toHaveCount(0);
@@ -586,6 +595,57 @@ test("the tools menu opens each implemented PDF tool on its own", async ({
   await expectCurrentSection(page, "Privacy");
   await expectDestinationVisible(page, { id: "privacy", label: "Privacy" });
 });
+
+for (const viewport of [
+  { width: 1280, height: 1600 },
+  { width: 390, height: 700 },
+]) {
+  test(`the Privacy link marks the section at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    const heading = page.locator("#privacy-title");
+    const link = page.getByRole("link", { name: "Privacy", exact: true });
+    const note = page.locator("#privacy .privacy-note").first();
+
+    async function expectPrivacyReached(): Promise<void> {
+      await expect(heading).toBeFocused();
+      await expect(heading).toHaveCSS("outline-style", "solid");
+      await expect(note).toHaveCSS("background-color", "rgb(232, 237, 242)");
+      await expectDestinationVisible(page, { id: "privacy", label: "Privacy" });
+    }
+
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(heading).toHaveCSS("outline-style", "none");
+
+    // On the tall screen the section is in view before the link is used.
+    if (viewport.height > 1000) {
+      await expect(page.locator("#privacy")).toBeInViewport({ ratio: 1 });
+    }
+
+    await link.click();
+    await expectPrivacyReached();
+
+    // The address no longer changes, but the link still leads there.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await link.focus();
+    await expect(heading).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("Enter");
+    await expectPrivacyReached();
+    await expect(page).toHaveURL(/#privacy$/);
+
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "Source code" })).toBeFocused();
+
+    // From a tool, going back returns to it.
+    await openToolFromMenu(page, "Rotate Pages");
+    await link.click();
+    await expectPrivacyReached();
+    await page.goBack();
+    await expectCurrentSection(page, "Rotate Pages");
+    await expect(page.locator("#rotate-title")).toBeFocused();
+  });
+}
 
 test("Redact stays reachable by hash but is not offered as a tool", async ({
   page,
@@ -873,9 +933,9 @@ test("Split PDF discards operations invalidated by definition changes", async ({
       (window as typeof window & { __localFilesSplitRequests?: number })
         .__localFilesSplitRequests === 7,
   );
-  await page.getByRole("button", { name: "Clear Split PDF" }).click();
+  await page.getByRole("button", { name: "Reset tool" }).click();
   await resolveDeferredSplit(page, 6, 7);
-  await expect(page.getByText("No PDF selected yet.")).toBeVisible();
+  await expect(page.getByText("replacement.pdf, 2 pages.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Export result" })).toHaveCount(
     0,
   );
@@ -1003,14 +1063,13 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
 
   await generateTwoPageSplit();
   await expectNoStaleZipDownload(page, async () => {
-    await page
-      .locator("#split")
-      .getByRole("button", { name: "Clear Split PDF" })
-      .click();
-    await expect(
-      page.locator("#split").getByText("No PDF selected yet."),
-    ).toBeVisible();
+    await page.getByRole("button", { name: "Reset tool" }).click();
+    await expect(page.getByText("split-source.pdf, 2 pages.")).toBeVisible();
   });
+
+  await generateTwoPageSplit();
+  await expectNoStaleZipDownload(page, () => clearFiles(page, "split"));
+  await openToolFromMenu(page, "Split PDF");
 
   await generateTwoPageSplit();
   await expectNoStaleZipDownload(page, async () => {
@@ -1054,10 +1113,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   await expect(
     page.locator("#split").getByRole("heading", { name: "PDFs Generated" }),
   ).toBeVisible();
-  await page
-    .locator("#split")
-    .getByRole("button", { name: "Clear Split PDF" })
-    .click();
+  await page.getByRole("button", { name: "Reset tool" }).click();
   await splitFileInput.setInputFiles({
     name: "split-source.pdf",
     mimeType: "application/pdf",
@@ -1117,13 +1173,8 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   await expect(
     page.getByText("Enter a positive whole number of pages per file."),
   ).toBeVisible();
-  await page
-    .locator("#split")
-    .getByRole("button", { name: "Clear Split PDF" })
-    .click();
-  await expect(
-    page.locator("#split").getByText("No PDF selected yet."),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Reset tool" }).click();
+  await expect(page.getByText("split-source.pdf, 2 pages.")).toBeVisible();
   await expect(page.locator("#split").getByText("page-1.pdf")).toHaveCount(0);
   await expect(
     page
@@ -1134,6 +1185,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     page.locator("#split").getByRole("radio", { name: "Split every 1 page" }),
   ).toBeChecked();
   await expect(splitIntervalInput).toHaveValue("1");
+  await clearFiles(page, "split");
 
   await openToolFromMenu(page, "Reorder Pages");
   await expectCurrentSection(page, "Reorder Pages");
@@ -1358,13 +1410,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   expect(
     (await readFile(reorderDownloadPath ?? "")).subarray(0, 5).toString(),
   ).toBe("%PDF-");
-  await page
-    .locator("#reorder")
-    .getByRole("button", { name: "Clear Reorder Pages" })
-    .click();
-  await expect(
-    page.locator("#reorder").getByText("No PDF selected yet."),
-  ).toBeVisible();
+  await clearFiles(page, "reorder");
   await expect(
     page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
   ).toHaveCount(0);
@@ -1439,13 +1485,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   expect(
     (await readFile(rotateDownloadPath ?? "")).subarray(0, 5).toString(),
   ).toBe("%PDF-");
-  await page
-    .locator("#rotate")
-    .getByRole("button", { name: "Clear Rotate Pages" })
-    .click();
-  await expect(
-    page.locator("#rotate").getByText("No PDF selected yet."),
-  ).toBeVisible();
+  await clearFiles(page, "rotate");
   await expect(
     page.locator("#rotate").getByRole("link", { name: "Download PDF" }),
   ).toHaveCount(0);
@@ -1533,13 +1573,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   await expect(
     page.locator("#delete").getByRole("link", { name: "Download PDF" }),
   ).toHaveCount(0);
-  await page
-    .locator("#delete")
-    .getByRole("button", { name: "Clear Delete Pages" })
-    .click();
-  await expect(
-    page.locator("#delete").getByText("No PDF selected yet."),
-  ).toBeVisible();
+  await clearFiles(page, "delete");
   await expect(page.locator("#delete").getByText("Kept in output")).toHaveCount(
     0,
   );
@@ -1642,13 +1676,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     "metadata-empty-metadata-removed.pdf",
   );
 
-  await page
-    .locator("#metadata")
-    .getByRole("button", { name: "Clear Remove Metadata" })
-    .click();
-  await expect(
-    page.locator("#metadata").getByText("No PDF selected yet."),
-  ).toBeVisible();
+  await clearFiles(page, "metadata");
   await expect(page.locator("#metadata").getByText("Title")).toHaveCount(0);
 
   await openToolFromMenu(page, "Merge PDF");
@@ -1758,13 +1786,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
 
   expect(downloadedBytes.byteLength).toBeGreaterThan(0);
   expect(downloadedBytes.subarray(0, 5).toString()).toBe("%PDF-");
-  await page
-    .locator("#merge")
-    .getByRole("button", { name: "Clear Merge PDF" })
-    .click();
-  await expect(
-    page.locator("#merge").getByText("No PDFs selected yet."),
-  ).toBeVisible();
+  await clearFiles(page, "merge");
   await expect(page.locator("#merge").getByText("first.pdf")).toHaveCount(0);
   await expect(
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),

@@ -1,31 +1,30 @@
 # LocalFiles Privacy and Processing Model
 
-LocalFiles is designed so that you can work with PDFs without sending the
-documents to a document-processing server.
+LocalFiles is designed so that you can work with your files without sending them
+to a document-processing server.
 
 ## What Happens to a Document
 
-When you choose a PDF, the LocalFiles application reads and processes it in your
+When you choose a file, the LocalFiles application reads and processes it in your
 browser. The implemented Merge, Split, Reorder Pages, Rotate Pages, Delete
 Pages, and Metadata Removal tools operate in browser memory.
 
 The basic flow is:
 
 ```text
-Your PDF -> Browser memory -> Local processing -> Download you choose
+Your file -> Browser memory -> Local processing -> Download you choose
 ```
 
-LocalFiles does not upload the selected PDF, its contents, its filename, or its
+LocalFiles does not upload your files, their contents, their names, or their
 metadata to a LocalFiles server. Generated PDFs and ZIP files are prepared in
 the browser and saved only when you choose to download them.
 
 ## Network Activity
 
 Your browser must download the LocalFiles HTML, CSS, and JavaScript files when
-you open the hosted site. Those normal page requests do not contain your
-documents.
+you open the hosted site. Those normal page requests do not contain your files.
 
-The current application code does not send document data or workflow activity
+The current application code does not send file data or workflow activity
 to remote APIs. It includes no analytics, telemetry, advertising, tracking,
 external fonts, or CDN-loaded application assets.
 
@@ -38,7 +37,7 @@ analytics script, which would run in your browser, is turned off for this site.
 
 Cloudflare also asks browsers that support it to report failed connections to the
 site, for up to seven days after a visit. This is done by the hosting service,
-not the application, and does not include your documents.
+not the application, and does not include your files.
 
 ## Storage and Retention
 
@@ -46,8 +45,9 @@ Selected documents and generated results are held in browser memory for the
 current page session. The application does not put documents into local
 storage, session storage, IndexedDB, cloud storage, or a LocalFiles account.
 
-Using a clear/reset action or closing or reloading the page removes the
-application's references to that in-memory data. A file you download is stored
+Using Clear files, or closing or reloading the page, removes the application's
+references to that in-memory data. Reset tool discards one tool's changes and
+results but keeps your files selected. A file you download is stored
 wherever your browser and operating system normally save downloads; LocalFiles
 does not control that location or delete downloaded files for you.
 

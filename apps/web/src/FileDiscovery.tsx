@@ -7,11 +7,16 @@ import type { FileWorkspaceController } from "./useFileWorkspace";
 
 export type FileDiscoveryProps = Readonly<{
   headingRef: RefObject<HTMLHeadingElement | null>;
+  onClearFiles: () => void;
   workspace: FileWorkspaceController;
 }>;
 
 /** Shows the selected files and the tools that can work on them. */
-export function FileDiscovery({ headingRef, workspace }: FileDiscoveryProps) {
+export function FileDiscovery({
+  headingRef,
+  onClearFiles,
+  workspace,
+}: FileDiscoveryProps) {
   const { readyFiles } = workspace;
   const { needsChoice, needsMoreFiles, needsMorePages, ready } =
     getToolOptions(readyFiles);
@@ -36,7 +41,7 @@ export function FileDiscovery({ headingRef, workspace }: FileDiscoveryProps) {
             />
             <button
               className="button-secondary"
-              onClick={workspace.clear}
+              onClick={onClearFiles}
               type="button"
             >
               Clear files

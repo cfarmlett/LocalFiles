@@ -22,10 +22,12 @@ import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
+import { ToolResetActions } from "./ToolResetActions";
 
 export type MetadataRemovalPageProps = Readonly<{
   adapter?: PdfAdapter;
   carried?: CarriedFiles;
+  onClearFiles?: () => void;
   onFilesPicked?: FilesPickedHandler;
 }>;
 
@@ -34,6 +36,7 @@ const defaultAdapter = new LocalPdfAdapter();
 export function MetadataRemovalPage({
   adapter = defaultAdapter,
   carried,
+  onClearFiles,
   onFilesPicked,
 }: MetadataRemovalPageProps) {
   const [file, setFile] = useState<MetadataRemovalFileItem>();
@@ -45,12 +48,13 @@ export function MetadataRemovalPage({
   const asyncOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
   const isReading = readingFile !== undefined;
+  const toolFiles = useSingleToolFile(file, readingFile);
 
   useCarriedFiles({
     carried,
     onFilesPicked,
     problems: errors,
-    toolFiles: useSingleToolFile(file, readingFile),
+    toolFiles,
     receiveFiles: (files) => {
       if (files.length === 0) {
         clearWorkflow();
@@ -61,7 +65,7 @@ export function MetadataRemovalPage({
   });
 
   const canRemove = file !== undefined && !isReading && !isRemoving;
-  const canClear =
+  const canReset =
     file !== undefined ||
     errors.length > 0 ||
     isReading ||
@@ -195,11 +199,13 @@ export function MetadataRemovalPage({
     resetInput();
   }
 
-  function startOver() {
+  function resetTool() {
+    const files = carried?.files ?? toolFiles.map(({ file }) => file);
+
     clearWorkflow();
 
-    if (carried !== undefined) {
-      void selectFiles(carried.files);
+    if (files.length > 0) {
+      void selectFiles(files);
     }
   }
 
@@ -273,16 +279,12 @@ export function MetadataRemovalPage({
         >
           {isRemoving ? "Removing..." : "Remove Metadata"}
         </button>
-        <button
-          aria-label={
-            isCarried ? "Start over: Remove Metadata" : "Clear Remove Metadata"
-          }
-          disabled={!canClear}
-          onClick={isCarried ? startOver : clearWorkflow}
-          type="button"
-        >
-          {isCarried ? "Start over" : "Clear"}
-        </button>
+        <ToolResetActions
+          canReset={canReset}
+          hasFiles={toolFiles.length > 0}
+          onClearFiles={isCarried ? undefined : onClearFiles}
+          onReset={resetTool}
+        />
       </div>
 
       <ExportResultPanel results={downloadableResults} />

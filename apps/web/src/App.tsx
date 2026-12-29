@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
 } from "react";
 
 import { PlaceholderPanel, PrivacyNote, Section } from "@localfiles/ui";
@@ -85,8 +86,11 @@ export function App() {
   const openTool = tools.find((tool) => tool.id === activeSection);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const hadFiles = useRef(false);
+  const privacyHeadingRef = useRef<HTMLHeadingElement>(null);
+  const handledNavigationCount = useRef(0);
   const pickedFiles = useRef<PickedFiles>(undefined);
-  const [hashChangeCount, setHashChangeCount] = useState(0);
+  const [sessionId, setSessionId] = useState(0);
+  const [navigationCount, setNavigationCount] = useState(0);
   const { dropTargetProps, isDraggingFiles } = useFileDrop((files) => {
     void workspace.addFiles(files);
   });
@@ -95,7 +99,7 @@ export function App() {
     const nextSection = getSectionIdFromHash();
 
     setActiveSection(nextSection);
-    setHashChangeCount((count) => count + 1);
+    setNavigationCount((count) => count + 1);
     workspace.dismissProblems();
     sharePickedFiles(nextSection);
   });
@@ -111,25 +115,33 @@ export function App() {
   }, []);
 
   // The page shows one view at a time, so moving between views is announced and
-  // positioned here, not by the browser's anchors. The hash change count reruns
+  // positioned here, not by the browser's anchors. The navigation count reruns
   // this after the browser's own jump to the anchor.
   useLayoutEffect(() => {
     const isSwitchingLayout = hadFiles.current !== hasFiles;
+    const isNavigating = handledNavigationCount.current !== navigationCount;
 
     hadFiles.current = hasFiles;
+    handledNavigationCount.current = navigationCount;
 
     if (activeSection !== "home" && openTool === undefined) {
       document.getElementById(activeSection)?.scrollIntoView();
+
+      // Privacy may be in view already, so focus also marks it as reached.
+      if (activeSection === "privacy" && isNavigating) {
+        privacyHeadingRef.current?.focus({ preventScroll: true });
+      }
+
       return;
     }
 
     window.scrollTo(0, 0);
 
     // Loading the page directly leaves focus where the browser puts it.
-    if (hasFiles || isSwitchingLayout || hashChangeCount > 0) {
+    if (hasFiles || isSwitchingLayout || navigationCount > 0) {
       headingRef.current?.focus({ preventScroll: true });
     }
-  }, [activeSection, hasFiles, hashChangeCount, openTool]);
+  }, [activeSection, hasFiles, navigationCount, openTool]);
 
   // Files chosen in a tool's own picker stay with that tool until the user moves
   // on. Then they join the shared selection, opened or not, so the next view can
@@ -166,13 +178,39 @@ export function App() {
     };
   }
 
-  function startWithFiles(files: readonly File[]) {
+  function showHome() {
     if (activeSection !== "home") {
       window.history.replaceState(null, "", "#home");
       setActiveSection("home");
     }
+  }
 
+  function startWithFiles(files: readonly File[]) {
+    showHome();
     void workspace.addFiles(files);
+  }
+
+  // Ends the session. A new session id replaces every tool with a fresh one, so
+  // no setting or result is left behind, and work still running in the old tools
+  // has nowhere to report to.
+  function clearFiles() {
+    pickedFiles.current = undefined;
+    workspace.clear();
+    setSessionId((id) => id + 1);
+    setNavigationCount((count) => count + 1);
+    showHome();
+  }
+
+  // The address stays the same when Privacy is already the open section, so the
+  // browser alone would not react to its link.
+  function reopenPrivacy(event: MouseEvent) {
+    if (
+      activeSection === "privacy" &&
+      !(event.ctrlKey || event.metaKey || event.shiftKey)
+    ) {
+      event.preventDefault();
+      setNavigationCount((count) => count + 1);
+    }
   }
 
   function getToolFiles(toolId: ToolId) {
@@ -241,6 +279,7 @@ export function App() {
               aria-current={activeSection === "privacy" ? "page" : undefined}
               className="header-utility"
               href="#privacy"
+              onClick={reopenPrivacy}
             >
               Privacy
             </a>
@@ -260,10 +299,15 @@ export function App() {
           />
         )
       ) : openTool === undefined ? (
-        <FileDiscovery headingRef={headingRef} workspace={workspace} />
+        <FileDiscovery
+          headingRef={headingRef}
+          onClearFiles={clearFiles}
+          workspace={workspace}
+        />
       ) : (
         <CarriedFilesBar
           headingRef={headingRef}
+          onClearFiles={clearFiles}
           tool={openTool}
           toolFiles={getToolFiles(openTool.id)}
           workspace={workspace}
@@ -276,42 +320,54 @@ export function App() {
 
       <Section {...getToolSectionProps("split")} title="Split PDF">
         <SplitPdfPage
+          key={sessionId}
           carried={getCarriedFiles("split")}
+          onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("split")}
         />
       </Section>
 
       <Section {...getToolSectionProps("merge")} title="Merge PDF">
         <MergePdfPage
+          key={sessionId}
           carried={getCarriedFiles("merge")}
+          onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("merge")}
         />
       </Section>
 
       <Section {...getToolSectionProps("reorder")} title="Reorder Pages">
         <ReorderPagesPage
+          key={sessionId}
           carried={getCarriedFiles("reorder")}
+          onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("reorder")}
         />
       </Section>
 
       <Section {...getToolSectionProps("rotate")} title="Rotate Pages">
         <RotatePagesPage
+          key={sessionId}
           carried={getCarriedFiles("rotate")}
+          onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("rotate")}
         />
       </Section>
 
       <Section {...getToolSectionProps("delete")} title="Delete Pages">
         <DeletePagesPage
+          key={sessionId}
           carried={getCarriedFiles("delete")}
+          onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("delete")}
         />
       </Section>
 
       <Section {...getToolSectionProps("metadata")} title="Remove Metadata">
         <MetadataRemovalPage
+          key={sessionId}
           carried={getCarriedFiles("metadata")}
+          onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("metadata")}
         />
       </Section>
@@ -335,7 +391,7 @@ export function App() {
         </PlaceholderPanel>
       </Section>
 
-      <Section id="privacy" title="Privacy">
+      <Section headingRef={privacyHeadingRef} id="privacy" title="Privacy">
         <div className="privacy-grid">
           <PrivacyNote>
             Files are processed locally in your browser.
@@ -344,12 +400,12 @@ export function App() {
             The app has no accounts, tracking, analytics, or telemetry.
           </PrivacyNote>
           <PrivacyNote>
-            PDFs are not uploaded to a LocalFiles server.
+            Files are not uploaded to a LocalFiles server.
           </PrivacyNote>
         </div>
         <p className="privacy-hosting">
           Cloudflare hosts this site. It receives connection information, such
-          as your IP address and connection errors, but not your PDFs.
+          as your IP address and connection errors, but not your files.
         </p>
         <nav className="trust-links" aria-label="Trust and project resources">
           <span>Verify how LocalFiles works:</span>

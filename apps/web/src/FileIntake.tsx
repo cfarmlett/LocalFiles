@@ -43,7 +43,7 @@ export function FileIntake({
         </div>
         <FileProblems workspace={workspace} />
         <PrivacyNote>
-          Your PDFs are not uploaded to a LocalFiles server. No account is
+          Your files are not uploaded to a LocalFiles server. No account is
           required.
         </PrivacyNote>
       </div>

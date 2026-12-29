@@ -34,10 +34,12 @@ describe("App shell", () => {
     expect(markup).toContain('aria-label="PDF tools"');
     expect(markup).toContain("Files are processed locally in your browser.");
     expect(markup).toContain(
-      "Your PDFs are not uploaded to a LocalFiles server.",
+      "Your files are not uploaded to a LocalFiles server.",
     );
     expect(markup).toContain("No account is required.");
-    expect(markup).toContain("Cloudflare hosts this site.");
+    expect(markup).toContain(
+      "Cloudflare hosts this site. It receives connection information, such as your IP address and connection errors, but not your files.",
+    );
     expect(markup).toContain('class="current-section visually-hidden"');
     expect(markup).toContain("Choose one PDF or drop it here");
     expect(markup).toContain("Reorder Pages");

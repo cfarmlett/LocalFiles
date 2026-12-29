@@ -639,6 +639,21 @@ h3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* The Privacy link can lead to a section that is already in view, so reaching it
+   has to be visible without the page moving. */
+#privacy h2 {
+  width: fit-content;
+}
+
+#privacy h2:focus {
+  outline: 3px solid #5d6f82;
+  outline-offset: 6px;
+}
+
+#privacy h2:focus ~ .privacy-grid .privacy-note {
+  background: #e8edf2;
+}
+
 .privacy-hosting {
   color: #44515f;
   margin: 18px 0 0;
