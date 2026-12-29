@@ -15,6 +15,8 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.5.0
 
+Released on 2026-12-29 from `836e588`, tagged `v1.5.0`.
+
 File-first entry (FILE-WS-001) is the main addition. Users can choose files
 first, see the tools that suit them, and keep the same files while moving between
 tools. Choosing a tool first still works, and when several files are selected, a
@@ -44,15 +46,20 @@ Other improvements since `1.5.0-rc1`:
   access, source/license/privacy/security links, and an explicit unavailable
   state for Redact PDF.
 
-Manual checks of the release candidate at `dd5c1dc` were done on Windows, with
+Manual checks of the release candidate at `671387e` were done on Windows, with
 Adobe Acrobat Reader, and on Android. Of 14 checks, 13 passed. The other, using a
 tool by keyboard with a screen reader, was skipped.
 
 Reset tool, the current Clear files behavior, and the marked Privacy section came
 out of those checks. They were then covered by eight targeted manual checks at
-`05917a4`, including checks on Android, and all eight passed. The position of
+`4136b1b`, including checks on Android, and all eight passed. The position of
 Clear files, the smaller second line of the home page headline, and the removal
-of a repeated privacy notice from the home page came later.
+of a repeated privacy notice from the home page came later. The owner approved
+them in a final visual check.
+
+After the release, localfiles.org served files identical to a build of `836e588`,
+with no added scripts. The automated browser tests that can run on a deployed
+site passed there, and all six tools worked with the network switched off.
 
 Known limitations:
 

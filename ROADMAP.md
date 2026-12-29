@@ -24,8 +24,7 @@ Version `1.5.0` is public at [localfiles.org](https://localfiles.org).
 ## Next: Strengthen the Core PDF Toolkit
 
 - Improve round-trip Split and Merge workflows.
-- Apply feedback-driven usability and visual polish, beginning with simpler
-  Split PDF controls and plain-language labels.
+- Apply feedback-driven usability and visual polish.
 - Make output naming and export behavior more predictable.
 - Evaluate document inspection and verifiable sanitization without weakening
   the local-processing model or overstating guarantees.
