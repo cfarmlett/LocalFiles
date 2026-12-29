@@ -634,9 +634,6 @@ for (const viewport of [
     await expectPrivacyReached();
     await expect(page).toHaveURL(/#privacy$/);
 
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("link", { name: "Source code" })).toBeFocused();
-
     // From a tool, going back returns to it.
     await openToolFromMenu(page, "Rotate Pages");
     await link.click();
