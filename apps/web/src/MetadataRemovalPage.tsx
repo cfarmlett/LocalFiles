@@ -4,6 +4,12 @@ import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
 import {
+  useCarriedFiles,
+  useSingleToolFile,
+  type CarriedFiles,
+  type FilesPickedHandler,
+} from "./carriedFiles";
+import {
   buildMetadataRemovalFileItem,
   getMetadataDisplayFields,
   getMetadataRemovalErrorMessage,
@@ -14,24 +20,45 @@ import {
 import { validatePdfFile } from "./mergeWorkflow";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
+import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
 
 export type MetadataRemovalPageProps = Readonly<{
   adapter?: PdfAdapter;
+  carried?: CarriedFiles;
+  onFilesPicked?: FilesPickedHandler;
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
 
 export function MetadataRemovalPage({
   adapter = defaultAdapter,
+  carried,
+  onFilesPicked,
 }: MetadataRemovalPageProps) {
   const [file, setFile] = useState<MetadataRemovalFileItem>();
   const [errors, setErrors] = useState<string[]>([]);
-  const [isReading, setIsReading] = useState(false);
+  const [readingFile, setReadingFile] = useState<File>();
   const [isRemoving, setIsRemoving] = useState(false);
   const [removalResult, setRemovalResult] = useState<MetadataRemovalResult>();
   const inputRef = useRef<HTMLInputElement>(null);
   const asyncOperations = useRef(createAsyncOperationTracker());
+  const isCarried = carried !== undefined;
+  const isReading = readingFile !== undefined;
+
+  useCarriedFiles({
+    carried,
+    onFilesPicked,
+    problems: errors,
+    toolFiles: useSingleToolFile(file, readingFile),
+    receiveFiles: (files) => {
+      if (files.length === 0) {
+        clearWorkflow();
+      } else {
+        void selectFiles(files);
+      }
+    },
+  });
 
   const canRemove = file !== undefined && !isReading && !isRemoving;
   const canClear =
@@ -61,7 +88,6 @@ export function MetadataRemovalPage({
   const downloadableResults = useExportResultUrls(exportResults);
 
   async function selectFiles(selectedFiles: FileList | readonly File[]) {
-    const operationToken = asyncOperations.current.begin();
     const selected = Array.from(selectedFiles);
 
     clearOutput();
@@ -89,15 +115,17 @@ export function MetadataRemovalPage({
       return;
     }
 
-    setIsReading(true);
+    const operationToken = asyncOperations.current.begin();
+
     clearSelection();
+    setReadingFile(selectedFile);
     setErrors([]);
 
     try {
       const nextFile = await buildMetadataRemovalFileItem(
         selectedFile,
         adapter,
-        () => crypto.randomUUID(),
+        createItemId,
       );
 
       if (asyncOperations.current.isCurrent(operationToken)) {
@@ -112,15 +140,13 @@ export function MetadataRemovalPage({
       }
     } finally {
       if (asyncOperations.current.isCurrent(operationToken)) {
-        setIsReading(false);
+        setReadingFile(undefined);
         resetInput();
       }
     }
   }
 
   async function removeSelectedMetadata() {
-    const operationToken = asyncOperations.current.begin();
-
     clearOutput();
     setErrors([]);
 
@@ -128,6 +154,8 @@ export function MetadataRemovalPage({
       setErrors(["Choose one PDF before removing metadata."]);
       return;
     }
+
+    const operationToken = asyncOperations.current.begin();
 
     setIsRemoving(true);
 
@@ -150,20 +178,29 @@ export function MetadataRemovalPage({
 
   function clearSelection() {
     setFile(undefined);
+    setReadingFile(undefined);
   }
 
+  // Also cancels the work in progress, whose result would be out of date.
   function clearOutput() {
+    asyncOperations.current.invalidate();
+    setIsRemoving(false);
     setRemovalResult(undefined);
   }
 
   function clearWorkflow() {
-    asyncOperations.current.invalidate();
     clearSelection();
     setErrors([]);
-    setIsReading(false);
-    setIsRemoving(false);
     clearOutput();
     resetInput();
+  }
+
+  function startOver() {
+    clearWorkflow();
+
+    if (carried !== undefined) {
+      void selectFiles(carried.files);
+    }
   }
 
   function resetInput() {
@@ -174,18 +211,28 @@ export function MetadataRemovalPage({
 
   return (
     <div className="merge-tool">
-      <div className="tool-intro">
-        <p>
-          Select one PDF, inspect standard document metadata, then generate a
-          copy with those displayed fields removed locally in your browser.
-          Files are not uploaded.
-        </p>
-      </div>
+      {isCarried ? (
+        <div className="tool-intro">
+          <p>
+            Make a copy with the standard metadata fields listed below removed.
+            Other hidden content is not checked or removed.
+          </p>
+        </div>
+      ) : (
+        <div className="tool-intro">
+          <p>
+            Select one PDF, inspect standard document metadata, then generate a
+            copy with those displayed fields removed locally in your browser.
+            Files are not uploaded.
+          </p>
+        </div>
+      )}
 
       <PdfFilePicker
         errors={errors}
         inputId="metadata-file-input"
         inputRef={inputRef}
+        isFileCarried={isCarried}
         instructions="Standard PDF document metadata exposed here can be removed. Processing stays on this device."
         onFilesSelected={(selectedFiles) => {
           void selectFiles(selectedFiles);
@@ -227,12 +274,14 @@ export function MetadataRemovalPage({
           {isRemoving ? "Removing..." : "Remove Metadata"}
         </button>
         <button
-          aria-label="Clear Remove Metadata"
+          aria-label={
+            isCarried ? "Start over: Remove Metadata" : "Clear Remove Metadata"
+          }
           disabled={!canClear}
-          onClick={clearWorkflow}
+          onClick={isCarried ? startOver : clearWorkflow}
           type="button"
         >
-          Clear
+          {isCarried ? "Start over" : "Clear"}
         </button>
       </div>
 

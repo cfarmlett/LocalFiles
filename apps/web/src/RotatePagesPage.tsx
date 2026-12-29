@@ -3,10 +3,17 @@ import { useMemo, useRef, useState } from "react";
 import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
+import {
+  useCarriedFiles,
+  useSingleToolFile,
+  type CarriedFiles,
+  type FilesPickedHandler,
+} from "./carriedFiles";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { validatePdfFile } from "./mergeWorkflow";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
+import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
 import {
   buildRotateFileItem,
@@ -21,22 +28,42 @@ import {
 
 export type RotatePagesPageProps = Readonly<{
   adapter?: PdfAdapter;
+  carried?: CarriedFiles;
+  onFilesPicked?: FilesPickedHandler;
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
 
 export function RotatePagesPage({
   adapter = defaultAdapter,
+  carried,
+  onFilesPicked,
 }: RotatePagesPageProps) {
   const [file, setFile] = useState<RotateFileItem>();
   const [pages, setPages] = useState<readonly RotatePageItem[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
-  const [isReading, setIsReading] = useState(false);
+  const [readingFile, setReadingFile] = useState<File>();
   const [isRotating, setIsRotating] = useState(false);
   const [isPageListExpanded, setIsPageListExpanded] = useState(true);
   const [rotateResult, setRotateResult] = useState<RotateResult>();
   const inputRef = useRef<HTMLInputElement>(null);
   const asyncOperations = useRef(createAsyncOperationTracker());
+  const isCarried = carried !== undefined;
+  const isReading = readingFile !== undefined;
+
+  useCarriedFiles({
+    carried,
+    onFilesPicked,
+    problems: errors,
+    toolFiles: useSingleToolFile(file, readingFile),
+    receiveFiles: (files) => {
+      if (files.length === 0) {
+        clearWorkflow();
+      } else {
+        void selectFiles(files);
+      }
+    },
+  });
 
   const canRotate = file !== undefined && !isReading && !isRotating;
   const canClear =
@@ -63,7 +90,6 @@ export function RotatePagesPage({
   const downloadableResults = useExportResultUrls(exportResults);
 
   async function selectFiles(selectedFiles: FileList | readonly File[]) {
-    const operationToken = asyncOperations.current.begin();
     const selected = Array.from(selectedFiles);
 
     clearOutput();
@@ -91,13 +117,17 @@ export function RotatePagesPage({
       return;
     }
 
-    setIsReading(true);
+    const operationToken = asyncOperations.current.begin();
+
     clearSelection();
+    setReadingFile(selectedFile);
     setErrors([]);
 
     try {
-      const nextFile = await buildRotateFileItem(selectedFile, adapter, () =>
-        crypto.randomUUID(),
+      const nextFile = await buildRotateFileItem(
+        selectedFile,
+        adapter,
+        createItemId,
       );
 
       if (asyncOperations.current.isCurrent(operationToken)) {
@@ -117,15 +147,13 @@ export function RotatePagesPage({
       }
     } finally {
       if (asyncOperations.current.isCurrent(operationToken)) {
-        setIsReading(false);
+        setReadingFile(undefined);
         resetInput();
       }
     }
   }
 
   async function rotateSelectedFile() {
-    const operationToken = asyncOperations.current.begin();
-
     clearOutput();
     setErrors([]);
 
@@ -133,6 +161,8 @@ export function RotatePagesPage({
       setErrors(["Choose one PDF before rotating pages."]);
       return;
     }
+
+    const operationToken = asyncOperations.current.begin();
 
     setIsRotating(true);
 
@@ -161,22 +191,31 @@ export function RotatePagesPage({
 
   function clearSelection() {
     setFile(undefined);
+    setReadingFile(undefined);
     setPages([]);
   }
 
+  // Also cancels the work in progress, whose result would be out of date.
   function clearOutput() {
+    asyncOperations.current.invalidate();
+    setIsRotating(false);
     setRotateResult(undefined);
   }
 
   function clearWorkflow() {
-    asyncOperations.current.invalidate();
     clearSelection();
     setErrors([]);
-    setIsReading(false);
-    setIsRotating(false);
     setIsPageListExpanded(true);
     clearOutput();
     resetInput();
+  }
+
+  function startOver() {
+    clearWorkflow();
+
+    if (carried !== undefined) {
+      void selectFiles(carried.files);
+    }
   }
 
   function resetInput() {
@@ -187,17 +226,20 @@ export function RotatePagesPage({
 
   return (
     <div className="merge-tool">
-      <div className="tool-intro">
-        <p>
-          Select one PDF, rotate individual pages, then generate a rotated copy
-          locally in your browser. Files are not uploaded.
-        </p>
-      </div>
+      {isCarried ? null : (
+        <div className="tool-intro">
+          <p>
+            Select one PDF, rotate individual pages, then generate a rotated
+            copy locally in your browser. Files are not uploaded.
+          </p>
+        </div>
+      )}
 
       <PdfFilePicker
         errors={errors}
         inputId="rotate-file-input"
         inputRef={inputRef}
+        isFileCarried={isCarried}
         onFilesSelected={(selectedFiles) => {
           void selectFiles(selectedFiles);
         }}
@@ -254,12 +296,14 @@ export function RotatePagesPage({
           {isRotating ? "Rotating..." : "Rotate Pages"}
         </button>
         <button
-          aria-label="Clear Rotate Pages"
+          aria-label={
+            isCarried ? "Start over: Rotate Pages" : "Clear Rotate Pages"
+          }
           disabled={!canClear}
-          onClick={clearWorkflow}
+          onClick={isCarried ? startOver : clearWorkflow}
           type="button"
         >
-          Clear
+          {isCarried ? "Start over" : "Clear"}
         </button>
       </div>
 

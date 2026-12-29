@@ -3,10 +3,17 @@ import { useMemo, useRef, useState } from "react";
 import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
+import {
+  useCarriedFiles,
+  useSingleToolFile,
+  type CarriedFiles,
+  type FilesPickedHandler,
+} from "./carriedFiles";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { validatePdfFile } from "./mergeWorkflow";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
+import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
 import {
   buildReorderFileItem,
@@ -22,12 +29,16 @@ import {
 
 export type ReorderPagesPageProps = Readonly<{
   adapter?: PdfAdapter;
+  carried?: CarriedFiles;
+  onFilesPicked?: FilesPickedHandler;
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
 
 export function ReorderPagesPage({
   adapter = defaultAdapter,
+  carried,
+  onFilesPicked,
 }: ReorderPagesPageProps) {
   const [file, setFile] = useState<ReorderFileItem>();
   const [pages, setPages] = useState<readonly PageListItem[]>([]);
@@ -35,7 +46,7 @@ export function ReorderPagesPage({
     [],
   );
   const [errors, setErrors] = useState<string[]>([]);
-  const [isReading, setIsReading] = useState(false);
+  const [readingFile, setReadingFile] = useState<File>();
   const [isReordering, setIsReordering] = useState(false);
   const [isPageListExpanded, setIsPageListExpanded] = useState(true);
   const [draggedPageId, setDraggedPageId] = useState<string>();
@@ -43,6 +54,22 @@ export function ReorderPagesPage({
   const [reorderResult, setReorderResult] = useState<ReorderResult>();
   const inputRef = useRef<HTMLInputElement>(null);
   const asyncOperations = useRef(createAsyncOperationTracker());
+  const isCarried = carried !== undefined;
+  const isReading = readingFile !== undefined;
+
+  useCarriedFiles({
+    carried,
+    onFilesPicked,
+    problems: errors,
+    toolFiles: useSingleToolFile(file, readingFile),
+    receiveFiles: (files) => {
+      if (files.length === 0) {
+        clearWorkflow();
+      } else {
+        void selectFiles(files);
+      }
+    },
+  });
 
   const canReorder = file !== undefined && !isReading && !isReordering;
   const canResetOrder =
@@ -75,7 +102,6 @@ export function ReorderPagesPage({
   const downloadableResults = useExportResultUrls(exportResults);
 
   async function selectFiles(selectedFiles: FileList | readonly File[]) {
-    const operationToken = asyncOperations.current.begin();
     const selected = Array.from(selectedFiles);
 
     clearDragState();
@@ -104,13 +130,17 @@ export function ReorderPagesPage({
       return;
     }
 
-    setIsReading(true);
+    const operationToken = asyncOperations.current.begin();
+
     clearSelection();
+    setReadingFile(selectedFile);
     setErrors([]);
 
     try {
-      const nextFile = await buildReorderFileItem(selectedFile, adapter, () =>
-        crypto.randomUUID(),
+      const nextFile = await buildReorderFileItem(
+        selectedFile,
+        adapter,
+        createItemId,
       );
 
       if (asyncOperations.current.isCurrent(operationToken)) {
@@ -130,15 +160,13 @@ export function ReorderPagesPage({
       }
     } finally {
       if (asyncOperations.current.isCurrent(operationToken)) {
-        setIsReading(false);
+        setReadingFile(undefined);
         resetInput();
       }
     }
   }
 
   async function reorderSelectedFile() {
-    const operationToken = asyncOperations.current.begin();
-
     clearOutput();
     setErrors([]);
 
@@ -146,6 +174,8 @@ export function ReorderPagesPage({
       setErrors(["Choose one PDF before reordering pages."]);
       return;
     }
+
+    const operationToken = asyncOperations.current.begin();
 
     setIsReordering(true);
 
@@ -192,18 +222,15 @@ export function ReorderPagesPage({
       currentPages: readonly PageListItem[],
     ) => readonly PageListItem[],
   ) {
-    setPages((currentPages) => {
-      const nextPages = createNextPages(currentPages);
+    const nextPages = createNextPages(pages);
 
-      if (pageOrdersMatch(currentPages, nextPages)) {
-        return currentPages;
-      }
+    if (pageOrdersMatch(pages, nextPages)) {
+      return;
+    }
 
-      setErrors([]);
-      clearOutput();
-
-      return nextPages;
-    });
+    setPages(nextPages);
+    setErrors([]);
+    clearOutput();
   }
 
   function resetPageOrder() {
@@ -224,20 +251,21 @@ export function ReorderPagesPage({
   function clearSelection() {
     clearDragState();
     setFile(undefined);
+    setReadingFile(undefined);
     setPages([]);
     setOriginalPages([]);
   }
 
+  // Also cancels the work in progress, whose result would be out of date.
   function clearOutput() {
+    asyncOperations.current.invalidate();
+    setIsReordering(false);
     setReorderResult(undefined);
   }
 
   function clearWorkflow() {
-    asyncOperations.current.invalidate();
     clearSelection();
     setErrors([]);
-    setIsReading(false);
-    setIsReordering(false);
     setIsPageListExpanded(true);
     clearDragState();
     clearOutput();
@@ -249,6 +277,14 @@ export function ReorderPagesPage({
     setDragTargetPageId(undefined);
   }
 
+  function startOver() {
+    clearWorkflow();
+
+    if (carried !== undefined) {
+      void selectFiles(carried.files);
+    }
+  }
+
   function resetInput() {
     if (inputRef.current !== null) {
       inputRef.current.value = "";
@@ -257,17 +293,20 @@ export function ReorderPagesPage({
 
   return (
     <div className="merge-tool">
-      <div className="tool-intro">
-        <p>
-          Select one PDF, move pages into the order you want, then generate a
-          reordered copy locally in your browser. Files are not uploaded.
-        </p>
-      </div>
+      {isCarried ? null : (
+        <div className="tool-intro">
+          <p>
+            Select one PDF, move pages into the order you want, then generate a
+            reordered copy locally in your browser. Files are not uploaded.
+          </p>
+        </div>
+      )}
 
       <PdfFilePicker
         errors={errors}
         inputId="reorder-file-input"
         inputRef={inputRef}
+        isFileCarried={isCarried}
         onFilesSelected={(selectedFiles) => {
           clearDragState();
           void selectFiles(selectedFiles);
@@ -375,12 +414,14 @@ export function ReorderPagesPage({
           {isReordering ? "Reordering..." : "Reorder Pages"}
         </button>
         <button
-          aria-label="Clear Reorder Pages"
+          aria-label={
+            isCarried ? "Start over: Reorder Pages" : "Clear Reorder Pages"
+          }
           disabled={!canClear}
-          onClick={clearWorkflow}
+          onClick={isCarried ? startOver : clearWorkflow}
           type="button"
         >
-          Clear
+          {isCarried ? "Start over" : "Clear"}
         </button>
       </div>
 

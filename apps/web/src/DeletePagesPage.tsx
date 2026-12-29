@@ -3,10 +3,17 @@ import { useMemo, useRef, useState } from "react";
 import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
+import {
+  useCarriedFiles,
+  useSingleToolFile,
+  type CarriedFiles,
+  type FilesPickedHandler,
+} from "./carriedFiles";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { validatePdfFile } from "./mergeWorkflow";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
+import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
 import {
   allPagesDeleted,
@@ -23,22 +30,42 @@ import {
 
 export type DeletePagesPageProps = Readonly<{
   adapter?: PdfAdapter;
+  carried?: CarriedFiles;
+  onFilesPicked?: FilesPickedHandler;
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
 
 export function DeletePagesPage({
   adapter = defaultAdapter,
+  carried,
+  onFilesPicked,
 }: DeletePagesPageProps) {
   const [file, setFile] = useState<DeleteFileItem>();
   const [pages, setPages] = useState<readonly DeletePageItem[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
-  const [isReading, setIsReading] = useState(false);
+  const [readingFile, setReadingFile] = useState<File>();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPageListExpanded, setIsPageListExpanded] = useState(true);
   const [deleteResult, setDeleteResult] = useState<DeleteResult>();
   const inputRef = useRef<HTMLInputElement>(null);
   const asyncOperations = useRef(createAsyncOperationTracker());
+  const isCarried = carried !== undefined;
+  const isReading = readingFile !== undefined;
+
+  useCarriedFiles({
+    carried,
+    onFilesPicked,
+    problems: errors,
+    toolFiles: useSingleToolFile(file, readingFile),
+    receiveFiles: (files) => {
+      if (files.length === 0) {
+        clearWorkflow();
+      } else {
+        void selectFiles(files);
+      }
+    },
+  });
 
   const hasDeletedPages = pages.some((page) => page.deleted);
   const isDeleteAllBlocked = allPagesDeleted(pages);
@@ -75,7 +102,6 @@ export function DeletePagesPage({
   const downloadableResults = useExportResultUrls(exportResults);
 
   async function selectFiles(selectedFiles: FileList | readonly File[]) {
-    const operationToken = asyncOperations.current.begin();
     const selected = Array.from(selectedFiles);
 
     clearOutput();
@@ -103,13 +129,17 @@ export function DeletePagesPage({
       return;
     }
 
-    setIsReading(true);
+    const operationToken = asyncOperations.current.begin();
+
     clearSelection();
+    setReadingFile(selectedFile);
     setErrors([]);
 
     try {
-      const nextFile = await buildDeleteFileItem(selectedFile, adapter, () =>
-        crypto.randomUUID(),
+      const nextFile = await buildDeleteFileItem(
+        selectedFile,
+        adapter,
+        createItemId,
       );
 
       if (asyncOperations.current.isCurrent(operationToken)) {
@@ -124,15 +154,13 @@ export function DeletePagesPage({
       }
     } finally {
       if (asyncOperations.current.isCurrent(operationToken)) {
-        setIsReading(false);
+        setReadingFile(undefined);
         resetInput();
       }
     }
   }
 
   async function deleteSelectedPages() {
-    const operationToken = asyncOperations.current.begin();
-
     clearOutput();
     setErrors([]);
 
@@ -140,6 +168,8 @@ export function DeletePagesPage({
       setErrors(["Choose one PDF before deleting pages."]);
       return;
     }
+
+    const operationToken = asyncOperations.current.begin();
 
     setIsDeleting(true);
 
@@ -174,22 +204,31 @@ export function DeletePagesPage({
 
   function clearSelection() {
     setFile(undefined);
+    setReadingFile(undefined);
     setPages([]);
   }
 
+  // Also cancels the work in progress, whose result would be out of date.
   function clearOutput() {
+    asyncOperations.current.invalidate();
+    setIsDeleting(false);
     setDeleteResult(undefined);
   }
 
   function clearWorkflow() {
-    asyncOperations.current.invalidate();
     clearSelection();
     setErrors([]);
-    setIsReading(false);
-    setIsDeleting(false);
     setIsPageListExpanded(true);
     clearOutput();
     resetInput();
+  }
+
+  function startOver() {
+    clearWorkflow();
+
+    if (carried !== undefined) {
+      void selectFiles(carried.files);
+    }
   }
 
   function resetInput() {
@@ -200,17 +239,20 @@ export function DeletePagesPage({
 
   return (
     <div className="merge-tool">
-      <div className="tool-intro">
-        <p>
-          Select one PDF, mark pages for deletion, then generate a copy with
-          those pages removed locally in your browser. Files are not uploaded.
-        </p>
-      </div>
+      {isCarried ? null : (
+        <div className="tool-intro">
+          <p>
+            Select one PDF, mark pages for deletion, then generate a copy with
+            those pages removed locally in your browser. Files are not uploaded.
+          </p>
+        </div>
+      )}
 
       <PdfFilePicker
         errors={displayedErrors}
         inputId="delete-file-input"
         inputRef={inputRef}
+        isFileCarried={isCarried}
         onFilesSelected={(selectedFiles) => {
           void selectFiles(selectedFiles);
         }}
@@ -272,12 +314,14 @@ export function DeletePagesPage({
           {isDeleting ? "Deleting..." : "Delete Pages"}
         </button>
         <button
-          aria-label="Clear Delete Pages"
+          aria-label={
+            isCarried ? "Start over: Delete Pages" : "Clear Delete Pages"
+          }
           disabled={!canClear}
-          onClick={clearWorkflow}
+          onClick={isCarried ? startOver : clearWorkflow}
           type="button"
         >
-          Clear
+          {isCarried ? "Start over" : "Clear"}
         </button>
       </div>
 

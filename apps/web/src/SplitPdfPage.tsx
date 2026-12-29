@@ -3,9 +3,16 @@ import { useMemo, useRef, useState } from "react";
 import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
+import {
+  useCarriedFiles,
+  useSingleToolFile,
+  type CarriedFiles,
+  type FilesPickedHandler,
+} from "./carriedFiles";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { validatePdfFile } from "./mergeWorkflow";
+import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
 import {
   buildSplitFileItem,
@@ -23,17 +30,23 @@ import {
 
 export type SplitPdfPageProps = Readonly<{
   adapter?: PdfAdapter;
+  carried?: CarriedFiles;
+  onFilesPicked?: FilesPickedHandler;
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
 
-export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
+export function SplitPdfPage({
+  adapter = defaultAdapter,
+  carried,
+  onFilesPicked,
+}: SplitPdfPageProps) {
   const [file, setFile] = useState<SplitFileItem>();
   const [mode, setMode] = useState<SplitMode>("interval");
   const [interval, setInterval] = useState("1");
   const [customRanges, setCustomRanges] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
-  const [isReading, setIsReading] = useState(false);
+  const [readingFile, setReadingFile] = useState<File>();
   const [isSplitting, setIsSplitting] = useState(false);
   const [isCreatingZip, setIsCreatingZip] = useState(false);
   const [outputs, setOutputs] = useState<readonly SplitOutput[]>([]);
@@ -41,6 +54,22 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
   const fileOperations = useRef(createAsyncOperationTracker());
   const splitOperations = useRef(createAsyncOperationTracker());
   const zipOperations = useRef(createAsyncOperationTracker());
+  const isCarried = carried !== undefined;
+  const isReading = readingFile !== undefined;
+
+  useCarriedFiles({
+    carried,
+    onFilesPicked,
+    problems: errors,
+    toolFiles: useSingleToolFile(file, readingFile),
+    receiveFiles: (files) => {
+      if (files.length === 0) {
+        clearWorkflow();
+      } else {
+        void selectFiles(files);
+      }
+    },
+  });
 
   const canSplit = file !== undefined && !isReading && !isSplitting;
   const canClear =
@@ -82,6 +111,7 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
 
     invalidateSplitOperation();
     clearOutputs();
+    setReadingFile(undefined);
 
     if (selected.length === 0) {
       setFile(undefined);
@@ -105,13 +135,15 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
       return;
     }
 
-    setIsReading(true);
+    setReadingFile(selectedFile);
     setFile(undefined);
     setErrors([]);
 
     try {
-      const nextFile = await buildSplitFileItem(selectedFile, adapter, () =>
-        crypto.randomUUID(),
+      const nextFile = await buildSplitFileItem(
+        selectedFile,
+        adapter,
+        createItemId,
       );
 
       if (fileOperations.current.isCurrent(operationToken)) {
@@ -124,7 +156,7 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
       }
     } finally {
       if (fileOperations.current.isCurrent(operationToken)) {
-        setIsReading(false);
+        setReadingFile(undefined);
         resetInput();
       }
     }
@@ -197,7 +229,7 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
     setInterval("1");
     setCustomRanges("");
     setErrors([]);
-    setIsReading(false);
+    setReadingFile(undefined);
     setIsCreatingZip(false);
     clearOutputs();
     resetInput();
@@ -258,6 +290,14 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
     }
   }
 
+  function startOver() {
+    clearWorkflow();
+
+    if (carried !== undefined) {
+      void selectFiles(carried.files);
+    }
+  }
+
   function resetInput() {
     if (inputRef.current !== null) {
       inputRef.current.value = "";
@@ -266,17 +306,20 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
 
   return (
     <div className="merge-tool">
-      <div className="tool-intro">
-        <p>
-          Select one PDF, choose how to split its pages, then generate separate
-          PDF files locally in your browser. Files are not uploaded.
-        </p>
-      </div>
+      {isCarried ? null : (
+        <div className="tool-intro">
+          <p>
+            Select one PDF, choose how to split its pages, then generate
+            separate PDF files locally in your browser. Files are not uploaded.
+          </p>
+        </div>
+      )}
 
       <PdfFilePicker
         errors={errors}
         inputId="split-file-input"
         inputRef={inputRef}
+        isFileCarried={isCarried}
         onFilesSelected={(selectedFiles) => {
           void selectFiles(selectedFiles);
         }}
@@ -358,12 +401,12 @@ export function SplitPdfPage({ adapter = defaultAdapter }: SplitPdfPageProps) {
           {isSplitting ? "Splitting..." : "Split PDF"}
         </button>
         <button
-          aria-label="Clear Split PDF"
+          aria-label={isCarried ? "Start over: Split PDF" : "Clear Split PDF"}
           disabled={!canClear}
-          onClick={clearWorkflow}
+          onClick={isCarried ? startOver : clearWorkflow}
           type="button"
         >
-          Clear
+          {isCarried ? "Start over" : "Clear"}
         </button>
       </div>
 
