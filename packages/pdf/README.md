@@ -17,6 +17,10 @@ workflows. It uses `pdf-lib` behind the adapter interface to read metadata,
 split PDFs, merge PDFs, reorder pages, rotate pages, delete pages, and remove
 standard document metadata in memory.
 
+Splitting and deleting pages use `extractPages.ts` instead of the page copying in
+`pdf-lib`, which also copies the content of pages that a copied page refers to.
+This leaves out other pages; it does not sanitize the pages that are kept.
+
 `StubLocalPdfAdapter` is a safe test and placeholder adapter. It validates obvious bad inputs and then reports unsupported operations.
 
 The package does not upload files, call the network, use the filesystem, collect telemetry, or assume server-side processing.
