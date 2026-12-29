@@ -847,12 +847,13 @@ for (const scenario of toolScenarios) {
 
       const url = page.url();
 
-      await tool.getByRole("button", { name: "Reset tool" }).click();
+      const resetButton = tool.getByRole("button", { name: "Reset tool" });
+
+      await resetButton.focus();
+      await page.keyboard.press("Enter");
       await expect(exportResult(tool)).toHaveCount(0);
       await scenario.expectDefaults(tool);
-      await expect(
-        tool.getByRole("button", { name: "Reset tool" }),
-      ).toBeFocused();
+      await expect(resetButton).toBeFocused();
       expect(page.url()).toBe(url);
 
       // The files are still selected, in the order they were chosen.
