@@ -8,15 +8,26 @@ Ideas become commitments only when they are moved into a defined release.
 User-visible candidates live in [the feature backlog](docs/FEATURE_BACKLOG.md),
 and unresolved technical questions live in `docs/investigations`.
 
-## Current: Validate V1.5
+## Current: Release V1.5
 
-The current product version is `1.5.0-rc1`.
+LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
+the latest `main`. The product version is still `1.5.0-rc1`.
 
-- Complete final release review and manual testing.
-- Share the release candidate with early testers.
-- Fix trust, correctness, accessibility, and workflow issues found during
-  feedback.
-- Promote a final `1.5.0` release only after validation is complete.
+File-first entry (FILE-WS-001) is implemented and independently reviewed, but
+not yet released. Before it is merged to `main` and `1.5.0` is declared final:
+
+- Turn off the analytics script that Cloudflare adds to pages on
+  `localfiles.org`, and confirm in a real browser that it is gone. The project
+  policy does not allow it, and the site says it has no analytics.
+- Decide whether Cloudflare's network error reporting stays on, and keep
+  [PRIVACY.md](PRIVACY.md) in line with the decision.
+- Complete manual checks that automated tests cannot replace: Safari on an
+  iPhone or Mac, an Android phone, a screen reader, and opening generated files
+  in a desktop PDF reader.
+- Pass CI on the release commit.
+
+After release, fix trust, correctness, accessibility, and workflow issues found
+through feedback.
 
 ## Next: Strengthen the Core PDF Toolkit
 
@@ -40,11 +51,8 @@ infrastructure, not merely visual polish.
 Potential directions include focused file conversion, batch processing,
 verifiable PDF sanitization, and local OCR where it supports a validated
 workflow. Broad catalogs and standalone feature parity are lower priorities.
-LocalFiles may also continue investigating file-first workflow discovery as a
-way to reduce workflow-selection friction, but that direction remains
-exploratory. Scope and sequencing will depend on real usage, browser
-constraints, trust requirements, explicit user control, accessibility, and
-maintenance cost.
+Scope and sequencing will depend on real usage, browser constraints, trust
+requirements, explicit user control, accessibility, and maintenance cost.
 
 ## Explore: Capabilities That Need Research
 

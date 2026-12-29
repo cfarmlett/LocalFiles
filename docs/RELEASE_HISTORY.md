@@ -5,8 +5,10 @@ the detailed source for verifiable release-by-release changes.
 
 ## Current Status
 
-LocalFiles is at `1.5.0-rc1`. It is a release candidate undergoing final
-validation and early feedback, not the final `1.5.0` release.
+LocalFiles is public at [localfiles.org](https://localfiles.org). Its declared
+version is `1.5.0-rc1`, a release candidate undergoing final validation, not the
+final `1.5.0` release. The public site serves the latest `main`, so it already
+includes the improvements listed below.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
@@ -93,5 +95,5 @@ The detailed plan is preserved in
 
 The project was renamed from LocalDocs to LocalFiles before public launch to
 support a broader future of privacy-first local file processing. Current code,
-packages, copy, and planned domain branding use LocalFiles. Historical commits,
+packages, copy, and domain branding use LocalFiles. Historical commits,
 tags, and release records retain their original context where useful.

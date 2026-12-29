@@ -14,9 +14,9 @@ limits.
 
 ## Project Status
 
-The current LocalFiles version is the `1.5.0-rc1` release candidate. Final
-validation and early feedback are underway. It is prerelease software, not a
-final `1.5.0` release.
+LocalFiles is public at [localfiles.org](https://localfiles.org). The current
+version is the `1.5.0-rc1` release candidate. Final validation is underway, so it
+is still prerelease software, not a final `1.5.0` release.
 
 ## Implemented Features
 
@@ -27,6 +27,7 @@ final `1.5.0` release.
 - Delete Pages
 - Metadata Removal
 
+Files can be chosen before a tool and stay selected while moving between tools.
 Split PDF also supports local ZIP export for multi-output jobs. See the
 [release history](docs/RELEASE_HISTORY.md) for completed workflow polish and
 milestones.
@@ -88,7 +89,13 @@ checks required for `main`.
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is
 retained as historical tag metadata, not treated as a separate release, and
-does not change the current authoritative version.
+does not change the current authoritative version. Because that name is taken,
+any further release candidate would be `1.5.0-rc3`.
+
+Cloudflare Pages is connected to this repository. It builds every push to `main`
+and publishes it at [localfiles.org](https://localfiles.org) without waiting for
+CI, so the public site is always the latest `main`, not the latest tag. Pushing
+another branch creates a public preview under `localfiles.pages.dev`.
 
 Notable release changes are recorded in [CHANGELOG.md](CHANGELOG.md); major
 milestones are summarized in the [release history](docs/RELEASE_HISTORY.md).

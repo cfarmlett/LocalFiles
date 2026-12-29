@@ -7,8 +7,9 @@ especially important.
 
 ## Supported Versions
 
-The current LocalFiles version is the `1.5.0-rc1` release candidate. Only this
-release-candidate line is supported while the project is in prerelease.
+The current LocalFiles version is the `1.5.0-rc1` release candidate, and
+[localfiles.org](https://localfiles.org) serves the latest commit on that line.
+Only this line is supported while the project is in prerelease.
 Historical development versions are not supported, and no support commitment
 is made here for future versions.
 
