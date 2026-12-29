@@ -48,6 +48,7 @@ describe("getToolOptions", () => {
     const options = getToolOptions([readyFile("report", 3)]);
 
     expect(ids(options.ready)).toEqual([
+      "organize",
       "split",
       "reorder",
       "rotate",
@@ -61,7 +62,7 @@ describe("getToolOptions", () => {
   it("does not offer tools that cannot change a one-page PDF", () => {
     const options = getToolOptions([readyFile("cover", 1)]);
 
-    expect(ids(options.ready)).toEqual(["rotate", "metadata"]);
+    expect(ids(options.ready)).toEqual(["organize", "rotate", "metadata"]);
     expect(ids(options.needsMorePages)).toEqual(["split", "reorder", "delete"]);
   });
 
@@ -70,6 +71,7 @@ describe("getToolOptions", () => {
 
     expect(ids(options.ready)).toEqual(["merge"]);
     expect(ids(options.needsChoice)).toEqual([
+      "organize",
       "split",
       "reorder",
       "rotate",

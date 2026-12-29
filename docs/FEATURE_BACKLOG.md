@@ -65,6 +65,9 @@ text-heavy pages, and remain usable on mobile. This is shared foundation for
 later inspection, preview, and visual-editing features, not an isolated
 workflow or visual-polish task.
 
+A prototype is described in the
+[Organize Pages investigation](investigations/organize-pages.md).
+
 ### PDF-THUMB-002: Expanded Page Preview Viewer
 
 **Status:** Candidate

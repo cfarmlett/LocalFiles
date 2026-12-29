@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./organize": "./src/organize.ts",
+    "./preview": "./src/preview.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
@@ -12,6 +14,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "6.5.438"
   }
 }

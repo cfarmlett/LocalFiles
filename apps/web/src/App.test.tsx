@@ -7,6 +7,7 @@ describe("App shell", () => {
   it("defines the expected sections", () => {
     expect(appSections.map((section) => section.label)).toEqual([
       "Home",
+      "Organize Pages",
       "Split PDF",
       "Merge PDF",
       "Reorder Pages",
@@ -18,6 +19,7 @@ describe("App shell", () => {
     ]);
 
     expect(toolSections.map((section) => section.label)).toEqual([
+      "Organize Pages",
       "Split PDF",
       "Merge PDF",
       "Reorder Pages",
