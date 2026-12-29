@@ -24,6 +24,9 @@ Other improvements since `1.5.0-rc1`:
 
 - Changing the PDF, its pages, or the file order while a tool is running cancels
   that run instead of showing an outdated result.
+- Gave every tool the same two ways back. Reset tool undoes the work in that tool
+  and keeps the files. Clear files ends the whole session and returns to the home
+  page.
 - Simplified Split PDF to two plain-language modes: a page interval that
   defaults to one page, and custom ranges.
 - Added zero-padded sequence numbers to single-page Split PDF outputs and
@@ -41,8 +44,15 @@ Other improvements since `1.5.0-rc1`:
   access, source/license/privacy/security links, and an explicit unavailable
   state for Redact PDF.
 
+Manual checks of the release candidate at `dd5c1dc` were done on Windows, with
+Adobe Acrobat Reader, and on Android. Of 14 checks, 13 passed. The other, using a
+tool by keyboard with a screen reader, was skipped. Reset tool, the current Clear
+files behavior, and the marked Privacy section came out of those checks, so they
+were not part of them.
+
 Known limitations:
 
+- LocalFiles has not been tested with a screen reader.
 - LocalFiles has not been checked in Safari on an Apple device.
 - If a second file finishes opening while a single-PDF tool is using the only
   one available, the tool asks which PDF to use and keyboard focus is lost. Work
