@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
@@ -14,6 +14,7 @@ import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { validatePdfFile } from "./mergeWorkflow";
 import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
+import { ToolResetActions } from "./ToolResetActions";
 import {
   buildSplitFileItem,
   getSplitErrorMessage,
@@ -31,6 +32,7 @@ import {
 export type SplitPdfPageProps = Readonly<{
   adapter?: PdfAdapter;
   carried?: CarriedFiles;
+  onClearFiles?: () => void;
   onFilesPicked?: FilesPickedHandler;
 }>;
 
@@ -39,6 +41,7 @@ const defaultAdapter = new LocalPdfAdapter();
 export function SplitPdfPage({
   adapter = defaultAdapter,
   carried,
+  onClearFiles,
   onFilesPicked,
 }: SplitPdfPageProps) {
   const [file, setFile] = useState<SplitFileItem>();
@@ -56,12 +59,13 @@ export function SplitPdfPage({
   const zipOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
   const isReading = readingFile !== undefined;
+  const toolFiles = useSingleToolFile(file, readingFile);
 
   useCarriedFiles({
     carried,
     onFilesPicked,
     problems: errors,
-    toolFiles: useSingleToolFile(file, readingFile),
+    toolFiles,
     receiveFiles: (files) => {
       if (files.length === 0) {
         clearWorkflow();
@@ -71,8 +75,16 @@ export function SplitPdfPage({
     },
   });
 
+  // Clearing the files removes this tool from the page. A ZIP still being
+  // prepared must not be downloaded after that.
+  useEffect(() => {
+    const operations = zipOperations.current;
+
+    return () => operations.invalidate();
+  }, []);
+
   const canSplit = file !== undefined && !isReading && !isSplitting;
-  const canClear =
+  const canReset =
     file !== undefined ||
     mode !== "interval" ||
     interval !== "1" ||
@@ -290,11 +302,13 @@ export function SplitPdfPage({
     }
   }
 
-  function startOver() {
+  function resetTool() {
+    const files = carried?.files ?? toolFiles.map(({ file }) => file);
+
     clearWorkflow();
 
-    if (carried !== undefined) {
-      void selectFiles(carried.files);
+    if (files.length > 0) {
+      void selectFiles(files);
     }
   }
 
@@ -400,14 +414,12 @@ export function SplitPdfPage({
         <button disabled={!canSplit} onClick={splitSelectedFile} type="button">
           {isSplitting ? "Splitting..." : "Split PDF"}
         </button>
-        <button
-          aria-label={isCarried ? "Start over: Split PDF" : "Clear Split PDF"}
-          disabled={!canClear}
-          onClick={isCarried ? startOver : clearWorkflow}
-          type="button"
-        >
-          {isCarried ? "Start over" : "Clear"}
-        </button>
+        <ToolResetActions
+          canReset={canReset}
+          hasFiles={toolFiles.length > 0}
+          onClearFiles={isCarried ? undefined : onClearFiles}
+          onReset={resetTool}
+        />
       </div>
 
       <ExportResultPanel

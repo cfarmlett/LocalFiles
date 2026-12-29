@@ -11,6 +11,7 @@ import type { FileWorkspaceController } from "./useFileWorkspace";
 
 export type CarriedFilesBarProps = Readonly<{
   headingRef: RefObject<HTMLHeadingElement | null>;
+  onClearFiles: () => void;
   tool: Tool;
   toolFiles: readonly ReadyWorkspaceFile[];
   workspace: FileWorkspaceController;
@@ -19,6 +20,7 @@ export type CarriedFilesBarProps = Readonly<{
 /** Shows which files the open tool is using, and how to change that. */
 export function CarriedFilesBar({
   headingRef,
+  onClearFiles,
   tool,
   toolFiles,
   workspace,
@@ -80,7 +82,7 @@ export function CarriedFilesBar({
           ) : null}
           <button
             className="button-secondary"
-            onClick={workspace.clear}
+            onClick={onClearFiles}
             type="button"
           >
             Clear files

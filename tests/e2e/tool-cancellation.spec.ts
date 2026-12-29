@@ -148,6 +148,17 @@ function results(page: Page) {
   return page.getByRole("region", { name: "Export result" });
 }
 
+function summary(page: Page) {
+  return page.locator(".merge-summary");
+}
+
+/** What a tool says once it has opened one.pdf, and nothing else. */
+function selectedSummary(tool: ToolCase): string {
+  return tool === merge
+    ? "1 PDF selected, 3 total pages."
+    : "one.pdf, 3 pages.";
+}
+
 async function expectResultOf(page: Page, index: number) {
   await expect(results(page)).toBeVisible();
 
@@ -190,6 +201,43 @@ for (const tool of [...singlePdfTools, merge]) {
     await finishOperation(page, 1);
     await expect(button(page, tool.run)).toBeEnabled();
     await expectResultOf(page, 1);
+  });
+
+  test(`${tool.run}: a reset during a run keeps the PDF, not the result`, async ({
+    page,
+  }) => {
+    await mountTool(page, tool);
+    await pick(page, tool, "one.pdf");
+    await prepare(page, tool);
+    await button(page, tool.run).click();
+    await expect(button(page, tool.busy)).toBeDisabled();
+
+    await button(page, "Reset tool").click();
+    await expect(button(page, tool.busy)).toHaveCount(0);
+    await finishOperation(page, 0);
+    await expect(results(page)).toHaveCount(0);
+    await expect(summary(page)).toHaveText(selectedSummary(tool));
+
+    await prepare(page, tool);
+    await button(page, tool.run).click();
+    await finishOperation(page, 1);
+    await expectResultOf(page, 1);
+  });
+
+  test(`${tool.run}: a reset while a PDF is opening still opens it once`, async ({
+    page,
+  }) => {
+    await mountTool(page, tool, { holdReading: true });
+    await pick(page, tool, "one.pdf");
+
+    for (let resets = 0; resets < 2; resets += 1) {
+      await button(page, "Reset tool").click();
+      await expect(page.getByText(/^Reading/)).toBeVisible();
+    }
+
+    await page.evaluate(() => (window as HarnessWindow).finishReading?.());
+    await expect(page.getByText(/^Reading/)).toHaveCount(0);
+    await expect(summary(page)).toHaveText(selectedSummary(tool));
   });
 
   if (tool.change !== undefined) {

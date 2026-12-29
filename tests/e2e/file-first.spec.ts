@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "playwright/test";
+import { expect, test, type Locator, type Page } from "playwright/test";
 import { readFile } from "node:fs/promises";
 
 /** Builds a small synthetic PDF with blank pages. */
@@ -180,7 +180,7 @@ test("one PDF leads to compatible tools and carries into them", async ({
   await expectOnlyVisibleTool(page, "split");
   await expect(page.getByText("3 files are ready to download.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Start over: Split PDF" }).click();
+  await page.getByRole("button", { name: "Reset tool" }).click();
   await expect(page.getByText("3 files are ready to download.")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Split PDF", exact: true }),
@@ -389,9 +389,8 @@ test("dropping a file on a tool's own picker skips discovery", async ({
 
   await expect(page.getByText("direct.pdf, 2 pages.")).toBeVisible();
   await expect(page.locator("#rotate .file-list__item")).toHaveCount(2);
-  await expect(
-    page.getByRole("button", { name: "Clear Rotate Pages" }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Reset tool" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Clear files" })).toBeEnabled();
 });
 
 test("files chosen in a tool's own picker follow to other tools", async ({
@@ -556,8 +555,10 @@ test("a file replaced or cleared while it is opening does not come back", async 
   await splitInput.setInputFiles(pdf("slow-1.pdf", 5));
   await openToolFromMenu(page, "Rotate Pages");
   await openToolFromMenu(page, "Split PDF");
-  await page.getByRole("button", { name: "Clear Split PDF" }).click();
+  await page.getByRole("button", { name: "Clear files" }).click();
   await releaseFile(page, "slow-1.pdf");
+  await expect(page.locator(".landing")).toBeVisible();
+  await openToolFromMenu(page, "Split PDF");
   await expect(page.locator(".carried-files")).toHaveCount(0);
 
   await splitInput.setInputFiles(pdf("slow-2.pdf", 5));
@@ -615,8 +616,11 @@ test("Merge waits for every selected file", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("switching PDF during a run leaves the tool usable", async ({ page }) => {
-  // pdf-lib yields through timers, so holding them pauses a run half way.
+/** Returns a switch that pauses every run half way, and lets it go on. */
+async function prepareToHoldRuns(
+  page: Page,
+): Promise<(hold: boolean) => Promise<void>> {
+  // pdf-lib yields through timers, so holding them pauses it.
   await page.addInitScript(() => {
     const setTimer = window.setTimeout.bind(window);
     const held: TimerHandler[] = [];
@@ -632,7 +636,7 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
     });
   });
 
-  const holdRuns = (hold: boolean) =>
+  return (hold) =>
     page.evaluate(
       (value) =>
         (window as unknown as { holdRuns: (hold: boolean) => void }).holdRuns(
@@ -640,6 +644,10 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
         ),
       hold,
     );
+}
+
+test("switching PDF during a run leaves the tool usable", async ({ page }) => {
+  const holdRuns = await prepareToHoldRuns(page);
 
   await page.goto("/");
   await chooseFiles(page, [pdf("a.pdf", 150), pdf("b.pdf", 2)]);
@@ -697,15 +705,317 @@ test("clearing files releases them from every tool", async ({ page }) => {
   await expect(usingHeading(page, "private.pdf")).toBeVisible();
   await page.getByRole("button", { name: "Clear files" }).click();
 
-  // The open tool stays, ready for another file.
-  await expectOnlyVisibleTool(page, "metadata");
-  await expect(page.locator("#metadata .drop-zone")).toBeVisible();
-  await expect(page.locator("#metadata-title")).toBeFocused();
+  await expectOnlyVisibleTool(page, undefined);
+  await expect(page.locator(".landing h1")).toBeFocused();
   await expect(page.getByText("private.pdf")).toHaveCount(0);
   await expect(page.getByText("No PDF selected yet.")).toHaveCount(5);
   await expect(page.getByRole("region", { name: "Export result" })).toHaveCount(
     0,
   );
+});
+
+type ToolScenario = Readonly<{
+  id: string;
+  label: string;
+  run: string;
+  /** Changes a setting, so that the tool no longer has its defaults. */
+  change: (tool: Locator) => Promise<void>;
+  expectDefaults: (tool: Locator) => Promise<void>;
+}>;
+
+const toolScenarios: readonly ToolScenario[] = [
+  {
+    id: "split",
+    label: "Split PDF",
+    run: "Split PDF",
+    async change(tool) {
+      await tool.getByLabel("Pages per split PDF").fill("2");
+      await tool.getByRole("radio", { name: "Custom Ranges" }).check();
+      await tool.getByLabel("Page ranges").fill("1-2");
+    },
+    async expectDefaults(tool) {
+      await expect(
+        tool.locator('input[aria-label="Split every 1 page"]'),
+      ).toBeChecked();
+      await expect(tool.locator("textarea")).toHaveCount(0);
+    },
+  },
+  {
+    id: "merge",
+    label: "Merge PDF",
+    run: "Merge PDFs",
+    change: (tool) =>
+      tool.getByRole("button", { name: "Move b.pdf up" }).click(),
+    expectDefaults: (tool) =>
+      expect(tool.locator(".file-list__item strong")).toHaveText([
+        "a.pdf",
+        "b.pdf",
+      ]),
+  },
+  {
+    id: "reorder",
+    label: "Reorder Pages",
+    run: "Reorder Pages",
+    change: (tool) =>
+      tool.getByRole("button", { name: "Move page 2 up" }).click(),
+    expectDefaults: (tool) =>
+      expect(tool.locator(".file-list__item strong")).toHaveText([
+        "Page 1",
+        "Page 2",
+        "Page 3",
+      ]),
+  },
+  {
+    id: "rotate",
+    label: "Rotate Pages",
+    run: "Rotate Pages",
+    change: (tool) =>
+      tool.getByRole("button", { name: "Rotate page 1 right" }).click(),
+    expectDefaults: (tool) =>
+      expect(tool.getByText("Rotation 0 degrees")).toHaveCount(3),
+  },
+  {
+    id: "delete",
+    label: "Delete Pages",
+    run: "Delete Pages",
+    change: (tool) =>
+      tool.getByRole("button", { name: "Delete page 1", exact: true }).click(),
+    expectDefaults: (tool) =>
+      expect(tool.getByText("Kept in output")).toHaveCount(3),
+  },
+  {
+    id: "metadata",
+    label: "Remove Metadata",
+    run: "Remove Metadata",
+    change: async () => {},
+    expectDefaults: (tool) =>
+      expect(
+        tool.getByText("No removable standard metadata was found."),
+      ).toHaveCount(1),
+  },
+];
+
+/** Opens a tool with its files, chosen either there or before it. */
+async function openToolWithFiles(
+  page: Page,
+  { id, label }: ToolScenario,
+  isDirect: boolean,
+): Promise<void> {
+  const files = [pdf("a.pdf", 3), ...(id === "merge" ? [pdf("b.pdf", 2)] : [])];
+
+  if (isDirect) {
+    await page.goto(`/#${id}`);
+    await page.locator(`#${id}-file-input`).setInputFiles(files);
+  } else {
+    await page.goto("/");
+    await chooseFiles(page, files);
+    await toolOption(page, label).click();
+  }
+}
+
+function exportResult(tool: Locator): Locator {
+  return tool.locator(".export-result-panel");
+}
+
+/** Checks that no tool has files, settings or results left. */
+async function expectFreshSession(page: Page): Promise<void> {
+  await expect(page.locator(".landing h1")).toBeFocused();
+  await expect(page).toHaveURL(/#home$/);
+  await expectOnlyVisibleTool(page, undefined);
+  await expect(page.locator(".carried-files, .workspace")).toHaveCount(0);
+  await expect(page.locator(".file-list__item")).toHaveCount(0);
+  await expect(exportResult(page.locator("main"))).toHaveCount(0);
+  await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(6);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await toolScenarios[0].expectDefaults(page.locator("#split"));
+}
+
+for (const scenario of toolScenarios) {
+  for (const isDirect of [true, false]) {
+    const start = isDirect ? "opened directly" : "opened with shared files";
+    const { id, label, run } = scenario;
+
+    test(`${label} ${start}: Reset tool undoes only its own work`, async ({
+      page,
+    }) => {
+      const tool = page.locator(`#${id}`);
+
+      await openToolWithFiles(page, scenario, isDirect);
+      await scenario.change(tool);
+      await tool.getByRole("button", { name: run, exact: true }).click();
+      await expect(exportResult(tool)).toBeVisible();
+
+      const url = page.url();
+
+      await tool.getByRole("button", { name: "Reset tool" }).click();
+      await expect(exportResult(tool)).toHaveCount(0);
+      await scenario.expectDefaults(tool);
+      await expect(
+        tool.getByRole("button", { name: "Reset tool" }),
+      ).toBeFocused();
+      expect(page.url()).toBe(url);
+
+      // The files are still selected, in the order they were chosen.
+      await page.getByRole("link", { name: "LocalFiles.org" }).click();
+      await expect(page.locator(".workspace-files__name")).toHaveText(
+        id === "merge" ? ["a.pdf", "b.pdf"] : ["a.pdf"],
+      );
+
+      // Another tool's work survives a reset here.
+      const other = toolScenarios[id === "rotate" ? 4 : 3];
+      const otherTool = page.locator(`#${other.id}`);
+
+      await openToolFromMenu(page, other.label);
+
+      if (id === "merge") {
+        await page.getByRole("button", { name: /^a\.pdf/ }).click();
+      }
+
+      await other.change(otherTool);
+      await otherTool
+        .getByRole("button", { name: other.run, exact: true })
+        .click();
+      await expect(exportResult(otherTool)).toBeVisible();
+      await openToolFromMenu(page, label);
+      await tool.getByRole("button", { name: "Reset tool" }).click();
+      await scenario.expectDefaults(tool);
+      await openToolFromMenu(page, other.label);
+      await expect(exportResult(otherTool)).toBeVisible();
+    });
+
+    test(`${label} ${start}: Clear files ends the session`, async ({
+      page,
+    }) => {
+      const tool = page.locator(`#${id}`);
+
+      await openToolWithFiles(page, scenario, isDirect);
+      await scenario.change(tool);
+      await tool.getByRole("button", { name: run, exact: true }).click();
+      await expect(exportResult(tool)).toBeVisible();
+      await page.getByRole("button", { name: "Clear files" }).click();
+      await expectFreshSession(page);
+
+      // Neither the browser's history nor the tool itself brings anything back.
+      await openToolFromMenu(page, label);
+      await expect(tool.getByText(/^No PDFs? selected yet\.$/)).toBeVisible();
+      await expect(
+        tool.getByRole("button", { name: "Clear files" }),
+      ).toBeDisabled();
+      await page.goBack();
+      await expectFreshSession(page);
+      await page.goForward();
+      await expect(tool.locator(".drop-zone")).toBeVisible();
+      await expect(page.getByText("a.pdf")).toHaveCount(0);
+
+      // New files lead to the options again.
+      await page.getByRole("link", { name: "LocalFiles.org" }).click();
+      await chooseFiles(page, [pdf("new.pdf", 2)]);
+      await expect(discoveryHeading(page, "this PDF")).toBeFocused();
+      await expect(page.locator(".workspace-files__name")).toHaveText([
+        "new.pdf",
+      ]);
+    });
+  }
+
+  test(`${scenario.label}: files cleared during a run do not come back`, async ({
+    page,
+  }) => {
+    const { id, label, run } = scenario;
+    const tool = page.locator(`#${id}`);
+    const holdRuns = await prepareToHoldRuns(page);
+
+    await page.goto("/");
+    await chooseFiles(page, [
+      pdf("a.pdf", 150),
+      ...(id === "merge" ? [pdf("b.pdf", 150)] : []),
+    ]);
+    await toolOption(page, label).click();
+
+    if (id !== "metadata") {
+      await expect(
+        tool.getByRole("button", { name: run, exact: true }),
+      ).toBeVisible();
+      await scenario.change(tool);
+    }
+
+    const runButton = tool.locator(".merge-actions button").first();
+
+    await expect(runButton).toBeEnabled();
+    await holdRuns(true);
+    await runButton.click();
+    await expect(runButton).toHaveText(/ing\.\.\.$/);
+    await page.getByRole("button", { name: "Clear files" }).click();
+    await expectFreshSession(page);
+
+    // Files chosen before the old run ends are not affected by it either.
+    await holdRuns(false);
+    await chooseFiles(page, [pdf("new.pdf", 2), pdf("other.pdf", 2)]);
+    await page.waitForTimeout(300);
+    await expect(page.locator(".workspace-files__name")).toHaveText([
+      "new.pdf",
+      "other.pdf",
+    ]);
+    await expect(exportResult(page.locator("main"))).toHaveCount(0);
+  });
+
+  test(`${scenario.label}: files cleared while opening do not come back`, async ({
+    page,
+  }) => {
+    const { id, label } = scenario;
+
+    await holdSlowFiles(page);
+    await page.goto(`/#${id}`);
+    await page.locator(`#${id}-file-input`).setInputFiles(pdf("slow.pdf", 3));
+    await expect(page.getByText(/^Reading PDFs? locally/)).toBeVisible();
+    await page.getByRole("button", { name: "Clear files" }).click();
+    await expectFreshSession(page);
+    await releaseFile(page, "slow.pdf");
+    await expectFreshSession(page);
+    await openToolFromMenu(page, label);
+    await expect(page.locator(`#${id} .drop-zone`)).toBeVisible();
+    await expect(page.getByText("slow.pdf")).toHaveCount(0);
+  });
+}
+
+test("Merge keeps the selected order for a reset and for other tools", async ({
+  page,
+}) => {
+  const names = page.locator("#merge .file-list__item strong");
+  const mergeInput = page.locator("#merge-file-input");
+
+  await page.goto("/#merge");
+  await mergeInput.setInputFiles([pdf("a.pdf", 1), pdf("b.pdf", 1)]);
+  await page.getByRole("button", { name: "Move b.pdf up" }).click();
+  await mergeInput.setInputFiles([pdf("c.pdf", 1), pdf("0.pdf", 1)]);
+  await expect(names).toHaveText(["b.pdf", "a.pdf", "0.pdf", "c.pdf"]);
+  await page.getByRole("button", { name: "Remove 0.pdf" }).click();
+
+  // Leaving shares the files. The arrangement stays in Merge until it is reset.
+  await page.getByRole("link", { name: "LocalFiles.org" }).click();
+  await expect(page.locator(".workspace-files__name")).toHaveText([
+    "a.pdf",
+    "b.pdf",
+    "c.pdf",
+  ]);
+  await openToolFromMenu(page, "Merge PDF");
+  await expect(names).toHaveText(["b.pdf", "a.pdf", "c.pdf"]);
+  await page.getByRole("button", { name: "Reset tool" }).click();
+  await expect(names).toHaveText(["a.pdf", "b.pdf", "c.pdf"]);
+});
+
+test("Clear files also discards settings made without a file", async ({
+  page,
+}) => {
+  const split = page.locator("#split");
+
+  await page.goto("/#split");
+  await split.getByRole("radio", { name: "Custom Ranges" }).check();
+  await split.getByLabel("Page ranges").fill("1-2");
+  await page.getByRole("link", { name: "LocalFiles.org" }).click();
+  await chooseFiles(page, [pdf("a.pdf", 3)]);
+  await expect(discoveryHeading(page, "this PDF")).toBeVisible();
+  await page.getByRole("button", { name: "Clear files" }).click();
+  await expectFreshSession(page);
 });
 
 test("the file-first flow works from the keyboard", async ({ page }) => {

@@ -15,6 +15,7 @@ import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
+import { ToolResetActions } from "./ToolResetActions";
 import {
   allPagesDeleted,
   buildDeleteFileItem,
@@ -31,6 +32,7 @@ import {
 export type DeletePagesPageProps = Readonly<{
   adapter?: PdfAdapter;
   carried?: CarriedFiles;
+  onClearFiles?: () => void;
   onFilesPicked?: FilesPickedHandler;
 }>;
 
@@ -39,6 +41,7 @@ const defaultAdapter = new LocalPdfAdapter();
 export function DeletePagesPage({
   adapter = defaultAdapter,
   carried,
+  onClearFiles,
   onFilesPicked,
 }: DeletePagesPageProps) {
   const [file, setFile] = useState<DeleteFileItem>();
@@ -52,12 +55,13 @@ export function DeletePagesPage({
   const asyncOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
   const isReading = readingFile !== undefined;
+  const toolFiles = useSingleToolFile(file, readingFile);
 
   useCarriedFiles({
     carried,
     onFilesPicked,
     problems: errors,
-    toolFiles: useSingleToolFile(file, readingFile),
+    toolFiles,
     receiveFiles: (files) => {
       if (files.length === 0) {
         clearWorkflow();
@@ -75,7 +79,7 @@ export function DeletePagesPage({
     !isDeleteAllBlocked &&
     !isReading &&
     !isDeleting;
-  const canClear =
+  const canReset =
     file !== undefined ||
     pages.length > 0 ||
     errors.length > 0 ||
@@ -223,11 +227,13 @@ export function DeletePagesPage({
     resetInput();
   }
 
-  function startOver() {
+  function resetTool() {
+    const files = carried?.files ?? toolFiles.map(({ file }) => file);
+
     clearWorkflow();
 
-    if (carried !== undefined) {
-      void selectFiles(carried.files);
+    if (files.length > 0) {
+      void selectFiles(files);
     }
   }
 
@@ -313,16 +319,12 @@ export function DeletePagesPage({
         >
           {isDeleting ? "Deleting..." : "Delete Pages"}
         </button>
-        <button
-          aria-label={
-            isCarried ? "Start over: Delete Pages" : "Clear Delete Pages"
-          }
-          disabled={!canClear}
-          onClick={isCarried ? startOver : clearWorkflow}
-          type="button"
-        >
-          {isCarried ? "Start over" : "Clear"}
-        </button>
+        <ToolResetActions
+          canReset={canReset}
+          hasFiles={toolFiles.length > 0}
+          onClearFiles={isCarried ? undefined : onClearFiles}
+          onReset={resetTool}
+        />
       </div>
 
       <ExportResultPanel results={downloadableResults} />
