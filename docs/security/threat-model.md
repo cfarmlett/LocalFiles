@@ -48,6 +48,8 @@ The current architecture should treat files selected by users as local browser d
   observing user activity
 - Browser storage retaining documents or derived data unexpectedly
 - Users misunderstanding whether a feature is local or server-side
+- Content of removed pages staying in a generated file, where it is not shown but
+  can be recovered
 
 ## Dependency Risks
 
@@ -89,6 +91,8 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 - Treat PDF redaction as high risk and avoid fake redaction.
 - Do not ship browser redaction unless the implementation can satisfy the
   project's definition of successful redaction.
+- When pages are left out of a file, do not follow references to them, and test
+  what the file contains, not only what it shows.
 - Avoid rendering untrusted filenames or metadata as HTML.
 - Keep PDF processing behind adapter interfaces.
 - Keep dependencies small, reviewable, and documented.

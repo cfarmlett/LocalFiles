@@ -15,6 +15,37 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
+## 1.5.1
+
+A correction to Split PDF and Delete Pages.
+
+**If you made files with these tools in an earlier version and the pages you left
+out are sensitive, make those files again from the original PDF.** Updating does
+not change files you already have, and the other tools do not correct them.
+
+### Security and Privacy
+
+- Files made with Split PDF or Delete Pages could still contain text, pictures,
+  comments, or form entries of pages that were left out. This depended on how the
+  original PDF was built. The content was not shown, but it could be recovered.
+  It is now left out. Files were always processed locally, and nothing was sent
+  anywhere.
+- `PRIVACY.md` now says what these tools do not remove. They are not redaction or
+  sanitization tools.
+
+### Fixed
+
+- In files made with Split PDF or Delete Pages, links between pages that were kept
+  lead to the right page again. A link to a page that was left out stays visible
+  but does nothing.
+- Split PDF and Delete Pages no longer fail on long documents whose pages link to
+  each other.
+
+### Changed
+
+- Files made with Split PDF or Delete Pages no longer include article threads or
+  document-part data, which describe the original document as a whole.
+
 ## 1.5.0 - 2026-12-29
 
 The first final release. It includes everything in `1.5.0-rc1` and the changes

@@ -10,7 +10,7 @@ and unresolved technical questions live in `docs/investigations`.
 
 ## Current: Learn From V1.5
 
-Version `1.5.0` is public at [localfiles.org](https://localfiles.org).
+Version `1.5.1` is public at [localfiles.org](https://localfiles.org).
 
 - Fix trust, correctness, accessibility, and workflow issues found through
   feedback.

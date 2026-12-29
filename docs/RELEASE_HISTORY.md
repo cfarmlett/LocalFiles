@@ -6,12 +6,54 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. The current version is `1.5.0`, the first final release.
+the latest `main`. The current version is `1.5.1`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
+
+## 1.5.1
+
+A correction to Split PDF and Delete Pages. Their files could still contain
+content of the pages that were left out: not shown, but recoverable. The defect was
+in every earlier version. It was found during development, not through a report.
+
+The tools copied each page together with everything it referred to. That could be
+another page, a form field or comment on another page, or a list of pictures that
+all pages share. Now only what the kept pages use is copied. Merge PDF, Reorder
+Pages, Rotate Pages, and Metadata Removal keep every page, so they were not
+affected.
+
+Generated files, including those in ZIP downloads, were checked by searching all of
+their decompressed content for text, pictures, comments, and form values of removed
+pages, using tools that share no code with the application. Kept pages were
+compared with the original as rendered images and as text. All documents were
+synthetic.
+
+What changed for kept pages:
+
+- Links between kept pages work again. A link to a removed page stays visible but
+  does nothing.
+- A form field that spans several pages keeps only its parts on the kept pages.
+- Article threads and document-part data are no longer copied.
+
+Known limitations:
+
+- This is not redaction or sanitization. Whatever belongs to a kept page stays,
+  including hidden or cropped content, whole fonts that were shared with removed
+  pages, and data that other software stored with the page. Such data may describe
+  the whole original document.
+- If the content of a kept page cannot be read, the pictures it shares with other
+  pages are all kept, so that the page stays complete.
+- Files made with earlier versions are not corrected by the update or by the other
+  tools. They have to be made again from the original.
+- As before, files from Split PDF and Delete Pages have no bookmarks or
+  accessibility tags, their form fields may not be fillable, and links that use
+  named destinations do nothing.
+- In files made with Reorder Pages and Merge PDF, links between pages can lead to
+  the wrong page. These tools can also fail on long documents whose pages link to
+  each other. Neither problem exposes content.
 
 ## 1.5.0
 
