@@ -37,8 +37,8 @@ requests to provide aggregate traffic and availability figures. Cloudflare's
 analytics script, which would run in your browser, is turned off for this site.
 
 Cloudflare also asks browsers that support it to report failed connections to the
-site. This is done by the hosting service, not the application, and does not
-include your documents.
+site, for up to seven days after a visit. This is done by the hosting service,
+not the application, and does not include your documents.
 
 ## Storage and Retention
 
