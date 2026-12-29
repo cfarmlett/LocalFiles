@@ -1,3 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# PDF.js uses this only to draw in Node. The browser build does not need it.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"

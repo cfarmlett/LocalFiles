@@ -22,6 +22,7 @@ import { FileIntake, FileProblems } from "./FileIntake";
 import { getFilesForTool } from "./fileWorkspace";
 import { MergePdfPage } from "./MergePdfPage";
 import { MetadataRemovalPage } from "./MetadataRemovalPage";
+import { OrganizePagesPage } from "./organize/OrganizePagesPage";
 import { ReorderPagesPage } from "./ReorderPagesPage";
 import { RotatePagesPage } from "./RotatePagesPage";
 import { SplitPdfPage } from "./SplitPdfPage";
@@ -317,6 +318,16 @@ export function App() {
       <div className="current-section visually-hidden" aria-live="polite">
         Current section: {sectionTitle}
       </div>
+
+      <Section {...getToolSectionProps("organize")} title="Organize Pages">
+        <OrganizePagesPage
+          key={sessionId}
+          carried={getCarriedFiles("organize")}
+          carriedPageCount={getToolFiles("organize")[0]?.pageCount}
+          onClearFiles={clearFiles}
+          onFilesPicked={getPickHandler("organize")}
+        />
+      </Section>
 
       <Section {...getToolSectionProps("split")} title="Split PDF">
         <SplitPdfPage

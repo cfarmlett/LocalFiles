@@ -1,4 +1,5 @@
 export type ToolId =
+  | "organize"
   | "split"
   | "merge"
   | "reorder"
@@ -18,6 +19,13 @@ export type Tool = Readonly<{
 }>;
 
 export const tools: readonly Tool[] = [
+  {
+    id: "organize",
+    label: "Organize Pages",
+    summary: "See your pages. Reorder, rotate, and delete them together.",
+    accepts: "one",
+    minimumPages: 1,
+  },
   {
     id: "split",
     label: "Split PDF",

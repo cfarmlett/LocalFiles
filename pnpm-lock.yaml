@@ -75,6 +75,9 @@ importers:
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
+      pdfjs-dist:
+        specifier: 6.5.438
+        version: 6.5.438
 
   packages/ui:
     devDependencies:
@@ -1378,6 +1381,13 @@ packages:
         integrity: sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw==,
       }
 
+  pdfjs-dist@6.5.438:
+    resolution:
+      {
+        integrity: sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==,
+      }
+    engines: { node: ">=22.13.0 || >=24" }
+
   picocolors@1.1.1:
     resolution:
       {
@@ -1760,6 +1770,9 @@ packages:
       {
         integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==,
       }
+
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
 
 snapshots:
   "@babel/code-frame@7.29.7":
@@ -2508,6 +2521,8 @@ snapshots:
       "@pdf-lib/upng": 1.0.1
       pako: 1.0.11
       tslib: 1.14.1
+
+  pdfjs-dist@6.5.438: {}
 
   picocolors@1.1.1: {}
 

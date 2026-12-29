@@ -108,7 +108,15 @@ async function openToolFromMenu(page: Page, label: string): Promise<void> {
   await expect(page.getByText(`Current section: ${label}`)).toBeAttached();
 }
 
-const toolIds = ["split", "merge", "reorder", "rotate", "delete", "metadata"];
+const toolIds = [
+  "organize",
+  "split",
+  "merge",
+  "reorder",
+  "rotate",
+  "delete",
+  "metadata",
+];
 
 async function expectOnlyVisibleTool(
   page: Page,
@@ -139,6 +147,7 @@ test("one PDF leads to compatible tools and carries into them", async ({
     "report.pdf3 pages",
   ]);
   expect(await page.locator(".tool-option strong").allTextContents()).toEqual([
+    "Organize Pages",
     "Split PDF",
     "Reorder Pages",
     "Rotate Pages",
@@ -195,6 +204,7 @@ test("a one-page PDF is not offered tools that need more pages", async ({
 
   await expect(discoveryHeading(page, "this PDF")).toBeVisible();
   expect(await page.locator(".tool-option strong").allTextContents()).toEqual([
+    "Organize Pages",
     "Rotate Pages",
     "Remove Metadata",
   ]);
@@ -708,7 +718,7 @@ test("clearing files releases them from every tool", async ({ page }) => {
   await expectOnlyVisibleTool(page, undefined);
   await expect(page.locator(".landing h1")).toBeFocused();
   await expect(page.getByText("private.pdf")).toHaveCount(0);
-  await expect(page.getByText("No PDF selected yet.")).toHaveCount(5);
+  await expect(page.getByText("No PDF selected yet.")).toHaveCount(6);
   await expect(page.getByRole("region", { name: "Export result" })).toHaveCount(
     0,
   );
@@ -825,7 +835,7 @@ async function expectFreshSession(page: Page): Promise<void> {
   await expect(page.locator(".carried-files, .workspace")).toHaveCount(0);
   await expect(page.locator(".file-list__item")).toHaveCount(0);
   await expect(exportResult(page.locator("main"))).toHaveCount(0);
-  await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(6);
+  await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(7);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await toolScenarios[0].expectDefaults(page.locator("#split"));
 }
@@ -1036,8 +1046,8 @@ test("the file-first flow works from the keyboard", async ({ page }) => {
 
   await expect(discoveryHeading(page, "this PDF")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(toolOption(page, "Split PDF")).toBeFocused();
-  await expect(toolOption(page, "Split PDF")).toHaveCSS(
+  await expect(toolOption(page, "Organize Pages")).toBeFocused();
+  await expect(toolOption(page, "Organize Pages")).toHaveCSS(
     "outline-style",
     "solid",
   );

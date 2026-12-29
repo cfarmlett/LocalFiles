@@ -1,0 +1,553 @@
+/* The pages come first: less room around them than in the other tools. */
+#organize {
+  padding-block: 22px 28px;
+}
+
+.organize-workspace {
+  display: grid;
+  gap: 8px;
+  /* Not wider than the screen, however wide the controls are. */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.page-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.page-tile {
+  left: 0;
+  position: absolute;
+  top: 0;
+  transition: transform 180ms ease;
+}
+
+.page-tile__page {
+  align-items: center;
+  background: #e8edf2;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: grab;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px;
+  position: relative;
+  scroll-margin: 90px 0 150px;
+  width: 100%;
+}
+
+.page-tile__page:hover {
+  background: #dde4eb;
+}
+
+.page-tile--selected .page-tile__page {
+  background: #cfdae5;
+  border-color: #25313d;
+}
+
+.page-tile__page:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 2px;
+}
+
+.page-grid--dragging,
+.page-grid--dragging .page-tile__page {
+  cursor: grabbing;
+}
+
+.page-tile--dragged {
+  opacity: 0.35;
+}
+
+.page-picture {
+  align-items: center;
+  display: flex;
+  height: 100%;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 180ms ease;
+  width: 100%;
+}
+
+.page-picture__canvas {
+  display: contents;
+}
+
+.page-picture__canvas[hidden] {
+  display: none;
+}
+
+.page-picture canvas {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(17 24 32 / 28%);
+  display: block;
+  max-height: 100%;
+  max-width: 100%;
+}
+
+.page-picture__blank {
+  align-items: center;
+  background: #ffffff;
+  color: #536171;
+  display: flex;
+  font-size: 0.8rem;
+  font-weight: 400;
+  height: 100%;
+  justify-content: center;
+  opacity: 0.6;
+  width: 72%;
+}
+
+.page-tile__check {
+  background: #25313d;
+  border-radius: 999px;
+  display: none;
+  height: 22px;
+  left: 6px;
+  position: absolute;
+  top: 6px;
+  width: 22px;
+}
+
+.page-tile__check::after {
+  border: solid #ffffff;
+  border-width: 0 2.5px 2.5px 0;
+  content: "";
+  height: 10px;
+  left: 8px;
+  position: absolute;
+  top: 4px;
+  transform: rotate(45deg);
+  width: 5px;
+}
+
+.page-tile--selected .page-tile__check {
+  display: block;
+}
+
+/* A place kept for a deleted page: an outline with a trace of the page. */
+.page-tile__place {
+  border: 2px dashed #8494a4;
+  border-radius: 6px;
+  padding: 6px;
+  position: relative;
+}
+
+.page-tile__place .page-picture {
+  filter: grayscale(1);
+  opacity: 0.22;
+}
+
+.page-tile__restore {
+  background: #ffffff;
+  border: 1px solid #5d6f82;
+  border-radius: 4px;
+  color: #25313d;
+  font-weight: 700;
+  left: 50%;
+  min-height: 44px;
+  padding: 8px 14px;
+  position: absolute;
+  scroll-margin: 140px 0 200px;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.page-tile__restore:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 2px;
+}
+
+.page-tile--deleted .page-tile__caption {
+  color: #536171;
+}
+
+.page-tile__caption {
+  color: #25313d;
+  font-size: 0.9rem;
+  line-height: 24px;
+  margin: 2px 0 0;
+  text-align: center;
+}
+
+.page-tile__caption span {
+  color: #536171;
+}
+
+.page-tile__actions {
+  background: #ffffff;
+  border: 1px solid #9aa8b6;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(17 24 32 / 18%);
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+
+.page-tile__actions button {
+  background: transparent;
+  border: 0;
+  color: #25313d;
+  display: flex;
+  padding: 6px;
+}
+
+.page-tile__actions button:hover {
+  background: #e8edf2;
+}
+
+.page-tile__actions button:focus-visible {
+  outline: 3px solid #5d6f82;
+}
+
+.page-tile:hover .page-tile__actions,
+.page-tile:focus-within:has(:focus-visible) .page-tile__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.page-grid--dragging .page-tile__actions {
+  display: none;
+}
+
+.page-grid__gap {
+  background: #25313d;
+  border-radius: 2px;
+  left: -2px;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 4px;
+}
+
+.page-ghost {
+  left: 12px;
+  pointer-events: none;
+  position: fixed;
+  top: 12px;
+  z-index: 3;
+}
+
+.page-ghost canvas {
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgb(17 24 32 / 34%);
+  display: block;
+  max-height: 96px;
+  max-width: 96px;
+}
+
+.page-ghost--several canvas {
+  box-shadow:
+    5px 5px 0 #ffffff,
+    6px 6px 0 1px #9aa8b6,
+    0 6px 18px rgb(17 24 32 / 34%);
+}
+
+.page-ghost strong {
+  background: #25313d;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.85rem;
+  left: -10px;
+  min-width: 24px;
+  padding: 2px 7px;
+  position: absolute;
+  text-align: center;
+  top: -10px;
+}
+
+.organize-bar {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #9aa8b6;
+  border-radius: 8px;
+  bottom: 12px;
+  box-shadow: 0 4px 18px rgb(17 24 32 / 16%);
+  display: flex;
+  gap: 8px 20px;
+  justify-content: space-between;
+  min-height: 72px;
+  padding: 8px 12px;
+  position: sticky;
+  z-index: 1;
+}
+
+.organize-bar__pages {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.organize-bar__session,
+.organize-bar__tools,
+.organize-bar__select {
+  align-items: center;
+  display: flex;
+}
+
+.organize-bar__session {
+  flex: none;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.organize-bar__select {
+  gap: 14px;
+}
+
+.organize-bar__message {
+  color: #44515f;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.organize-bar__link {
+  background: transparent;
+  border: 0;
+  color: #25313d;
+  padding: 4px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.bar-button {
+  align-items: center;
+  background: transparent;
+  border-color: transparent;
+  color: #25313d;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-height: 52px;
+  min-width: 60px;
+  padding: 5px 4px;
+  white-space: nowrap;
+}
+
+.bar-button span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* A touch would leave the button looking pressed. */
+@media (hover: hover) {
+  .page-tile__restore:hover {
+    background: #e8edf2;
+  }
+
+  .bar-button:hover:not([aria-disabled="true"]) {
+    background: #e8edf2;
+  }
+}
+
+@media (hover: none) {
+  .bar-button:hover {
+    background: transparent;
+  }
+}
+
+.bar-button[aria-disabled="true"] {
+  color: #667382;
+  cursor: not-allowed;
+}
+
+.bar-button[aria-disabled="true"] svg {
+  opacity: 0.6;
+}
+
+.organize-bar__session .button-secondary {
+  margin-inline: 4px 8px;
+}
+
+.organize-bar__primary {
+  background: #25313d;
+  border: 1px solid #25313d;
+  border-radius: 4px;
+  color: #ffffff;
+  display: grid;
+  font-weight: 700;
+  justify-items: center;
+  line-height: 1.25;
+  min-height: 52px;
+  min-width: 144px;
+  padding: 7px 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.organize-bar__primary:hover:not(:disabled) {
+  background: #111820;
+}
+
+.organize-bar__primary span {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.organize-bar button:focus-visible,
+.organize-bar a:focus-visible,
+.organize-bar input:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 2px;
+}
+
+.organize-bar__form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.organize-bar__form label {
+  font-weight: 700;
+}
+
+.organize-bar__form input {
+  border: 1px solid #9aa8b6;
+  border-radius: 4px;
+  color: #17212b;
+  font: inherit;
+  min-width: 0;
+  padding: 8px 10px;
+  width: 9.5rem;
+}
+
+.organize-bar__form p {
+  color: #7b2c22;
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.organize-bar__form p:empty {
+  display: none;
+}
+
+.organize-bar__touch-hint {
+  display: none;
+}
+
+@media (hover: none) {
+  .organize-bar__mouse-hint {
+    display: none;
+  }
+
+  .organize-bar__touch-hint {
+    display: inline;
+  }
+
+  /* Without a pointer to hover with, pages are changed from the bar. */
+  .page-tile__actions {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .organize-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .organize-bar__session {
+    justify-content: flex-end;
+  }
+
+  .organize-bar__session .button-secondary {
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .organize-bar {
+    border-radius: 8px 8px 0 0;
+    bottom: 0;
+    margin-inline: calc(var(--shell-rail-gutter) * -1);
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .organize-bar__pages {
+    justify-content: space-between;
+    min-height: 52px;
+  }
+
+  .organize-bar__message {
+    font-size: 0.92rem;
+    line-height: 1.35;
+  }
+
+  .organize-bar__tools {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .bar-button {
+    min-width: 44px;
+  }
+
+  .organize-bar__tools .bar-button {
+    padding-inline: 1px;
+  }
+
+  .organize-bar__tools .bar-button span {
+    font-size: 0.74rem;
+  }
+
+  .organize-bar__form input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 380px) {
+  .organize-bar__pages {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .organize-bar__message {
+    flex: 1 0 100%;
+  }
+
+  .organize-bar__session {
+    gap: 2px;
+  }
+
+  .organize-bar__session .bar-button {
+    min-width: 38px;
+  }
+
+  .organize-bar__session .button-secondary,
+  .organize-bar__primary {
+    font-size: 0.92rem;
+    margin-left: 0;
+    min-width: 0;
+    padding-inline: 9px;
+  }
+
+  .organize-bar__tools .bar-button {
+    min-width: 0;
+  }
+
+  .organize-bar__tools .bar-button span {
+    font-size: 0.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-tile,
+  .page-picture {
+    transition: none;
+  }
+}

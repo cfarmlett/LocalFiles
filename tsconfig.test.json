@@ -5,6 +5,7 @@
     "types": ["node", "vitest/globals"]
   },
   "include": [
+    "apps/web/src/vite-env.d.ts",
     "apps/**/*.test.ts",
     "apps/**/*.test.tsx",
     "packages/**/*.test.ts",

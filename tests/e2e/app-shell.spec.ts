@@ -384,6 +384,7 @@ type NavigationDestination = Readonly<{
 }>;
 
 const toolNavigationDestinations: readonly NavigationDestination[] = [
+  { id: "organize", label: "Organize Pages" },
   { id: "split", label: "Split PDF" },
   { id: "merge", label: "Merge PDF" },
   { id: "reorder", label: "Reorder Pages" },
@@ -672,25 +673,25 @@ test("the tools menu is keyboard operable and dismissible", async ({
   await page.goto("/");
 
   const button = toolMenuButton(page);
-  const splitLink = toolMenuLink(page, "Split PDF");
-  const mergeLink = toolMenuLink(page, "Merge PDF");
+  const firstLink = toolMenuLink(page, "Organize Pages");
+  const secondLink = toolMenuLink(page, "Split PDF");
   const metadataLink = toolMenuLink(page, "Remove Metadata");
 
   await button.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
-  await expect(splitLink).toBeFocused();
-  await expect(splitLink).toHaveCSS("outline-style", "solid");
+  await expect(firstLink).toBeFocused();
+  await expect(firstLink).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Escape");
-  await expect(splitLink).toBeHidden();
+  await expect(firstLink).toBeHidden();
   await expect(button).toBeFocused();
 
   await page.keyboard.press("ArrowDown");
-  await expect(splitLink).toBeFocused();
+  await expect(firstLink).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(metadataLink).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(splitLink).toBeFocused();
+  await expect(firstLink).toBeFocused();
   await page.keyboard.press("End");
   await expect(metadataLink).toBeFocused();
 
@@ -700,23 +701,23 @@ test("the tools menu is keyboard operable and dismissible", async ({
   await expect(page.locator("#workspace-file-input")).toBeFocused();
 
   await button.click();
-  await expect(splitLink).toBeVisible();
+  await expect(firstLink).toBeVisible();
   await page.locator(".landing h1").click();
-  await expect(splitLink).toBeHidden();
+  await expect(firstLink).toBeHidden();
 
   await button.focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  await expect(mergeLink).toBeFocused();
+  await expect(secondLink).toBeFocused();
   await page.keyboard.press("Enter");
-  await expectCurrentSection(page, "Merge PDF");
-  await expect(mergeLink).toBeHidden();
-  await expect(page.locator("#merge-title")).toBeFocused();
+  await expectCurrentSection(page, "Split PDF");
+  await expect(secondLink).toBeHidden();
+  await expect(page.locator("#split-title")).toBeFocused();
 
   // Choosing the tool that is already open only closes the menu.
-  await openToolFromMenu(page, "Merge PDF");
+  await openToolFromMenu(page, "Split PDF");
   await expect(button).toBeFocused();
-  await expectDestinationVisible(page, { id: "merge", label: "Merge PDF" });
+  await expectDestinationVisible(page, { id: "split", label: "Split PDF" });
 });
 
 test("hash navigation remains correct through browser history", async ({
@@ -778,9 +779,9 @@ test("PDF workflows share an accessible file picker", async ({ page }) => {
 
   const fileInputs = page.locator('.section input[type="file"]');
 
-  await expect(fileInputs).toHaveCount(6);
+  await expect(fileInputs).toHaveCount(7);
 
-  for (let index = 0; index < 6; index += 1) {
+  for (let index = 0; index < 7; index += 1) {
     const fileInput = fileInputs.nth(index);
 
     await expect(fileInput).toHaveAttribute("accept", "application/pdf,.pdf");
@@ -794,7 +795,7 @@ test("PDF workflows share an accessible file picker", async ({ page }) => {
   await expect(page.locator("#split-file-input")).not.toHaveAttribute(
     "multiple",
   );
-  await expect(page.locator(".drop-zone__action")).toHaveCount(6);
+  await expect(page.locator(".drop-zone__action")).toHaveCount(7);
   await expect(
     page.locator("#split").getByLabel("Choose one PDF or drop it here"),
   ).toHaveAttribute("aria-describedby", "split-file-input-instructions");

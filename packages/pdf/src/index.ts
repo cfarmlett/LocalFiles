@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFName, degrees } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, ParseSpeeds, degrees } from "pdf-lib";
 
 import { PdfProcessingError } from "./errors";
 import { createPageExtractor } from "./extractPages";
@@ -519,7 +519,7 @@ function rangeToPageIndexes(range: PdfPageRange): number[] {
   );
 }
 
-function assertDocumentBytes(document: Uint8Array): void {
+export function assertDocumentBytes(document: Uint8Array): void {
   if (!(document instanceof Uint8Array) || document.byteLength === 0) {
     throw new PdfProcessingError(
       "invalid-document",
@@ -535,10 +535,14 @@ function assertDocumentBytes(document: Uint8Array): void {
   }
 }
 
-async function loadPdfDocument(document: Uint8Array): Promise<PDFDocument> {
+export async function loadPdfDocument(
+  document: Uint8Array,
+  parseSpeed: ParseSpeeds = ParseSpeeds.Slow,
+): Promise<PDFDocument> {
   try {
     return await PDFDocument.load(document, {
       ignoreEncryption: false,
+      parseSpeed,
       updateMetadata: false,
     });
   } catch (error) {
