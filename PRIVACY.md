@@ -29,6 +29,13 @@ The current application code does not send document data or workflow activity
 to remote APIs. It includes no analytics, telemetry, advertising, tracking,
 external fonts, or CDN-loaded application assets.
 
+The site is hosted by Cloudflare. Like any web host, Cloudflare receives the
+information your browser sends when it requests the site, such as your IP
+address, browser type, and the page requested, and handles it under its own
+[privacy policy](https://www.cloudflare.com/privacypolicy/). Cloudflare also asks
+browsers that support it to report failed connections to the site. This is done
+by the hosting service, not the application, and does not include your documents.
+
 ## Storage and Retention
 
 Selected documents and generated results are held in browser memory for the

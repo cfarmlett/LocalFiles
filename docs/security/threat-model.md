@@ -44,7 +44,8 @@ The current architecture should treat files selected by users as local browser d
 - Accidental file upload caused by unclear UI or implementation mistakes
 - Logging document names, metadata, page text, or workflow details
 - Telemetry that reveals sensitive behavior even without file contents
-- Third-party scripts observing user activity
+- Third-party scripts, including any the hosting provider adds to the page,
+  observing user activity
 - Browser storage retaining documents or derived data unexpectedly
 - Users misunderstanding whether a feature is local or server-side
 
@@ -78,6 +79,9 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 - Do not add application-level analytics, telemetry, behavioral tracking,
   third-party analytics scripts, ads, trackers, or dark-pattern scripts.
 - Do not transmit document contents or metadata for analytics.
+- After each release, load the public site in a real browser and check for
+  scripts or requests the application did not add. The host can add them only for
+  browsers, so the source, the build, and command-line requests do not show them.
 - Require explicit owner approval, and reconsider the affected privacy
   commitments, before any future application-level analytics.
 - Do not upload files unless a feature clearly requires it and the user explicitly chooses it.

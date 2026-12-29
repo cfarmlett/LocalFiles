@@ -25,7 +25,8 @@ details.
 5. Address review feedback with additional commits. Maintainers merge only
    after required checks and review are complete.
 
-`main` is intended to remain deployable. Do not commit generated build output,
+`main` is intended to remain deployable: every push to it is published to the
+public site, even if CI fails. Do not commit generated build output,
 test results, credentials, private documents, or real user data.
 
 ## Required Validation

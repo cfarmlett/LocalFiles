@@ -54,6 +54,11 @@ pnpm --filter @localfiles/web dev
 
 Vite serves the application at `http://127.0.0.1:5173` by default.
 
+Do not expose this server to a network with `--host`. The locked Vite version has
+a [vulnerability](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) that lets
+anyone who can reach it run code on your computer. To test on a phone, use a
+Cloudflare preview of a pushed branch instead.
+
 ## Validate Changes
 
 Run the same checks used by continuous integration:
