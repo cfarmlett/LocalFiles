@@ -8,27 +8,17 @@ Ideas become commitments only when they are moved into a defined release.
 User-visible candidates live in [the feature backlog](docs/FEATURE_BACKLOG.md),
 and unresolved technical questions live in `docs/investigations`.
 
-## Current: Release V1.5
+## Current: Learn From V1.5
 
-LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. The product version is still `1.5.0-rc1`.
+Version `1.5.0` is public at [localfiles.org](https://localfiles.org).
 
-File-first entry (FILE-WS-001) is implemented and independently reviewed, but
-not yet released. Before it is merged to `main` and `1.5.0` is declared final:
-
-- Settle Cloudflare's network error reporting. It was turned off in the
-  dashboard, but `localfiles.org` still advertised it on 2026-12-29. Once the
-  `NEL` response header is gone, remove its paragraph from
-  [PRIVACY.md](PRIVACY.md).
-- Complete manual checks on Windows and Android, including a screen reader and
-  opening generated files in a desktop PDF reader.
-- Pass CI on the release commit.
-
-Safari has not been checked on an Apple device, because none is available.
-Automated WebKit tests are not a substitute, so this remains a known gap.
-
-After release, fix trust, correctness, accessibility, and workflow issues found
-through feedback.
+- Fix trust, correctness, accessibility, and workflow issues found through
+  feedback.
+- Check the site in Safari on an Apple device when one is available. Automated
+  WebKit tests are not a substitute.
+- Finish turning off Cloudflare's network error reporting. It was turned off in
+  the dashboard, but the site still advertised it on 2026-12-29. Once the `NEL`
+  response header is gone, update [PRIVACY.md](PRIVACY.md).
 
 ## Next: Strengthen the Core PDF Toolkit
 
