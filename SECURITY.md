@@ -7,15 +7,15 @@ especially important.
 
 ## Supported Versions
 
-The current LocalFiles version is `1.5.0`, and
+The current LocalFiles version is `1.5.1`, and
 [localfiles.org](https://localfiles.org) serves the latest commit on `main`. Only
 the current version is supported. No support commitment is made here for future
 versions.
 
-| Version                      | Supported |
-| ---------------------------- | --------- |
-| `1.5.0`                      | Yes       |
-| Release candidates and older | No        |
+| Version           | Supported |
+| ----------------- | --------- |
+| `1.5.1`           | Yes       |
+| `1.5.0` and older | No        |
 
 ## Reporting a Vulnerability
 

@@ -66,6 +66,14 @@ someone who already has access to your files. Metadata Removal clears the
 common fields supported by the current PDF adapter; it is not a forensic
 sanitization guarantee.
 
+Split PDF and Delete Pages leave out the content of the pages you do not keep, but
+they do not redact or sanitize a document. Everything that belongs to a page you
+keep stays in the new file, even if it is hidden or cropped. That can include
+traces of other pages, such as the fonts they shared or editing data that another
+program stored with the page. Do not rely on these tools to remove hidden
+information from a sensitive document. Files made with them before version 1.5.1
+can contain more of the pages you left out; make them again from the original.
+
 Browser redaction is intentionally unavailable. Hiding content visually is not
 enough to guarantee that sensitive information has been removed from a PDF.
 
