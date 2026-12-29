@@ -46,9 +46,13 @@ Other improvements since `1.5.0-rc1`:
 
 Manual checks of the release candidate at `dd5c1dc` were done on Windows, with
 Adobe Acrobat Reader, and on Android. Of 14 checks, 13 passed. The other, using a
-tool by keyboard with a screen reader, was skipped. Reset tool, the current Clear
-files behavior, and the marked Privacy section came out of those checks, so they
-were not part of them.
+tool by keyboard with a screen reader, was skipped.
+
+Reset tool, the current Clear files behavior, and the marked Privacy section came
+out of those checks. They were then covered by eight targeted manual checks at
+`05917a4`, including checks on Android, and all eight passed. The position of
+Clear files, the smaller second line of the home page headline, and the removal
+of a repeated privacy notice from the home page came later.
 
 Known limitations:
 
@@ -60,8 +64,8 @@ Known limitations:
   briefly when an older file opens before the one just picked.
 - While other files are opening, a file that cannot be read may be reported both
   in the tool and above it.
-- Cancelling discards the result, but the PDF work already started still runs to
-  its end in the background.
+- Cancelling discards the result, but the PDF work already started may still
+  finish in the background.
 
 ## Foundation and Prototype
 

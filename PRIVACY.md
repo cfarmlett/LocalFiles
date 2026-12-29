@@ -47,9 +47,16 @@ storage, session storage, IndexedDB, cloud storage, or a LocalFiles account.
 
 Using Clear files, or closing or reloading the page, removes the application's
 references to that in-memory data. Reset tool discards one tool's changes and
-results but keeps your files selected. A file you download is stored
-wherever your browser and operating system normally save downloads; LocalFiles
-does not control that location or delete downloaded files for you.
+results but keeps your files selected.
+
+If you clear files, reset a tool, or change its files while it is processing,
+the work already started may finish in the background, in your browser. Until
+it does, the file it is using can stay in memory. Its result is discarded: it is
+not shown, downloaded, or stored. Closing or reloading the page stops the work.
+
+A file you download is stored wherever your browser and operating system
+normally save downloads; LocalFiles does not control that location or delete
+downloaded files for you.
 
 ## What LocalFiles Does Not Protect Against
 
