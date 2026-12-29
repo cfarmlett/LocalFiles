@@ -385,53 +385,6 @@ type NavigationDestination = Readonly<{
   label: string;
 }>;
 
-type ToolNavigationLayoutDiagnostic = Readonly<{
-  viewport: Readonly<{
-    innerWidth: number;
-    innerHeight: number;
-    clientWidth: number;
-    clientHeight: number;
-    visualViewportWidth: number | null;
-    visualViewportHeight: number | null;
-    visualViewportScale: number | null;
-    devicePixelRatio: number;
-  }>;
-  nav: Readonly<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    display: string;
-    flexWrap: string;
-    gap: string;
-    rowGap: string;
-    columnGap: string;
-    justifyContent: string;
-  }>;
-  links: readonly Readonly<{
-    text: string;
-    box: Readonly<{
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    }>;
-    computed: Readonly<{
-      display: string;
-      fontFamily: string;
-      fontSize: string;
-      lineHeight: string;
-      padding: string;
-      paddingInline: string;
-      textDecorationLine: string;
-    }>;
-  }>[];
-  rowGroups: readonly Readonly<{
-    y: number;
-    texts: readonly string[];
-  }>[];
-}>;
-
 const toolNavigationDestinations: readonly NavigationDestination[] = [
   { id: "split", label: "Split PDF" },
   { id: "merge", label: "Merge PDF" },
@@ -508,87 +461,31 @@ async function expectDestinationVisible(
   expect(isDestinationUnobscured).toBe(true);
 }
 
-async function getToolNavigationLayoutDiagnostic(
-  page: Page,
-): Promise<ToolNavigationLayoutDiagnostic> {
-  return page
-    .getByRole("navigation", { name: "PDF tools" })
-    .evaluate((navigation) => {
-      const nav = navigation as HTMLElement;
-      const links = Array.from(nav.querySelectorAll<HTMLAnchorElement>("a"));
-      const navStyles = getComputedStyle(nav);
-      const rowGroupsByY = new Map<number, string[]>();
-
-      const linkDiagnostics = links.map((link) => {
-        const linkRect = link.getBoundingClientRect();
-        const linkStyles = getComputedStyle(link);
-        const roundedY = Math.round(linkRect.y);
-        rowGroupsByY.set(roundedY, [
-          ...(rowGroupsByY.get(roundedY) ?? []),
-          link.textContent?.trim() ?? "",
-        ]);
-
-        return {
-          text: link.textContent?.trim() ?? "",
-          box: {
-            x: Number(linkRect.x.toFixed(2)),
-            y: Number(linkRect.y.toFixed(2)),
-            width: Number(linkRect.width.toFixed(2)),
-            height: Number(linkRect.height.toFixed(2)),
-          },
-          computed: {
-            display: linkStyles.display,
-            fontFamily: linkStyles.fontFamily,
-            fontSize: linkStyles.fontSize,
-            lineHeight: linkStyles.lineHeight,
-            padding: linkStyles.padding,
-            paddingInline: linkStyles.paddingInline,
-            textDecorationLine: linkStyles.textDecorationLine,
-          },
-        };
-      });
-
-      const navRect = nav.getBoundingClientRect();
-
-      return {
-        viewport: {
-          innerWidth: window.innerWidth,
-          innerHeight: window.innerHeight,
-          clientWidth: document.documentElement.clientWidth,
-          clientHeight: document.documentElement.clientHeight,
-          visualViewportWidth:
-            window.visualViewport === null
-              ? null
-              : Number(window.visualViewport.width.toFixed(2)),
-          visualViewportHeight:
-            window.visualViewport === null
-              ? null
-              : Number(window.visualViewport.height.toFixed(2)),
-          visualViewportScale: window.visualViewport?.scale ?? null,
-          devicePixelRatio: window.devicePixelRatio,
-        },
-        nav: {
-          x: Number(navRect.x.toFixed(2)),
-          y: Number(navRect.y.toFixed(2)),
-          width: Number(navRect.width.toFixed(2)),
-          height: Number(navRect.height.toFixed(2)),
-          display: navStyles.display,
-          flexWrap: navStyles.flexWrap,
-          gap: navStyles.gap,
-          rowGap: navStyles.rowGap,
-          columnGap: navStyles.columnGap,
-          justifyContent: navStyles.justifyContent,
-        },
-        links: linkDiagnostics,
-        rowGroups: Array.from(rowGroupsByY, ([y, texts]) => ({ y, texts })),
-      };
-    });
+function toolMenuButton(page: Page): Locator {
+  return page.getByRole("button", { name: "More Tools", exact: true });
 }
 
-function formatToolNavigationLayoutDiagnostic(
-  diagnostic: ToolNavigationLayoutDiagnostic,
-): string {
-  return JSON.stringify(diagnostic, null, 2);
+function toolMenuLink(page: Page, label: string): Locator {
+  return page
+    .getByRole("navigation", { name: "PDF tools" })
+    .getByRole("link", { name: label, exact: true, includeHidden: true });
+}
+
+async function openToolFromMenu(page: Page, label: string): Promise<void> {
+  await toolMenuButton(page).click();
+  await toolMenuLink(page, label).click();
+  await expect(toolMenuLink(page, label)).toBeHidden();
+}
+
+async function expectOnlyVisibleSections(
+  page: Page,
+  visibleIds: readonly string[],
+): Promise<void> {
+  await expect(page.locator(".section:visible")).toHaveCount(visibleIds.length);
+
+  for (const id of visibleIds) {
+    await expect(page.locator(`#${id}`)).toBeVisible();
+  }
 }
 
 for (const destination of [
@@ -601,7 +498,11 @@ for (const destination of [
 
     await expectCurrentSection(page, destination.label);
     await expect(
-      page.getByRole("link", { name: destination.label, exact: true }),
+      page.getByRole("link", {
+        name: destination.label,
+        exact: true,
+        includeHidden: true,
+      }),
     ).toHaveAttribute("aria-current", "page");
     await expectDestinationVisible(page, destination);
 
@@ -624,33 +525,61 @@ test("empty hash loads show Home", async ({ page }) => {
   ).toHaveCount(0);
   await expect(
     page.getByRole("heading", {
-      name: "PDF utilities that stay on your device.",
+      name: "Drop your files. We’ll show you what you can do.",
     }),
   ).toBeInViewport();
 });
 
-test("header prioritizes implemented PDF tools", async ({ page }) => {
+test("the landing page shows no tool interfaces", async ({ page }) => {
   await page.goto("/");
 
-  const toolNavigation = page.getByRole("navigation", { name: "PDF tools" });
+  await expect(page.getByText("Works with PDFs")).toBeVisible();
+  await expect(
+    page.getByText("Your PDFs are not uploaded to a LocalFiles server."),
+  ).toBeVisible();
+  await expectOnlyVisibleSections(page, ["privacy"]);
+  await expect(page.locator(".drop-zone:visible")).toHaveCount(0);
+  await expect(page.locator("main a:visible")).toHaveText([
+    "LocalFiles.org",
+    "Privacy",
+    "Source code",
+    "Apache 2.0 license",
+    "Privacy details",
+    "Security policy",
+  ]);
+});
 
-  await expect(toolNavigation.getByRole("link")).toHaveCount(6);
-  await expect(
-    toolNavigation.getByRole("link", { name: "Home", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    toolNavigation.getByRole("link", { name: "Redact PDF", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    toolNavigation.getByRole("link", { name: "Privacy", exact: true }),
-  ).toHaveCount(0);
+test("the tools menu opens each implemented PDF tool on its own", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const visibleLinks = page
+    .getByRole("navigation", { name: "PDF tools" })
+    .getByRole("link");
+
+  await expect(toolMenuButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(visibleLinks).toHaveCount(0);
+  await toolMenuButton(page).click();
+  await expect(toolMenuButton(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(visibleLinks).toHaveText(
+    toolNavigationDestinations.map(({ label }) => label),
+  );
+  await toolMenuButton(page).click();
+  await expect(visibleLinks).toHaveCount(0);
 
   for (const destination of toolNavigationDestinations) {
-    await page
-      .getByRole("link", { name: destination.label, exact: true })
-      .click();
+    await openToolFromMenu(page, destination.label);
+    await expect(page).toHaveURL(new RegExp(`#${destination.id}$`));
     await expectCurrentSection(page, destination.label);
     await expectDestinationVisible(page, destination);
+    await expectOnlyVisibleSections(page, [destination.id, "privacy"]);
+    await expect(page.locator(".landing")).toHaveCount(0);
+    await expect(page.locator(`#${destination.id}-title`)).toBeFocused();
+    await expect(toolMenuLink(page, destination.label)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   }
 
   await page.getByRole("link", { name: "Privacy", exact: true }).click();
@@ -658,35 +587,80 @@ test("header prioritizes implemented PDF tools", async ({ page }) => {
   await expectDestinationVisible(page, { id: "privacy", label: "Privacy" });
 });
 
-test("Redact remains discoverable in content and reachable by hash", async ({
+test("Redact stays reachable by hash but is not offered as a tool", async ({
   page,
 }) => {
   await page.goto("/#redact");
 
   await expectCurrentSection(page, "Redact PDF");
   await expectDestinationVisible(page, { id: "redact", label: "Redact PDF" });
+  await expectOnlyVisibleSections(page, ["redact", "privacy"]);
+  await toolMenuButton(page).click();
   await expect(
     page.getByRole("link", { name: "Redact PDF", exact: true }),
   ).toHaveCount(0);
   await expect(
     page.locator("#redact").getByText("Redaction is not available."),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "redaction investigation" }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/cfarmlett/LocalFiles/blob/main/docs/investigations/redaction.md",
+  );
 });
 
-test("tool navigation remains keyboard operable", async ({ page }) => {
+test("the tools menu is keyboard operable and dismissible", async ({
+  page,
+}) => {
   await page.goto("/");
 
-  const splitLink = page
-    .getByRole("navigation", { name: "PDF tools" })
-    .getByRole("link", { name: "Split PDF", exact: true });
+  const button = toolMenuButton(page);
+  const splitLink = toolMenuLink(page, "Split PDF");
+  const mergeLink = toolMenuLink(page, "Merge PDF");
+  const metadataLink = toolMenuLink(page, "Remove Metadata");
 
-  await splitLink.focus();
-  await expect(splitLink).toBeFocused();
+  await button.focus();
   await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(splitLink).toBeFocused();
+  await expect(splitLink).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Escape");
+  await expect(splitLink).toBeHidden();
+  await expect(button).toBeFocused();
 
-  await expectCurrentSection(page, "Split PDF");
-  await expect(splitLink).toHaveAttribute("aria-current", "page");
-  await expectDestinationVisible(page, { id: "split", label: "Split PDF" });
+  await page.keyboard.press("ArrowDown");
+  await expect(splitLink).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(metadataLink).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(splitLink).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(metadataLink).toBeFocused();
+
+  // Tabbing past the last tool leaves the menu and closes it.
+  await page.keyboard.press("Tab");
+  await expect(metadataLink).toBeHidden();
+  await expect(page.locator("#workspace-file-input")).toBeFocused();
+
+  await button.click();
+  await expect(splitLink).toBeVisible();
+  await page.locator(".landing h1").click();
+  await expect(splitLink).toBeHidden();
+
+  await button.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(mergeLink).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectCurrentSection(page, "Merge PDF");
+  await expect(mergeLink).toBeHidden();
+  await expect(page.locator("#merge-title")).toBeFocused();
+
+  // Choosing the tool that is already open only closes the menu.
+  await openToolFromMenu(page, "Merge PDF");
+  await expect(button).toBeFocused();
+  await expectDestinationVisible(page, { id: "merge", label: "Merge PDF" });
 });
 
 test("hash navigation remains correct through browser history", async ({
@@ -698,7 +672,7 @@ test("hash navigation remains correct through browser history", async ({
   await page.goto("/#merge");
   await expectDestinationVisible(page, mergeDestination);
 
-  await page.getByRole("link", { name: "Split PDF", exact: true }).click();
+  await openToolFromMenu(page, "Split PDF");
   await expectCurrentSection(page, "Split PDF");
   await expectDestinationVisible(page, splitDestination);
 
@@ -711,44 +685,42 @@ test("hash navigation remains correct through browser history", async ({
   await expectDestinationVisible(page, splitDestination);
 });
 
-test("wrapped mobile navigation does not obscure destinations", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#merge");
+for (const width of [1280, 390, 320]) {
+  test(`the tools menu fits a ${width}px wide screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/#merge");
+    await expectDestinationVisible(page, { id: "merge", label: "Merge PDF" });
 
-  await expectDestinationVisible(page, {
-    id: "merge",
-    label: "Merge PDF",
+    await toolMenuButton(page).click();
+
+    for (const { label } of toolNavigationDestinations) {
+      const link = toolMenuLink(page, label);
+
+      await expect(link).toBeInViewport({ ratio: 1 });
+      expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    await toolMenuLink(page, "Rotate Pages").click();
+    await expectDestinationVisible(page, {
+      id: "rotate",
+      label: "Rotate Pages",
+    });
+    await page.getByRole("link", { name: "Privacy", exact: true }).click();
+    await expectCurrentSection(page, "Privacy");
+    await expectDestinationVisible(page, { id: "privacy", label: "Privacy" });
   });
-
-  const toolNavigationDiagnostic =
-    await getToolNavigationLayoutDiagnostic(page);
-
-  if (process.env.LOCALFILES_NAV_DIAGNOSTICS === "1") {
-    console.warn(
-      `Tool navigation layout diagnostic:\n${formatToolNavigationLayoutDiagnostic(
-        toolNavigationDiagnostic,
-      )}`,
-    );
-  }
-
-  expect(
-    toolNavigationDiagnostic.rowGroups.length,
-    `Tool navigation should wrap to at most two rows.\n${formatToolNavigationLayoutDiagnostic(
-      toolNavigationDiagnostic,
-    )}`,
-  ).toBeLessThanOrEqual(2);
-
-  await page.getByRole("link", { name: "Privacy", exact: true }).click();
-  await expectCurrentSection(page, "Privacy");
-  await expectDestinationVisible(page, { id: "privacy", label: "Privacy" });
-});
+}
 
 test("PDF workflows share an accessible file picker", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#split");
 
-  const fileInputs = page.locator('input[type="file"]');
+  const fileInputs = page.locator('.section input[type="file"]');
 
   await expect(fileInputs).toHaveCount(6);
 
@@ -929,7 +901,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   ).toBeVisible();
   await expect(
     page.getByRole("heading", {
-      name: "PDF utilities that stay on your device.",
+      name: "Drop your files. We’ll show you what you can do.",
     }),
   ).toBeVisible();
   await expect(
@@ -953,17 +925,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     "href",
     "https://github.com/cfarmlett/LocalFiles/blob/main/SECURITY.md",
   );
-  await expect(
-    page.locator("#redact").getByText("Redaction is not available."),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "redaction investigation" }),
-  ).toHaveAttribute(
-    "href",
-    "https://github.com/cfarmlett/LocalFiles/blob/main/docs/investigations/redaction.md",
-  );
-
-  await page.getByRole("link", { name: "Split PDF" }).click();
+  await openToolFromMenu(page, "Split PDF");
   await expectCurrentSection(page, "Split PDF");
 
   const splitFileInput = page.locator("#split-file-input");
@@ -1173,7 +1135,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   ).toBeChecked();
   await expect(splitIntervalInput).toHaveValue("1");
 
-  await page.getByRole("link", { name: "Reorder Pages" }).click();
+  await openToolFromMenu(page, "Reorder Pages");
   await expectCurrentSection(page, "Reorder Pages");
 
   const reorderFileInput = page.locator("#reorder-file-input");
@@ -1410,7 +1372,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     0,
   );
 
-  await page.getByRole("link", { name: "Rotate Pages" }).click();
+  await openToolFromMenu(page, "Rotate Pages");
   await expectCurrentSection(page, "Rotate Pages");
 
   const rotateFileInput = page.locator("#rotate-file-input");
@@ -1491,7 +1453,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     page.locator("#rotate").getByText("Rotation 0 degrees"),
   ).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Delete Pages" }).click();
+  await openToolFromMenu(page, "Delete Pages");
   await expectCurrentSection(page, "Delete Pages");
 
   const deleteFileInput = page.locator("#delete-file-input");
@@ -1582,7 +1544,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     0,
   );
 
-  await page.getByRole("link", { name: "Remove Metadata" }).click();
+  await openToolFromMenu(page, "Remove Metadata");
   await expectCurrentSection(page, "Remove Metadata");
 
   const metadataFileInput = page.locator("#metadata-file-input");
@@ -1689,7 +1651,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   ).toBeVisible();
   await expect(page.locator("#metadata").getByText("Title")).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Merge PDF" }).click();
+  await openToolFromMenu(page, "Merge PDF");
   await expectCurrentSection(page, "Merge PDF");
 
   const fileInput = page.locator("#merge-file-input");
@@ -1699,7 +1661,9 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     mimeType: "text/plain",
     buffer: Buffer.from("not a pdf"),
   });
-  await expect(page.getByText("notes.txt is not a PDF file.")).toBeVisible();
+  await expect(
+    page.getByText("Only PDF files are currently supported."),
+  ).toBeVisible();
 
   await fileInput.setInputFiles([
     {
@@ -1764,7 +1728,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     buffer: Buffer.from("not a pdf"),
   });
   await expect(
-    page.getByText("not-a-pdf.txt is not a PDF file."),
+    page.getByText("Only PDF files are currently supported."),
   ).toBeVisible();
   await expect(
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
@@ -1806,7 +1770,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
   ).toHaveCount(0);
   await expect(
-    page.locator("#merge").getByText("not-a-pdf.txt is not a PDF file."),
+    page.locator("#merge").getByText("Only PDF files are currently supported."),
   ).toHaveCount(0);
 
   expect(externalRequests).toEqual([]);

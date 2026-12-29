@@ -5,6 +5,8 @@ export type PdfFilePickerProps = Readonly<{
   inputId: string;
   inputRef: RefObject<HTMLInputElement | null>;
   instructions?: string;
+  /** The file was chosen before the tool was opened, so only errors are shown. */
+  isFileCarried?: boolean;
   multiple?: boolean;
   onFilesSelected: (files: FileList) => void;
   selectionSummary: string;
@@ -15,6 +17,7 @@ export function PdfFilePicker({
   inputId,
   inputRef,
   instructions,
+  isFileCarried = false,
   multiple = false,
   onFilesSelected,
   selectionSummary,
@@ -33,6 +36,19 @@ export function PdfFilePicker({
   function resetFileDragState() {
     fileDragDepth.current = 0;
     setIsDraggingFile(false);
+  }
+
+  const errorList =
+    errors.length > 0 ? (
+      <div aria-live="polite" className="error-list" role="alert">
+        {errors.map((error) => (
+          <p key={error}>{error}</p>
+        ))}
+      </div>
+    ) : null;
+
+  if (isFileCarried) {
+    return errorList;
   }
 
   return (
@@ -102,13 +118,7 @@ export function PdfFilePicker({
         />
       </label>
 
-      {errors.length > 0 ? (
-        <div aria-live="polite" className="error-list" role="alert">
-          {errors.map((error) => (
-            <p key={error}>{error}</p>
-          ))}
-        </div>
-      ) : null}
+      {errorList}
 
       <div className="merge-summary" aria-live="polite">
         {selectionSummary}
@@ -117,7 +127,7 @@ export function PdfFilePicker({
   );
 }
 
-function isFileDrop(dataTransfer: DataTransfer): boolean {
+export function isFileDrop(dataTransfer: DataTransfer): boolean {
   return (
     dataTransfer.files.length > 0 ||
     Array.from(dataTransfer.types).includes("Files")

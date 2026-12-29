@@ -101,6 +101,10 @@ export function sortFilesByNaturalFilename<T extends { readonly name: string }>(
     .map(({ file }) => file);
 }
 
+/** Shown once for a selection, however many unsupported files it contains. */
+export const unsupportedFilesMessage =
+  "Only PDF files are currently supported.";
+
 export function validatePdfFile(file: File): FileValidationResult {
   const hasPdfExtension = file.name.toLowerCase().endsWith(".pdf");
   // Some browsers and operating systems leave File.type empty for local PDFs.

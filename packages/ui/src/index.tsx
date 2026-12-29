@@ -1,16 +1,36 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 export type SectionProps = Readonly<{
   id: string;
   title: string;
   children: ReactNode;
+  /** Lets the page move focus to the heading when the section is opened. */
+  headingRef?: Ref<HTMLHeadingElement>;
+  hidden?: boolean;
 }>;
 
-export function Section({ id, title, children }: SectionProps) {
+export function Section({
+  id,
+  title,
+  children,
+  headingRef,
+  hidden = false,
+}: SectionProps) {
   return (
-    <section className="section" id={id} aria-labelledby={`${id}-title`}>
+    <section
+      aria-labelledby={`${id}-title`}
+      className="section"
+      hidden={hidden}
+      id={id}
+    >
       <div className="section__inner">
-        <h2 id={`${id}-title`}>{title}</h2>
+        <h2
+          id={`${id}-title`}
+          ref={headingRef}
+          tabIndex={headingRef === undefined ? undefined : -1}
+        >
+          {title}
+        </h2>
         {children}
       </div>
     </section>
