@@ -92,10 +92,13 @@ retained as historical tag metadata, not treated as a separate release, and
 does not change the current authoritative version. Because that name is taken,
 any further release candidate would be `1.5.0-rc3`.
 
-Cloudflare Pages is connected to this repository. It builds every push to `main`
-and publishes it at [localfiles.org](https://localfiles.org) without waiting for
-CI, so the public site is always the latest `main`, not the latest tag. Pushing
-another branch creates a public preview under `localfiles.pages.dev`.
+Cloudflare Pages is connected to this repository. It builds every commit on
+`main` with `pnpm build` and publishes `apps/web/dist` at
+[localfiles.org](https://localfiles.org), so the public site is always the latest
+`main`, not the latest tag. Cloudflare does not wait for CI. Instead, the GitHub
+ruleset described in [CONTRIBUTING.md](CONTRIBUTING.md) keeps changes that fail
+CI out of `main`. Pushing another branch creates a public preview under
+`localfiles.pages.dev`.
 
 Notable release changes are recorded in [CHANGELOG.md](CHANGELOG.md); major
 milestones are summarized in the [release history](docs/RELEASE_HISTORY.md).

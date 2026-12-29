@@ -32,9 +32,13 @@ external fonts, or CDN-loaded application assets.
 The site is hosted by Cloudflare. Like any web host, Cloudflare receives the
 information your browser sends when it requests the site, such as your IP
 address, browser type, and the page requested, and handles it under its own
-[privacy policy](https://www.cloudflare.com/privacypolicy/). Cloudflare also asks
-browsers that support it to report failed connections to the site. This is done
-by the hosting service, not the application, and does not include your documents.
+[privacy policy](https://www.cloudflare.com/privacypolicy/). It uses these
+requests to provide aggregate traffic and availability figures. Cloudflare's
+analytics script, which would run in your browser, is turned off for this site.
+
+Cloudflare also asks browsers that support it to report failed connections to the
+site. This is done by the hosting service, not the application, and does not
+include your documents.
 
 ## Storage and Retention
 

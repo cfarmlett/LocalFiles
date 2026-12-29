@@ -25,9 +25,15 @@ details.
 5. Address review feedback with additional commits. Maintainers merge only
    after required checks and review are complete.
 
-`main` is intended to remain deployable: every push to it is published to the
-public site, even if CI fails. Do not commit generated build output,
-test results, credentials, private documents, or real user data.
+The `Protect main` ruleset on GitHub enforces this for everyone. A change reaches
+`main` only through a pull request that is up to date with it, passes the
+`verify` and `Playwright E2E` checks, and has no unresolved conversations.
+Approvals are not required. Pull requests are squashed or rebased, and `main`
+cannot be deleted or force-pushed.
+
+`main` must remain deployable, because every change to it is published to the
+public site. Do not commit generated build output, test results, credentials,
+private documents, or real user data.
 
 ## Required Validation
 
