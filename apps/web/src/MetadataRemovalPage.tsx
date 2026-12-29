@@ -9,6 +9,7 @@ import {
   type CarriedFiles,
   type FilesPickedHandler,
 } from "./carriedFiles";
+import { ClearFilesButton } from "./ClearFilesButton";
 import {
   buildMetadataRemovalFileItem,
   getMetadataDisplayFields,
@@ -22,7 +23,6 @@ import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
-import { ToolResetActions } from "./ToolResetActions";
 
 export type MetadataRemovalPageProps = Readonly<{
   adapter?: PdfAdapter;
@@ -217,6 +217,12 @@ export function MetadataRemovalPage({
 
   return (
     <div className="merge-tool">
+      {isCarried || onClearFiles === undefined ? null : (
+        <ClearFilesButton
+          disabled={toolFiles.length === 0}
+          onClearFiles={onClearFiles}
+        />
+      )}
       {isCarried ? (
         <div className="tool-intro">
           <p>
@@ -279,12 +285,9 @@ export function MetadataRemovalPage({
         >
           {isRemoving ? "Removing..." : "Remove Metadata"}
         </button>
-        <ToolResetActions
-          canReset={canReset}
-          hasFiles={toolFiles.length > 0}
-          onClearFiles={isCarried ? undefined : onClearFiles}
-          onReset={resetTool}
-        />
+        <button disabled={!canReset} onClick={resetTool} type="button">
+          Reset tool
+        </button>
       </div>
 
       <ExportResultPanel results={downloadableResults} />

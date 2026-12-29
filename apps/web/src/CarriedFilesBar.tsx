@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 
+import { ClearFilesButton } from "./ClearFilesButton";
 import { FileChooserButton, FileProblems } from "./FileIntake";
 import {
   formatCount,
@@ -80,14 +81,8 @@ export function CarriedFilesBar({
               }}
             />
           ) : null}
-          <button
-            className="button-secondary"
-            onClick={onClearFiles}
-            type="button"
-          >
-            Clear files
-          </button>
         </div>
+        <ClearFilesButton onClearFiles={onClearFiles} />
         {mustChoose ? (
           <ul className="file-choices">
             {readyFiles.map((file) => (

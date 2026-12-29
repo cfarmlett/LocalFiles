@@ -32,11 +32,15 @@ describe("App shell", () => {
 
     expect(markup).toContain("LocalFiles.org");
     expect(markup).toContain('aria-label="PDF tools"');
-    expect(markup).toContain("Files are processed locally in your browser.");
-    expect(markup).toContain(
-      "Your files are not uploaded to a LocalFiles server.",
-    );
-    expect(markup).toContain("No account is required.");
+    expect(
+      [...markup.matchAll(/class="privacy-note">([^<]*)</g)].map(
+        ([, statement]) => statement,
+      ),
+    ).toEqual([
+      "Files are processed locally in your browser.",
+      "The app has no accounts, tracking, analytics, or telemetry.",
+      "Files are not uploaded to a LocalFiles server.",
+    ]);
     expect(markup).toContain(
       "Cloudflare hosts this site. It receives connection information, such as your IP address and connection errors, but not your files.",
     );

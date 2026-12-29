@@ -362,7 +362,7 @@ test("files can be dropped anywhere on the landing area or open view", async ({
   page,
 }) => {
   await page.goto("/#privacy");
-  await dropFiles(page, ".landing .privacy-note", [pdf("dropped.pdf", 2)]);
+  await dropFiles(page, ".landing", [pdf("dropped.pdf", 2)]);
 
   // Dropping on the landing area always leads to the options first.
   await expect(discoveryHeading(page, "this PDF")).toBeVisible();
@@ -1044,6 +1044,83 @@ test("the file-first flow works from the keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(usingHeading(page, "keyboard.pdf")).toBeFocused();
 });
+
+for (const width of [1280, 390, 320]) {
+  test(`Clear files keeps to the upper-right corner at ${width}px`, async ({
+    page,
+  }) => {
+    const corners: { view: string; right: number }[] = [];
+
+    async function checkCorner(view: string): Promise<void> {
+      const corner = await page
+        .getByRole("button", { name: "Clear files" })
+        .evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          const header = document.querySelector(".topbar");
+          const headingLines = [...document.querySelectorAll("h1, h2")].flatMap(
+            (heading) => {
+              const text = document.createRange();
+
+              text.selectNodeContents(heading);
+
+              return [...text.getClientRects()];
+            },
+          );
+
+          return {
+            belowHeader:
+              box.top - (header?.getBoundingClientRect().bottom ?? 0),
+            coversHeading: headingLines.some(
+              (line) =>
+                line.right > box.left &&
+                line.left < box.right &&
+                line.bottom > box.top &&
+                line.top < box.bottom,
+            ),
+            right: Math.round(box.right),
+          };
+        });
+
+      expect(corner.coversHeading, view).toBe(false);
+      expect(corner.belowHeader, view).toBeGreaterThan(0);
+      expect(corner.belowHeader, view).toBeLessThan(45);
+      corners.push({ view, right: corner.right });
+    }
+
+    await page.setViewportSize({ width, height: 800 });
+
+    for (const id of toolIds) {
+      await page.goto(`/#${id}`);
+      await expectOnlyVisibleTool(page, id);
+      await checkCorner(`${id} opened directly`);
+    }
+
+    await page.goto("/#home");
+    await chooseFiles(page, [
+      pdf(`${"a-long-file-name-".repeat(4)}.pdf`, 3),
+      pdf("b.pdf", 2),
+    ]);
+    await expect(discoveryHeading(page, "these 2 PDFs")).toBeVisible();
+    await checkCorner("file discovery");
+
+    const { right } = await page.locator(".workspace").evaluate((element) => ({
+      right: Math.round(element.getBoundingClientRect().right),
+    }));
+
+    await openToolFromMenu(page, "Split PDF");
+    await expect(page.locator(".file-choices li")).toHaveCount(2);
+    await checkCorner("choosing a file");
+    await page.locator(".file-choices button").first().click();
+
+    for (const id of toolIds) {
+      await page.goto(`/#${id}`);
+      await expectOnlyVisibleTool(page, id);
+      await checkCorner(`${id} with shared files`);
+    }
+
+    expect(corners).toEqual(corners.map(({ view }) => ({ view, right })));
+  });
+}
 
 test("the file-first views fit narrow screens", async ({ page }) => {
   const longName = `${"a-very-long-file-name-without-spaces".repeat(3)}.pdf`;

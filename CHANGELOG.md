@@ -37,7 +37,8 @@ below.
 ### Changed
 
 - Clear files replaces each tool's Clear button. It ends the whole session,
-  including work in other tools, and returns to the home page.
+  including work in other tools, and returns to the home page. It is in the
+  upper-right corner of the file view and of every tool.
 - The Privacy link moves to the Privacy section and marks it, even when it is
   already in view.
 - Renamed the project from LocalDocs to LocalFiles before public launch,

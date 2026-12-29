@@ -225,7 +225,12 @@ button:disabled {
 }
 
 .file-intake h1 span {
+  color: #44515f;
   display: block;
+  font-size: 0.6em;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 0.4em;
 }
 
 .file-intake__hint {
@@ -282,6 +287,33 @@ button:disabled {
 .tool-option:focus-visible {
   outline: 3px solid #5d6f82;
   outline-offset: 2px;
+}
+
+/* Clear files keeps to the upper-right corner of whichever view is open. The
+   heading beside it leaves room, so a long one wraps instead of meeting it. */
+.workspace,
+.section__inner {
+  position: relative;
+}
+
+.workspace .clear-files,
+.section .clear-files {
+  position: absolute;
+  right: 0;
+  top: -5px;
+}
+
+.workspace .clear-files {
+  top: 36px;
+}
+
+.workspace h1,
+.section__inner:has(.clear-files) > h2 {
+  padding-right: 7.5rem;
+}
+
+.workspace h1 {
+  text-wrap: balance;
 }
 
 .file-problems {
@@ -471,10 +503,11 @@ button:disabled {
   align-items: center;
   display: grid;
   gap: 12px 24px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
-.carried-files__inner > :not(.carried-files__summary, .workspace__actions) {
+.carried-files__inner
+  > :not(.carried-files__summary, .workspace__actions, .clear-files) {
   grid-column: 1 / -1;
 }
 
@@ -1064,9 +1097,32 @@ h3 {
   }
 
   .privacy-grid,
-  .workspace,
-  .carried-files__inner {
+  .workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Clear files stays beside the file name, above the other actions. */
+  .carried-files__inner {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .carried-files .workspace__actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .workspace .clear-files {
+    top: 24px;
+  }
+
+  .workspace h1 {
+    padding-right: 0;
+  }
+
+  .workspace__header {
+    justify-content: start;
+    padding-right: 7.5rem;
   }
 
   .landing,

@@ -543,9 +543,8 @@ test("the landing page shows no tool interfaces", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByText("Works with PDFs")).toBeVisible();
-  await expect(
-    page.getByText("Your files are not uploaded to a LocalFiles server."),
-  ).toBeVisible();
+  await expect(page.locator(".landing .privacy-note")).toHaveCount(0);
+  await expect(page.locator("#privacy .privacy-note")).toHaveCount(3);
   await expectOnlyVisibleSections(page, ["privacy"]);
   await expect(page.locator(".drop-zone:visible")).toHaveCount(0);
   await expect(page.locator("main a:visible")).toHaveText([
