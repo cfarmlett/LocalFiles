@@ -13,6 +13,18 @@ supported prerelease remains `1.5.0-rc1`.
 
 ## Unreleased
 
+### Added
+
+- Choose PDFs before choosing a tool: the home page suggests the tools that suit
+  the selected files, and the selection follows the user between tools.
+- A More Tools menu for opening any tool directly.
+
+### Fixed
+
+- Changing the PDF, its pages, or the file order while a tool is running now
+  cancels that run. Previously this could show an outdated result or leave the
+  tool stuck as busy.
+
 ### Changed
 
 - Renamed the project from LocalDocs to LocalFiles before public launch,
