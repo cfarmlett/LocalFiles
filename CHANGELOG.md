@@ -8,10 +8,17 @@ to reconstruct undocumented development history.
 The root `package.json` is the authoritative source for the product version.
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. The tag is
-retained as historical metadata, not treated as a separate release; the current
-supported prerelease remains `1.5.0-rc1`.
+retained as historical metadata, not treated as a separate release. Version
+`1.5.0` follows `1.5.0-rc1` directly.
 
 ## Unreleased
+
+No changes yet.
+
+## 1.5.0
+
+The first final release. It includes everything in `1.5.0-rc1` and the changes
+below.
 
 ### Added
 
@@ -42,6 +49,15 @@ supported prerelease remains `1.5.0-rc1`.
   spacing, and a centered content rail across major page regions.
 - Made trust verification and unsupported Redact PDF limitations easier to find
   without changing the local-processing privacy model.
+
+### Security and Privacy
+
+- The Privacy section now separates what the app does from what Cloudflare, which
+  hosts the site, receives. `PRIVACY.md` gives the details.
+- Turned off the analytics script that Cloudflare had been adding to the public
+  site. It was never part of the application.
+- Updated Vite to fix vulnerabilities in the development server. The published
+  application was not affected.
 
 ## 1.5.0-rc1 - Release Candidate
 

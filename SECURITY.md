@@ -7,16 +7,15 @@ especially important.
 
 ## Supported Versions
 
-The current LocalFiles version is the `1.5.0-rc1` release candidate, and
-[localfiles.org](https://localfiles.org) serves the latest commit on that line.
-Only this line is supported while the project is in prerelease.
-Historical development versions are not supported, and no support commitment
-is made here for future versions.
+The current LocalFiles version is `1.5.0`, and
+[localfiles.org](https://localfiles.org) serves the latest commit on `main`. Only
+the current version is supported. No support commitment is made here for future
+versions.
 
 | Version                      | Supported |
 | ---------------------------- | --------- |
-| `1.5.0-rc1`                  | Yes       |
-| Earlier development versions | No        |
+| `1.5.0`                      | Yes       |
+| Release candidates and older | No        |
 
 ## Reporting a Vulnerability
 
@@ -32,7 +31,7 @@ needed. Non-sensitive privacy questions and hardening suggestions may be raised
 through the security/privacy issue template.
 
 Reports will be reviewed on a best-effort basis. Response or remediation times
-are not guaranteed while the project remains a small prerelease project.
+are not guaranteed while the project remains small.
 
 ## Scope
 

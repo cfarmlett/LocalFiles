@@ -15,8 +15,7 @@ limits.
 ## Project Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org). The current
-version is the `1.5.0-rc1` release candidate. Final validation is underway, so it
-is still prerelease software, not a final `1.5.0` release.
+version is `1.5.0`.
 
 ## Implemented Features
 
@@ -88,9 +87,8 @@ checks required for `main`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is
-retained as historical tag metadata, not treated as a separate release, and
-does not change the current authoritative version. Because that name is taken,
-any further release candidate would be `1.5.0-rc3`.
+retained as historical tag metadata, not treated as a separate release. Version
+`1.5.0` follows `1.5.0-rc1` directly.
 
 Cloudflare Pages is connected to this repository. It builds every commit on
 `main` with `pnpm build` and publishes `apps/web/dist` at

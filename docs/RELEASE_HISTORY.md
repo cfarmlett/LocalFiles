@@ -5,18 +5,25 @@ the detailed source for verifiable release-by-release changes.
 
 ## Current Status
 
-LocalFiles is public at [localfiles.org](https://localfiles.org). Its declared
-version is `1.5.0-rc1`, a release candidate undergoing final validation, not the
-final `1.5.0` release. The public site serves the latest `main`, so it already
-includes the improvements listed below.
+LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
+the latest `main`. The current version is `1.5.0`, the first final release.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
 
-## Improvements Since 1.5.0-rc1
+## 1.5.0
 
+File-first entry (FILE-WS-001) is the main addition. Users can choose files
+first, see the tools that suit them, and keep the same files while moving between
+tools. Choosing a tool first still works, and when several files are selected, a
+tool that takes one PDF asks which to use.
+
+Other improvements since `1.5.0-rc1`:
+
+- Changing the PDF, its pages, or the file order while a tool is running cancels
+  that run instead of showing an outdated result.
 - Simplified Split PDF to two plain-language modes: a page interval that
   defaults to one page, and custom ranges.
 - Added zero-padded sequence numbers to single-page Split PDF outputs and
@@ -33,6 +40,18 @@ as historical tag metadata rather than treated as a separate release. The root
 - Made trust and limitation cues easier to verify through prominent Privacy
   access, source/license/privacy/security links, and an explicit unavailable
   state for Redact PDF.
+
+Known limitations:
+
+- LocalFiles has not been checked in Safari on an Apple device.
+- If a second file finishes opening while a single-PDF tool is using the only
+  one available, the tool asks which PDF to use and keyboard focus is lost. Work
+  returns when the first PDF is chosen again. The same question can appear
+  briefly when an older file opens before the one just picked.
+- While other files are opening, a file that cannot be read may be reported both
+  in the tool and above it.
+- Cancelling discards the result, but the PDF work already started still runs to
+  its end in the background.
 
 ## Foundation and Prototype
 
@@ -85,8 +104,8 @@ external feedback. It added or completed:
 - wording, label, and status-announcement polish.
 
 The resulting `1.5.0-rc1` candidate passes the repository's automated release
-checks documented at the time of the milestone. Final manual validation and
-feedback remain current roadmap work.
+checks documented at the time of the milestone. The final release followed as
+`1.5.0`.
 
 The detailed plan is preserved in
 [`archive/v1.5-product-spec.md`](archive/v1.5-product-spec.md).
