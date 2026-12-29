@@ -75,7 +75,11 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 ## Mitigations
 
 - Prefer local browser processing whenever feasible.
-- Do not add analytics, telemetry, ads, trackers, or dark-pattern scripts.
+- Do not add application-level analytics, telemetry, behavioral tracking,
+  third-party analytics scripts, ads, trackers, or dark-pattern scripts.
+- Do not transmit document contents or metadata for analytics.
+- Require explicit owner approval, and reconsider the affected privacy
+  commitments, before any future application-level analytics.
 - Do not upload files unless a feature clearly requires it and the user explicitly chooses it.
 - Keep UI copy plain about what happens to files.
 - Treat PDF redaction as high risk and avoid fake redaction.
@@ -107,6 +111,11 @@ User PDF -> Browser memory -> Local processing -> Download
 
 There is no upload step, backend processing step, analytics pipeline, telemetry
 pipeline, or cloud storage step in current local workflows.
+
+This describes the application. The hosting infrastructure that serves it still
+receives request information when the site is loaded. Privacy-conscious
+hosting-level operational monitoring, such as aggregate traffic and availability
+metrics, is permitted.
 
 ## Redaction Position
 

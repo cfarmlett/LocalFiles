@@ -34,7 +34,7 @@ LocalFiles should be built around a few durable principles:
    Paid features should focus on batch processing, saved workflows, larger jobs, automation, support, or team convenience rather than artificial friction.
 
 5. **No ads or dark patterns**
-   Trust is central to the product. Advertising, deceptive buttons, confusing downloads, fake urgency, and privacy-hostile analytics are inconsistent with the brand.
+   Trust is central to the product. Advertising, deceptive buttons, confusing downloads, fake urgency, application analytics, and behavioral tracking are inconsistent with the brand.
 
 6. **Explainable privacy**
    Users should be able to understand what happens to their files without reading a legal document.
@@ -148,7 +148,13 @@ LocalFiles should assume users may process sensitive documents.
 Security and privacy expectations:
 
 - Do not upload documents unless explicitly required and clearly disclosed.
-- Do not add analytics that track document names, document contents, or detailed user behavior.
+- Do not add application-level analytics, behavioral tracking, or third-party
+  analytics scripts, and do not transmit document contents or metadata for
+  analytics. Any future application-level analytics requires explicit owner
+  approval and reconsideration of the affected privacy commitments.
+- Privacy-conscious hosting-level operational monitoring, such as aggregate
+  traffic and availability metrics, is permitted. Hosting providers still
+  receive request information.
 - Do not log file contents.
 - Do not retain documents without explicit user action.
 - Avoid unnecessary third-party scripts.

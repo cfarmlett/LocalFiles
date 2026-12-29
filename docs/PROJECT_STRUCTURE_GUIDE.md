@@ -78,6 +78,7 @@ boundary. Use those before adding package-level prose here.
 | Question                              | Source of truth                                              |
 | ------------------------------------- | ------------------------------------------------------------ |
 | What is the product?                  | `README.md` and `docs/architecture/vision.md`                |
+| How are decisions and work governed?  | `docs/PROJECT_AND_ENGINEERING_POLICY.md`                     |
 | Why should users trust it?            | `PRIVACY.md`, `SECURITY.md`, `docs/security/threat-model.md` |
 | What has shipped?                     | `docs/RELEASE_HISTORY.md` and `CHANGELOG.md`                 |
 | What comes next?                      | `ROADMAP.md`                                                 |
