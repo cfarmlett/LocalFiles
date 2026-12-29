@@ -341,12 +341,16 @@ export function App() {
             Files are processed locally in your browser.
           </PrivacyNote>
           <PrivacyNote>
-            No account, tracking, analytics, or telemetry.
+            The app has no accounts, tracking, analytics, or telemetry.
           </PrivacyNote>
           <PrivacyNote>
             PDFs are not uploaded to a LocalFiles server.
           </PrivacyNote>
         </div>
+        <p className="privacy-hosting">
+          Cloudflare hosts this site. It receives connection information, such
+          as your IP address and connection errors, but not your PDFs.
+        </p>
         <nav className="trust-links" aria-label="Trust and project resources">
           <span>Verify how LocalFiles works:</span>
           <a href="https://github.com/cfarmlett/LocalFiles">Source code</a>

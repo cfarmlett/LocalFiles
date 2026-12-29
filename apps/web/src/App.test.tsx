@@ -37,6 +37,7 @@ describe("App shell", () => {
       "Your PDFs are not uploaded to a LocalFiles server.",
     );
     expect(markup).toContain("No account is required.");
+    expect(markup).toContain("Cloudflare hosts this site.");
     expect(markup).toContain('class="current-section visually-hidden"');
     expect(markup).toContain("Choose one PDF or drop it here");
     expect(markup).toContain("Reorder Pages");
