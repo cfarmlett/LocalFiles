@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 
+import { ClearFilesButton } from "./ClearFilesButton";
 import { FileChooserButton, FileProblems } from "./FileIntake";
 import { formatCount, getToolOptions } from "./fileWorkspace";
 import type { Tool } from "./toolCatalog";
@@ -30,24 +31,16 @@ export function FileDiscovery({
           <h2 id="workspace-files-title">
             Your {readyFiles.length === 1 ? "file" : "files"}
           </h2>
-          <div className="workspace__actions">
-            <FileChooserButton
-              inputId="workspace-file-input"
-              isSecondary
-              label="Add files"
-              onFilesSelected={(files) => {
-                void workspace.addFiles(files);
-              }}
-            />
-            <button
-              className="button-secondary"
-              onClick={onClearFiles}
-              type="button"
-            >
-              Clear files
-            </button>
-          </div>
+          <FileChooserButton
+            inputId="workspace-file-input"
+            isSecondary
+            label="Add files"
+            onFilesSelected={(files) => {
+              void workspace.addFiles(files);
+            }}
+          />
         </div>
+        <ClearFilesButton onClearFiles={onClearFiles} />
         <ul className="workspace-files">
           {readyFiles.map((file) => (
             <li key={file.id}>

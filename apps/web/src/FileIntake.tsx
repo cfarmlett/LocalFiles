@@ -1,7 +1,5 @@
 import type { RefObject } from "react";
 
-import { PrivacyNote } from "@localfiles/ui";
-
 import type { FileWorkspaceController } from "./useFileWorkspace";
 import { useFileDrop } from "./useFileDrop";
 
@@ -42,10 +40,6 @@ export function FileIntake({
           </p>
         </div>
         <FileProblems workspace={workspace} />
-        <PrivacyNote>
-          Your files are not uploaded to a LocalFiles server. No account is
-          required.
-        </PrivacyNote>
       </div>
     </div>
   );

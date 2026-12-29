@@ -9,12 +9,12 @@ import {
   type CarriedFiles,
   type FilesPickedHandler,
 } from "./carriedFiles";
+import { ClearFilesButton } from "./ClearFilesButton";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { validatePdfFile } from "./mergeWorkflow";
 import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
-import { ToolResetActions } from "./ToolResetActions";
 import {
   buildSplitFileItem,
   getSplitErrorMessage,
@@ -320,6 +320,12 @@ export function SplitPdfPage({
 
   return (
     <div className="merge-tool">
+      {isCarried || onClearFiles === undefined ? null : (
+        <ClearFilesButton
+          disabled={toolFiles.length === 0}
+          onClearFiles={onClearFiles}
+        />
+      )}
       {isCarried ? null : (
         <div className="tool-intro">
           <p>
@@ -414,12 +420,9 @@ export function SplitPdfPage({
         <button disabled={!canSplit} onClick={splitSelectedFile} type="button">
           {isSplitting ? "Splitting..." : "Split PDF"}
         </button>
-        <ToolResetActions
-          canReset={canReset}
-          hasFiles={toolFiles.length > 0}
-          onClearFiles={isCarried ? undefined : onClearFiles}
-          onReset={resetTool}
-        />
+        <button disabled={!canReset} onClick={resetTool} type="button">
+          Reset tool
+        </button>
       </div>
 
       <ExportResultPanel
