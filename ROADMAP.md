@@ -16,15 +16,16 @@ the latest `main`. The product version is still `1.5.0-rc1`.
 File-first entry (FILE-WS-001) is implemented and independently reviewed, but
 not yet released. Before it is merged to `main` and `1.5.0` is declared final:
 
-- Turn off the analytics script that Cloudflare adds to pages on
-  `localfiles.org`, and confirm in a real browser that it is gone. The project
-  policy does not allow it, and the site says it has no analytics.
-- Decide whether Cloudflare's network error reporting stays on, and keep
-  [PRIVACY.md](PRIVACY.md) in line with the decision.
-- Complete manual checks that automated tests cannot replace: Safari on an
-  iPhone or Mac, an Android phone, a screen reader, and opening generated files
-  in a desktop PDF reader.
+- Settle Cloudflare's network error reporting. It was turned off in the
+  dashboard, but `localfiles.org` still advertised it on 2026-12-29. Once the
+  `NEL` response header is gone, remove its paragraph from
+  [PRIVACY.md](PRIVACY.md).
+- Complete manual checks on Windows and Android, including a screen reader and
+  opening generated files in a desktop PDF reader.
 - Pass CI on the release commit.
+
+Safari has not been checked on an Apple device, because none is available.
+Automated WebKit tests are not a substitute, so this remains a known gap.
 
 After release, fix trust, correctness, accessibility, and workflow issues found
 through feedback.
