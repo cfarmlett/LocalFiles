@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.5.0
+## 1.5.0 - 2026-12-29
 
 The first final release. It includes everything in `1.5.0-rc1` and the changes
 below.
