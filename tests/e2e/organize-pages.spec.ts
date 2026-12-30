@@ -7,9 +7,9 @@ type TestPage = Readonly<{ rotate?: number }>;
  * Builds a synthetic PDF whose pages can be told apart: each has its own size
  * and a square in its own color in the lower-left corner.
  */
-function makePdf(pages: readonly TestPage[]): Buffer {
+function makePdf(pages: readonly TestPage[], catalog = ""): Buffer {
   const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages
       .map((_, index) => `${index * 2 + 3} 0 R`)
       .join(" ")}] >>`,
@@ -67,6 +67,20 @@ function pdf(name: string, pages: number | readonly TestPage[]) {
 }
 
 type TestFile = ReturnType<typeof pdf>;
+
+/** A PDF that looks signed and has tags, as far as a program can tell. */
+function signedAndTaggedPdf(name: string): TestFile {
+  return {
+    ...pdf(name, 0),
+    buffer: makePdf(
+      [{}, {}, {}],
+      `/AcroForm << /SigFlags 3 /Fields [<< /FT /Sig /T (signature) /V <<
+        /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached
+        /ByteRange [0 100 110 100] /Contents <00> >> >>] >>
+        /MarkInfo << /Marked true >> /StructTreeRoot << /Type /StructTreeRoot >>`,
+    ),
+  };
+}
 
 async function openOrganize(page: Page, file: TestFile): Promise<void> {
   await page.goto("/");
@@ -584,7 +598,7 @@ for (const [name, interrupt] of [
   test(`${name} while the PDF is being created stops that run`, async ({
     page,
   }) => {
-    const worker = await hold(page, /organizeWorker/);
+    const worker = await hold(page, /organizeWorker.*worker_file/);
 
     await openOrganize(page, pdf("report.pdf", 3));
     await tiles(page).nth(0).focus();
@@ -608,7 +622,7 @@ for (const [name, interrupt] of [
 test("files cleared while the PDF is being created do not come back", async ({
   page,
 }) => {
-  const worker = await hold(page, /organizeWorker/);
+  const worker = await hold(page, /organizeWorker.*worker_file/);
 
   await openOrganize(page, pdf("report.pdf", 3));
   await page.getByRole("button", { name: /^Create PDF/ }).click();
@@ -618,6 +632,31 @@ test("files cleared while the PDF is being created do not come back", async ({
   await expect(page.locator(".landing h1")).toBeVisible();
   await expect(downloadLink(page)).toHaveCount(0);
   await expect(page.getByText("report.pdf")).toHaveCount(0);
+});
+
+test("another PDF chosen while one is being created replaces it", async ({
+  page,
+}) => {
+  const worker = await hold(page, /organizeWorker.*worker_file/);
+  const chooseFile = (name: string) =>
+    page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+
+  await page.goto("/");
+  await page
+    .locator("#workspace-file-input")
+    .setInputFiles([pdf("first.pdf", 4), pdf("second.pdf", 2)]);
+  await page.locator(".tool-option", { hasText: "Organize Pages" }).click();
+  await chooseFile("first.pdf");
+  await expect(tiles(page)).toHaveCount(4);
+  await page.getByRole("button", { name: /^Create PDF/ }).click();
+  await expect.poll(worker.waiting).toBe(1);
+  await button(page, "Use a different PDF").click();
+  await chooseFile("second.pdf");
+  await expect(tiles(page)).toHaveCount(2);
+  await worker.release();
+  await expect(downloadLink(page)).toHaveCount(0);
+  await page.getByRole("button", { name: /^Create PDF/ }).click();
+  await expect(downloadLink(page)).toContainText("2 pages");
 });
 
 test("a PDF picked while another is opening replaces it", async ({ page }) => {
@@ -665,11 +704,111 @@ test("a damaged PDF is refused with an explanation", async ({ page }) => {
   await expect(tiles(page)).toHaveCount(0);
 });
 
+test("a file that is not a PDF is refused, and the next one opens", async ({
+  page,
+}) => {
+  await page.goto("/#organize");
+  await page.locator("#organize-file-input").setInputFiles({
+    buffer: Buffer.from("not a pdf"),
+    mimeType: "text/plain",
+    name: "wrong.txt",
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "wrong.txt is not a PDF file.",
+  );
+  await page.locator("#organize-file-input").setInputFiles(pdf("right.pdf", 2));
+  await expect(tiles(page)).toHaveCount(2);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a PDF without pages is refused", async ({ page }) => {
   await page.goto("/#organize");
   await page.locator("#organize-file-input").setInputFiles(pdf("none.pdf", 0));
   await expect(page.getByRole("alert")).toContainText(
     "none.pdf: The PDF could not be read.",
+  );
+});
+
+for (const address of ["reorder", "rotate", "delete"]) {
+  test(`the address of the earlier ${address} tool still works`, async ({
+    page,
+  }) => {
+    await page.goto(`/#${address}`);
+    await expect(
+      page.getByRole("heading", { name: "Organize Pages" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "More Tools" }).click();
+    await expect(
+      page.getByRole("link", { exact: true, name: "Organize Pages" }),
+    ).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+    await page.locator("#organize-file-input").setInputFiles(pdf("old.pdf", 3));
+    await expect(tiles(page)).toHaveCount(3);
+
+    // The address also works with files that are already open.
+    await page.getByRole("link", { name: "LocalFiles.org" }).click();
+    await expect(tiles(page).first()).toBeHidden();
+    await page.goto(`/#${address}`);
+    await expect(
+      page.getByRole("heading", { name: "Using old.pdf" }),
+    ).toBeVisible();
+    await expect(tiles(page)).toHaveCount(3);
+  });
+}
+
+test("what a new PDF cannot keep is said before and after creating it", async ({
+  page,
+}) => {
+  const signatureNote = page.getByText("This PDF is digitally signed.");
+  const tagsNote = page.getByText("This PDF has accessibility tags", {
+    exact: false,
+  });
+  const create = page.getByRole("button", { name: /^Create PDF/ });
+  const result = page.getByRole("region", { name: "Export result" });
+
+  await openOrganize(page, signedAndTaggedPdf("contract.pdf"));
+  await expect(signatureNote).toHaveCount(2);
+  await expect(signatureNote.first()).toBeVisible();
+  await expect(tagsNote).toHaveCount(0);
+
+  // Tags stay if every page does, but any new file breaks a signature.
+  await create.click();
+  await expect(result).toContainText(
+    "Its digital signature is no longer valid.",
+  );
+  await expect(result).not.toContainText("Accessibility tags");
+
+  await tiles(page).nth(1).focus();
+  await page.keyboard.press("Delete");
+  await expect(tagsNote.first()).toBeVisible();
+  await expect(page.getByRole("status").last()).toContainText(
+    "1 page deleted. 2 pages left. This PDF has accessibility tags",
+  );
+  await create.click();
+  await expect(result).toContainText("Accessibility tags were not kept.");
+  await expect(page.getByRole("status").last()).toContainText(
+    "Your new PDF is ready to download. Its digital signature is no longer valid. Accessibility tags were not kept.",
+  );
+
+  await button(page, "Restore all").or(button(page, "Undo")).last().click();
+  await expect(tagsNote.first()).toBeHidden();
+
+  // The notes belong to the file, not to the tool.
+  await openOrganize(page, pdf("plain.pdf", 2));
+  await tiles(page).nth(0).focus();
+  await page.keyboard.press("Delete");
+  await expect(signatureNote).toHaveCount(0);
+  await expect(tagsNote).toHaveCount(0);
+});
+
+test("a lost connection is named if the tool cannot be loaded", async ({
+  page,
+}) => {
+  await page.route(/pdfEngine/, (route) => route.abort());
+  await page.goto("/#organize");
+  await page.locator("#organize-file-input").setInputFiles(pdf("a.pdf", 2));
+  await expect(page.getByRole("alert")).toContainText(
+    "Organize Pages could not be loaded. Check your connection",
   );
 });
 

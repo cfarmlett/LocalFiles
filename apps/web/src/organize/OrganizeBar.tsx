@@ -6,6 +6,8 @@ import { Icon, type IconName } from "./icons";
 
 export type CreatedPdf = Readonly<{
   filename: string;
+  /** What it could not keep from the original. Empty if nothing. */
+  losses: string;
   url: string;
   size: number;
 }>;
@@ -31,6 +33,8 @@ export type OrganizeBarProps = Readonly<{
   pageCount: number;
   /** Undefined when the text is not a list of positions in the document. */
   parsePositions: (text: string) => PageSet | undefined;
+  /** Why the new PDF could not be created. */
+  problem: string | undefined;
   selectedCount: number;
 }>;
 
@@ -60,6 +64,7 @@ export function OrganizeBar({
   onUndo,
   pageCount,
   parsePositions,
+  problem,
   selectedCount,
 }: OrganizeBarProps) {
   const [openForm, setOpenForm] = useState<OpenForm>();
@@ -179,7 +184,7 @@ export function OrganizeBar({
       );
     }
 
-    if (created !== undefined || isEmpty) {
+    if (created !== undefined || problem !== undefined || isEmpty) {
       return renderMessage();
     }
 
@@ -216,10 +221,22 @@ export function OrganizeBar({
         >
           <strong>{created.filename}</strong> is ready:{" "}
           {formatCount(pageCount, "page")}, {formatSize(created.size)}.{" "}
+          {created.losses}{" "}
           <a href={created.url} rel="noreferrer" target="_blank">
             Open PDF
           </a>
         </section>
+      );
+    }
+
+    if (problem !== undefined) {
+      return (
+        <p
+          className="organize-bar__message organize-bar__message--problem"
+          role="alert"
+        >
+          {problem}
+        </p>
       );
     }
 

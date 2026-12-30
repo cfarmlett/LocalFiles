@@ -16,121 +16,6 @@ function pdfBuffer(base64: string): Buffer {
   return Buffer.from(base64, "base64");
 }
 
-function reorderRow(page: Page, pageName: string): Locator {
-  return page
-    .locator("#reorder .file-list__item")
-    .filter({ hasText: pageName });
-}
-
-function dragHandle(page: Page, pageName: string): Locator {
-  return reorderRow(page, pageName).locator(".drag-handle");
-}
-
-async function reorderPageNames(page: Page): Promise<string[]> {
-  return page.locator("#reorder .file-list__item strong").allTextContents();
-}
-
-async function dragPageBefore(
-  sourceHandle: Locator,
-  targetRow: Locator,
-): Promise<void> {
-  const targetElement = await targetRow.elementHandle();
-
-  expect(targetElement).not.toBeNull();
-
-  await sourceHandle.evaluate((sourceElement, dropTarget) => {
-    if (dropTarget === null) {
-      throw new Error("Drop target was not available.");
-    }
-
-    const dataTransfer = new DataTransfer();
-    const dragOptions = {
-      bubbles: true,
-      cancelable: true,
-      dataTransfer,
-    };
-
-    sourceElement.dispatchEvent(new DragEvent("dragstart", dragOptions));
-    dropTarget.dispatchEvent(new DragEvent("dragenter", dragOptions));
-    dropTarget.dispatchEvent(new DragEvent("dragover", dragOptions));
-    dropTarget.dispatchEvent(new DragEvent("drop", dragOptions));
-    sourceElement.dispatchEvent(new DragEvent("dragend", dragOptions));
-  }, targetElement);
-}
-
-async function dropPageDragOnReorderDropZone(
-  sourceHandle: Locator,
-  page: Page,
-): Promise<void> {
-  const dropZoneElement = await page
-    .locator("#reorder .drop-zone")
-    .elementHandle();
-
-  expect(dropZoneElement).not.toBeNull();
-
-  await sourceHandle.evaluate((sourceElement, dropTarget) => {
-    if (dropTarget === null) {
-      throw new Error("Drop zone was not available.");
-    }
-
-    const dataTransfer = new DataTransfer();
-    const dragOptions = {
-      bubbles: true,
-      cancelable: true,
-      dataTransfer,
-    };
-
-    sourceElement.dispatchEvent(new DragEvent("dragstart", dragOptions));
-    dropTarget.dispatchEvent(new DragEvent("dragover", dragOptions));
-    dropTarget.dispatchEvent(new DragEvent("drop", dragOptions));
-    sourceElement.dispatchEvent(new DragEvent("dragend", dragOptions));
-  }, dropZoneElement);
-}
-
-async function cancelDrag(sourceHandle: Locator): Promise<void> {
-  await sourceHandle.evaluate((sourceElement) => {
-    const dataTransfer = new DataTransfer();
-    const dragOptions = {
-      bubbles: true,
-      cancelable: true,
-      dataTransfer,
-    };
-
-    sourceElement.dispatchEvent(new DragEvent("dragstart", dragOptions));
-    sourceElement.dispatchEvent(new DragEvent("dragend", dragOptions));
-  });
-}
-
-async function dropPdfOnReorderDropZone(
-  page: Page,
-  name: string,
-  base64: string,
-): Promise<void> {
-  await page.locator("#reorder .drop-zone").evaluate(
-    (dropZone, fileData) => {
-      const bytes = Uint8Array.from(atob(fileData.base64), (character) =>
-        character.charCodeAt(0),
-      );
-      const file = new File([bytes], fileData.name, {
-        type: "application/pdf",
-      });
-      const dataTransfer = new DataTransfer();
-
-      dataTransfer.items.add(file);
-
-      const dragOptions = {
-        bubbles: true,
-        cancelable: true,
-        dataTransfer,
-      };
-
-      dropZone.dispatchEvent(new DragEvent("dragover", dragOptions));
-      dropZone.dispatchEvent(new DragEvent("drop", dragOptions));
-    },
-    { base64, name },
-  );
-}
-
 async function mountDeferredSplitHarness(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const reactModulePath = "/node_modules/.vite/deps/react.js";
@@ -387,9 +272,6 @@ const toolNavigationDestinations: readonly NavigationDestination[] = [
   { id: "organize", label: "Organize Pages" },
   { id: "split", label: "Split PDF" },
   { id: "merge", label: "Merge PDF" },
-  { id: "reorder", label: "Reorder Pages" },
-  { id: "rotate", label: "Rotate Pages" },
-  { id: "delete", label: "Delete Pages" },
   { id: "metadata", label: "Remove Metadata" },
 ];
 
@@ -500,7 +382,7 @@ async function expectOnlyVisibleSections(
 
 for (const destination of [
   { id: "merge", label: "Merge PDF" },
-  { id: "rotate", label: "Rotate Pages" },
+  { id: "organize", label: "Organize Pages" },
   { id: "privacy", label: "Privacy" },
 ] as const) {
   test(`direct hash loads reveal ${destination.label}`, async ({ page }) => {
@@ -553,6 +435,7 @@ test("the landing page shows no tool interfaces", async ({ page }) => {
     "Privacy",
     "Source code",
     "Apache 2.0 license",
+    "Third-party licenses",
     "Privacy details",
     "Security policy",
   ]);
@@ -635,12 +518,12 @@ for (const viewport of [
     await expect(page).toHaveURL(/#privacy$/);
 
     // From a tool, going back returns to it.
-    await openToolFromMenu(page, "Rotate Pages");
+    await openToolFromMenu(page, "Organize Pages");
     await link.click();
     await expectPrivacyReached();
     await page.goBack();
-    await expectCurrentSection(page, "Rotate Pages");
-    await expect(page.locator("#rotate-title")).toBeFocused();
+    await expectCurrentSection(page, "Organize Pages");
+    await expect(page.locator("#organize-title")).toBeFocused();
   });
 }
 
@@ -763,10 +646,10 @@ for (const width of [1280, 390, 320]) {
       ),
     ).toBeLessThanOrEqual(0);
 
-    await toolMenuLink(page, "Rotate Pages").click();
+    await toolMenuLink(page, "Organize Pages").click();
     await expectDestinationVisible(page, {
-      id: "rotate",
-      label: "Rotate Pages",
+      id: "organize",
+      label: "Organize Pages",
     });
     await page.getByRole("link", { name: "Privacy", exact: true }).click();
     await expectCurrentSection(page, "Privacy");
@@ -779,9 +662,9 @@ test("PDF workflows share an accessible file picker", async ({ page }) => {
 
   const fileInputs = page.locator('.section input[type="file"]');
 
-  await expect(fileInputs).toHaveCount(7);
+  await expect(fileInputs).toHaveCount(4);
 
-  for (let index = 0; index < 7; index += 1) {
+  for (let index = 0; index < 4; index += 1) {
     const fileInput = fileInputs.nth(index);
 
     await expect(fileInput).toHaveAttribute("accept", "application/pdf,.pdf");
@@ -795,7 +678,7 @@ test("PDF workflows share an accessible file picker", async ({ page }) => {
   await expect(page.locator("#split-file-input")).not.toHaveAttribute(
     "multiple",
   );
-  await expect(page.locator(".drop-zone__action")).toHaveCount(7);
+  await expect(page.locator(".drop-zone__action")).toHaveCount(4);
   await expect(
     page.locator("#split").getByLabel("Choose one PDF or drop it here"),
   ).toHaveAttribute("aria-describedby", "split-file-input-instructions");
@@ -1183,397 +1066,6 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   ).toBeChecked();
   await expect(splitIntervalInput).toHaveValue("1");
   await clearFiles(page, "split");
-
-  await openToolFromMenu(page, "Reorder Pages");
-  await expectCurrentSection(page, "Reorder Pages");
-
-  const reorderFileInput = page.locator("#reorder-file-input");
-
-  await reorderFileInput.setInputFiles({
-    name: "wrong.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("not a pdf"),
-  });
-  await expect(page.getByText("wrong.txt is not a PDF file.")).toBeVisible();
-
-  await reorderFileInput.setInputFiles({
-    name: "ordered.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBuffer(twoPagePdf),
-  });
-
-  await expect(
-    page.locator("#reorder").getByText("ordered.pdf, 2 pages."),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder strong").getByText("Page 1"),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder strong").getByText("Page 2"),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder").getByText("Page Order (2 Pages)"),
-  ).toBeVisible();
-  await page.locator("#reorder").getByText("Page Order (2 Pages)").click();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Move page 2 up" }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeDisabled();
-  await expect(
-    page.locator("#reorder").getByText("ordered.pdf, 2 pages."),
-  ).toBeVisible();
-  await reorderFileInput.setInputFiles({
-    name: "replacement.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBuffer(onePagePdf),
-  });
-  await expect(
-    page.locator("#reorder").getByText("replacement.pdf, 1 page."),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder").getByText("Page Order (1 Page)"),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeDisabled();
-
-  await reorderFileInput.setInputFiles({
-    name: "replacement.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBuffer(twoPagePdf),
-  });
-  await expect(
-    page.locator("#reorder").getByText("replacement.pdf, 2 pages."),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Move page 2 up" }),
-  ).toBeVisible();
-
-  const pageTwoRow = page.locator("#reorder .file-list__item").filter({
-    hasText: "Page 2",
-  });
-  await pageTwoRow.getByRole("button", { name: "Move page 2 up" }).click();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeEnabled();
-
-  const reorderedPageNames = await page
-    .locator("#reorder .file-list__item strong")
-    .allTextContents();
-  expect(reorderedPageNames).toEqual(["Page 2", "Page 1"]);
-
-  await page
-    .getByRole("button", { name: "Reorder Pages", exact: true })
-    .click();
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toBeVisible();
-
-  await page.locator("#reorder").getByText("Page Order (2 Pages)").click();
-  await page
-    .locator("#reorder")
-    .getByRole("button", { name: "Reset Order" })
-    .click();
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator("#reorder").getByRole("region", { name: "Export result" }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator("#reorder").getByRole("heading", { name: "PDF Generated" }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator("#reorder").getByText("replacement.pdf, 2 pages."),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeDisabled();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Move page 2 up" }),
-  ).toHaveCount(0);
-
-  await page.locator("#reorder").getByText("Page Order (2 Pages)").click();
-  const resetPageNames = await page
-    .locator("#reorder .file-list__item strong")
-    .allTextContents();
-  expect(resetPageNames).toEqual(["Page 1", "Page 2"]);
-
-  await dropPdfOnReorderDropZone(page, "drag-source.pdf", threePagePdf);
-  await expect(
-    page.locator("#reorder").getByText("drag-source.pdf, 3 pages."),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder").getByText("Page Order (3 Pages)"),
-  ).toBeVisible();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeDisabled();
-  await expect(dragHandle(page, "Page 1")).toHaveAttribute(
-    "aria-hidden",
-    "true",
-  );
-  await expect(dragHandle(page, "Page 1")).toHaveAttribute(
-    "title",
-    "Drag to reorder",
-  );
-
-  await page
-    .getByRole("button", { name: "Reorder Pages", exact: true })
-    .click();
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toBeVisible();
-
-  await dropPageDragOnReorderDropZone(dragHandle(page, "Page 1"), page);
-  await expect(
-    page.locator("#reorder").getByText("drag-source.pdf, 3 pages."),
-  ).toBeVisible();
-  expect(await reorderPageNames(page)).toEqual(["Page 1", "Page 2", "Page 3"]);
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toBeVisible();
-  await expect(page.locator("#reorder .error-list")).toHaveCount(0);
-
-  await cancelDrag(dragHandle(page, "Page 1"));
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toBeVisible();
-
-  await dragPageBefore(dragHandle(page, "Page 1"), reorderRow(page, "Page 1"));
-  expect(await reorderPageNames(page)).toEqual(["Page 1", "Page 2", "Page 3"]);
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toBeVisible();
-
-  await dragPageBefore(dragHandle(page, "Page 1"), reorderRow(page, "Page 3"));
-  expect(await reorderPageNames(page)).toEqual(["Page 2", "Page 1", "Page 3"]);
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator("#reorder").getByRole("region", { name: "Export result" }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeEnabled();
-
-  await page.locator("#reorder").getByText("Page Order (3 Pages)").click();
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Move page 1 up" }),
-  ).toHaveCount(0);
-  await page.locator("#reorder").getByText("Page Order (3 Pages)").click();
-  expect(await reorderPageNames(page)).toEqual(["Page 2", "Page 1", "Page 3"]);
-
-  await dragPageBefore(dragHandle(page, "Page 1"), reorderRow(page, "Page 2"));
-  expect(await reorderPageNames(page)).toEqual(["Page 1", "Page 2", "Page 3"]);
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeDisabled();
-
-  await dragPageBefore(dragHandle(page, "Page 3"), reorderRow(page, "Page 1"));
-  expect(await reorderPageNames(page)).toEqual(["Page 3", "Page 1", "Page 2"]);
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeEnabled();
-
-  await page
-    .locator("#reorder")
-    .getByRole("button", { name: "Reset Order" })
-    .click();
-  expect(await reorderPageNames(page)).toEqual(["Page 1", "Page 2", "Page 3"]);
-  await expect(
-    page.locator("#reorder").getByRole("button", { name: "Reset Order" }),
-  ).toBeDisabled();
-
-  await dragPageBefore(dragHandle(page, "Page 3"), reorderRow(page, "Page 1"));
-  expect(await reorderPageNames(page)).toEqual(["Page 3", "Page 1", "Page 2"]);
-
-  const reorderDownloadPromise = page.waitForEvent("download");
-  await page
-    .getByRole("button", { name: "Reorder Pages", exact: true })
-    .click();
-  await page
-    .locator("#reorder")
-    .getByRole("link", { name: "Download PDF" })
-    .click();
-  const reorderDownload = await reorderDownloadPromise;
-  const reorderDownloadPath = await reorderDownload.path();
-
-  expect(reorderDownload.suggestedFilename()).toBe("drag-source-reordered.pdf");
-  expect(reorderDownloadPath).not.toBeNull();
-  expect(
-    (await readFile(reorderDownloadPath ?? "")).subarray(0, 5).toString(),
-  ).toBe("%PDF-");
-  await clearFiles(page, "reorder");
-  await expect(
-    page.locator("#reorder").getByRole("link", { name: "Download PDF" }),
-  ).toHaveCount(0);
-  await expect(page.locator("#reorder strong").getByText("Page 1")).toHaveCount(
-    0,
-  );
-
-  await openToolFromMenu(page, "Rotate Pages");
-  await expectCurrentSection(page, "Rotate Pages");
-
-  const rotateFileInput = page.locator("#rotate-file-input");
-
-  await rotateFileInput.setInputFiles({
-    name: "rotatable.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBuffer(twoPagePdf),
-  });
-
-  await expect(
-    page.locator("#rotate").getByText("rotatable.pdf, 2 pages."),
-  ).toBeVisible();
-  await expect(
-    page.locator("#rotate").getByText("Rotation 0 degrees"),
-  ).toHaveCount(2);
-  await expect(
-    page.locator("#rotate").getByText("Page Rotations (2 Pages)"),
-  ).toBeVisible();
-  await page.locator("#rotate").getByText("Page Rotations (2 Pages)").click();
-  await expect(
-    page
-      .locator("#rotate")
-      .getByRole("button", { name: "Rotate page 1 right" }),
-  ).toHaveCount(0);
-  await page.locator("#rotate").getByText("Page Rotations (2 Pages)").click();
-  await expect(
-    page
-      .locator("#rotate")
-      .getByRole("button", { name: "Rotate page 1 right" }),
-  ).toBeVisible();
-
-  const rotatePageOneRow = page.locator("#rotate .file-list__item").filter({
-    hasText: "Page 1",
-  });
-  await rotatePageOneRow
-    .getByRole("button", { name: "Rotate page 1 right" })
-    .click();
-  await expect(rotatePageOneRow.getByText("Rotation 90 degrees")).toBeVisible();
-
-  await page.getByRole("button", { name: "Rotate Pages", exact: true }).click();
-  await expect(
-    page.locator("#rotate").getByRole("link", { name: "Download PDF" }),
-  ).toBeVisible();
-
-  await rotatePageOneRow
-    .getByRole("button", { name: "Rotate page 1 left" })
-    .click();
-  await expect(
-    page.locator("#rotate").getByRole("link", { name: "Download PDF" }),
-  ).toHaveCount(0);
-
-  const rotateDownloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Rotate Pages", exact: true }).click();
-  await page
-    .locator("#rotate")
-    .getByRole("link", { name: "Download PDF" })
-    .click();
-  const rotateDownload = await rotateDownloadPromise;
-  const rotateDownloadPath = await rotateDownload.path();
-
-  expect(rotateDownload.suggestedFilename()).toBe("rotatable-rotated.pdf");
-  expect(rotateDownloadPath).not.toBeNull();
-  expect(
-    (await readFile(rotateDownloadPath ?? "")).subarray(0, 5).toString(),
-  ).toBe("%PDF-");
-  await clearFiles(page, "rotate");
-  await expect(
-    page.locator("#rotate").getByRole("link", { name: "Download PDF" }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator("#rotate").getByText("Rotation 0 degrees"),
-  ).toHaveCount(0);
-
-  await openToolFromMenu(page, "Delete Pages");
-  await expectCurrentSection(page, "Delete Pages");
-
-  const deleteFileInput = page.locator("#delete-file-input");
-
-  await deleteFileInput.setInputFiles({
-    name: "delete-source.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBuffer(twoPagePdf),
-  });
-
-  await expect(
-    page.locator("#delete").getByText("delete-source.pdf, 2 pages."),
-  ).toBeVisible();
-  await expect(page.locator("#delete").getByText("Kept in output")).toHaveCount(
-    2,
-  );
-  await expect(
-    page.locator("#delete").getByText("Select Pages to Delete (2 Pages)"),
-  ).toBeVisible();
-  await page
-    .locator("#delete")
-    .getByText("Select Pages to Delete (2 Pages)")
-    .click();
-  await expect(
-    page.locator("#delete").getByRole("button", { name: "Delete page 1" }),
-  ).toHaveCount(0);
-  await page
-    .locator("#delete")
-    .getByText("Select Pages to Delete (2 Pages)")
-    .click();
-  await expect(
-    page.locator("#delete").getByRole("button", { name: "Delete page 1" }),
-  ).toBeVisible();
-
-  const deletePageOneRow = page.locator("#delete .file-list__item").filter({
-    hasText: "Page 1",
-  });
-  const deletePageTwoRow = page.locator("#delete .file-list__item").filter({
-    hasText: "Page 2",
-  });
-
-  await deletePageOneRow.getByRole("button", { name: "Delete page 1" }).click();
-  await expect(deletePageOneRow.getByText("Marked for deletion")).toBeVisible();
-
-  await deletePageTwoRow.getByRole("button", { name: "Delete page 2" }).click();
-  await expect(
-    page.getByText("Restore at least one page before generating a PDF."),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Delete Pages", exact: true }),
-  ).toBeDisabled();
-
-  await deletePageTwoRow
-    .getByRole("button", { name: "Restore page 2" })
-    .click();
-
-  const deleteDownloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Delete Pages", exact: true }).click();
-  await page
-    .locator("#delete")
-    .getByRole("link", { name: "Download PDF" })
-    .click();
-  const deleteDownload = await deleteDownloadPromise;
-  const deleteDownloadPath = await deleteDownload.path();
-
-  expect(deleteDownload.suggestedFilename()).toBe(
-    "delete-source-pages-deleted.pdf",
-  );
-  expect(deleteDownloadPath).not.toBeNull();
-  expect(
-    (await readFile(deleteDownloadPath ?? "")).subarray(0, 5).toString(),
-  ).toBe("%PDF-");
-
-  await deletePageOneRow
-    .getByRole("button", { name: "Restore page 1" })
-    .click();
-  await expect(
-    page.locator("#delete").getByRole("link", { name: "Download PDF" }),
-  ).toHaveCount(0);
-  await clearFiles(page, "delete");
-  await expect(page.locator("#delete").getByText("Kept in output")).toHaveCount(
-    0,
-  );
 
   await openToolFromMenu(page, "Remove Metadata");
   await expectCurrentSection(page, "Remove Metadata");

@@ -37,11 +37,13 @@ import {
   type Arrangement,
   type PageSet,
 } from "./arrangement";
-import { createOrganizedPdf } from "./createOrganizedPdf";
+import { createOrganizedPdf, type OrganizedPdf } from "./createOrganizedPdf";
+import { loadPdfEngine } from "./loadPdfEngine";
 import "./organize.css";
 import { OrganizeBar } from "./OrganizeBar";
 import { organizeSessionReducer } from "./organizeSession";
 import { PageGrid } from "./PageGrid";
+import { readSourceFile } from "./readSourceFile";
 import { ThumbnailStore } from "./thumbnailStore";
 
 export type OpenPreview = (
@@ -59,19 +61,25 @@ export type OrganizePagesPageProps = Readonly<{
   openPreview?: OpenPreview;
 }>;
 
-type CreatedResult = Readonly<{ filename: string; pdf: Blob; url: string }>;
+type CreatedResult = OrganizedPdf & Readonly<{ filename: string; url: string }>;
+
+type SourceFeatures = Pick<PdfPreview, "isSigned" | "isTagged">;
 
 const longestTileSide = 180;
 const noPages: PageSet = new Set();
 
-// Loaded on first use, so that the other tools do not pay for the PDF viewer.
+const signatureNote =
+  "This PDF is digitally signed. The new PDF will not have a valid signature.";
+const tagsNote =
+  "This PDF has accessibility tags, which help screen readers. The new PDF will not keep them, because pages are deleted.";
+
 const openLocalPreview: OpenPreview = async (file, signal) => {
   const [{ openPdfPreview }, bytes] = await Promise.all([
-    import("@localfiles/pdf/preview"),
-    file.arrayBuffer(),
+    loadPdfEngine(),
+    readSourceFile(file),
   ]);
 
-  return openPdfPreview(new Uint8Array(bytes), signal);
+  return openPdfPreview(bytes, signal);
 };
 
 export function OrganizePagesPage({
@@ -84,11 +92,13 @@ export function OrganizePagesPage({
 }: OrganizePagesPageProps) {
   const [file, setFile] = useState<File>();
   const [openedFile, setOpenedFile] = useState<ToolFile>();
+  const [features, setFeatures] = useState<SourceFeatures>();
   const [thumbnails, setThumbnails] = useState<ThumbnailStore>();
   const [session, dispatch] = useReducer(organizeSessionReducer, undefined);
   const [errors, setErrors] = useState<string[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [created, setCreated] = useState<CreatedResult>();
+  const [problem, setProblem] = useState<string>();
   const [announcement, setAnnouncement] = useState("");
   const [focusRequest, setFocusRequest] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -134,6 +144,8 @@ export function OrganizePagesPage({
       // session is still there, so it is not started over.
       if (session === undefined) {
         dispatch({ pageCount: preview.pageCount, type: "open" });
+        setFeatures(preview);
+        setAnnouncement(preview.isSigned ? signatureNote : "");
         setOpenedFile({
           file: nextFile,
           metadata: { pageCount: preview.pageCount },
@@ -203,6 +215,7 @@ export function OrganizePagesPage({
         ? undefined
         : {
             filename: created.filename,
+            losses: describeLosses(created),
             size: created.pdf.size,
             url: created.url,
           },
@@ -241,6 +254,7 @@ export function OrganizePagesPage({
     discardResult();
     setFile(undefined);
     setOpenedFile(undefined);
+    setFeatures(undefined);
     dispatch({ type: "close" });
     setAnnouncement("");
   }
@@ -251,6 +265,7 @@ export function OrganizePagesPage({
     creation.current = undefined;
     setIsCreating(false);
     setCreated(undefined);
+    setProblem(undefined);
   }
 
   function edit(next: Arrangement, message: string) {
@@ -287,7 +302,7 @@ export function OrganizePagesPage({
     creation.current = controller;
 
     try {
-      const { pdf } = await createPdf(
+      const result = await createPdf(
         {
           file: openedFile.file,
           pages: toOrganizedPages(session.present),
@@ -298,15 +313,17 @@ export function OrganizePagesPage({
 
       if (!controller.signal.aborted) {
         setCreated({
+          ...result,
           filename: createOrganizedFilename(openedFile.file.name),
-          pdf,
-          url: URL.createObjectURL(pdf),
+          url: URL.createObjectURL(result.pdf),
         });
-        setAnnouncement("Your new PDF is ready to download.");
+        setAnnouncement(
+          `Your new PDF is ready to download. ${describeLosses(result)}`,
+        );
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setErrors([getOrganizeErrorMessage(error)]);
+        setProblem(getOrganizeErrorMessage(error));
       }
     } finally {
       if (creation.current === controller) {
@@ -352,14 +369,13 @@ export function OrganizePagesPage({
   function remove(pages: PageSet) {
     if (session !== undefined) {
       const next = deletePages(session.present, pages);
+      const message = `${formatCount(pages.size, "page")} deleted. ${formatCount(
+        getKeptPages(next).length,
+        "page",
+      )} left.`;
+      const isFirstLoss = features?.isTagged === true && deletedCount === 0;
 
-      edit(
-        next,
-        `${formatCount(pages.size, "page")} deleted. ${formatCount(
-          getKeptPages(next).length,
-          "page",
-        )} left.`,
-      );
+      edit(next, isFirstLoss ? `${message} ${tagsNote}` : message);
     }
   }
 
@@ -385,6 +401,7 @@ export function OrganizePagesPage({
   }
 
   const keptPages = session === undefined ? [] : getKeptPages(session.present);
+  const deletedCount = (session?.present.length ?? 0) - keptPages.length;
 
   return (
     <div className="merge-tool organize-tool" onKeyDown={onKeyDown}>
@@ -428,6 +445,12 @@ export function OrganizePagesPage({
 
       {session === undefined ? null : (
         <div className="organize-workspace">
+          {features?.isSigned ? (
+            <p className="organize-note">{signatureNote}</p>
+          ) : null}
+          {features?.isTagged && deletedCount > 0 ? (
+            <p className="organize-note">{tagsNote}</p>
+          ) : null}
           <PageGrid
             focusRequest={focusRequest}
             onDelete={remove}
@@ -445,7 +468,7 @@ export function OrganizePagesPage({
             canRedo={session.future.length > 0}
             canUndo={session.past.length > 0}
             created={createdPdf}
-            deletedCount={session.present.length - keptPages.length}
+            deletedCount={deletedCount}
             isCreating={isCreating}
             onClearSelection={() => {
               dispatch({ selected: noPages, type: "select" });
@@ -491,6 +514,7 @@ export function OrganizePagesPage({
             onUndo={() => changeHistory("undo", "Undone.")}
             pageCount={keptPages.length}
             parsePositions={(text) => parsePositions(text, session.present)}
+            problem={problem}
             selectedCount={session.selected.size}
           />
         </div>
@@ -512,9 +536,23 @@ function getPosition(arrangement: Arrangement, pages: PageSet): number {
   );
 }
 
+/** What the new PDF could not keep, in full sentences. */
+function describeLosses(result: OrganizedPdf): string {
+  return [
+    ...(result.hasBrokenSignature
+      ? ["Its digital signature is no longer valid."]
+      : []),
+    ...(result.hasLostTags ? ["Accessibility tags were not kept."] : []),
+  ].join(" ");
+}
+
 function getOrganizeErrorMessage(error: unknown): string {
-  return error instanceof PdfProcessingError &&
-    error.code === "invalid-document"
-    ? "The PDF could not be read. It may be corrupted or unsupported."
-    : getPdfErrorMessage(error);
+  switch (error instanceof PdfProcessingError ? error.code : undefined) {
+    case "invalid-document":
+      return "The PDF could not be read. It may be corrupted or unsupported.";
+    case "inseparable-pages":
+      return "We couldn't safely remove the deleted pages from this PDF, because we can't tell which of its shared content belongs to them. No output file was created. A new copy of the PDF, saved from another PDF program, may work.";
+    default:
+      return getPdfErrorMessage(error);
+  }
 }
