@@ -68,16 +68,31 @@ function pdf(name: string, pages: number | readonly TestPage[]) {
 
 type TestFile = ReturnType<typeof pdf>;
 
-/** A PDF that looks signed and has tags, as far as a program can tell. */
-function signedAndTaggedPdf(name: string): TestFile {
+/** What a document can have besides its pages, as far as a program can tell. */
+const features = {
+  files: `/EmbeddedFiles << /Names [(a.txt) << /Type /Filespec /F (a.txt) >>] >>`,
+  scripts: `/JavaScript << /Names [(init) << /S /JavaScript /JS (0;) >>] >>`,
+  signature: `/AcroForm << /SigFlags 3 /Fields [<< /FT /Sig /T (signature) /V <<
+    /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached
+    /ByteRange [0 100 110 100] /Contents <00> >> >>] >>`,
+  tags: `/MarkInfo << /Marked true >>
+    /StructTreeRoot << /Type /StructTreeRoot >>`,
+};
+
+/** Three pages in a document with some of these features. */
+function pdfWith(
+  name: string,
+  ...wanted: readonly (keyof typeof features)[]
+): TestFile {
+  const get = (feature: keyof typeof features) =>
+    wanted.includes(feature) ? features[feature] : "";
+
   return {
     ...pdf(name, 0),
     buffer: makePdf(
       [{}, {}, {}],
-      `/AcroForm << /SigFlags 3 /Fields [<< /FT /Sig /T (signature) /V <<
-        /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached
-        /ByteRange [0 100 110 100] /Contents <00> >> >>] >>
-        /MarkInfo << /Marked true >> /StructTreeRoot << /Type /StructTreeRoot >>`,
+      `/Names << ${get("files")} ${get("scripts")} >>
+        ${get("signature")} ${get("tags")}`,
     ),
   };
 }
@@ -760,13 +775,11 @@ test("what a new PDF cannot keep is said before and after creating it", async ({
   page,
 }) => {
   const signatureNote = page.getByText("This PDF is digitally signed.");
-  const tagsNote = page.getByText("This PDF has accessibility tags", {
-    exact: false,
-  });
+  const tagsNote = page.getByText("Because pages are deleted");
   const create = page.getByRole("button", { name: /^Create PDF/ });
   const result = page.getByRole("region", { name: "Export result" });
 
-  await openOrganize(page, signedAndTaggedPdf("contract.pdf"));
+  await openOrganize(page, pdfWith("contract.pdf", "signature", "tags"));
   await expect(signatureNote).toHaveCount(2);
   await expect(signatureNote.first()).toBeVisible();
   await expect(tagsNote).toHaveCount(0);
@@ -782,7 +795,7 @@ test("what a new PDF cannot keep is said before and after creating it", async ({
   await page.keyboard.press("Delete");
   await expect(tagsNote.first()).toBeVisible();
   await expect(page.getByRole("status").last()).toContainText(
-    "1 page deleted. 2 pages left. This PDF has accessibility tags",
+    "1 page deleted. 2 pages left. Because pages are deleted, the new PDF will not keep accessibility tags. Tags help screen readers.",
   );
   await create.click();
   await expect(result).toContainText("Accessibility tags were not kept.");
@@ -799,6 +812,52 @@ test("what a new PDF cannot keep is said before and after creating it", async ({
   await page.keyboard.press("Delete");
   await expect(signatureNote).toHaveCount(0);
   await expect(tagsNote).toHaveCount(0);
+});
+
+test("notes name only what a PDF has and will lose", async ({ page }) => {
+  const notes = page.locator(".organize-note");
+  const result = page.getByRole("region", { name: "Export result" });
+  const create = page.getByRole("button", { name: /^Create PDF/ });
+  const filesLost =
+    "Because pages are deleted, the new PDF will not keep files attached to the document.";
+
+  for (const [wanted, note, loss] of [
+    [["files"], filesLost, "Files attached to the document were not kept."],
+    [
+      ["scripts"],
+      "Because pages are deleted, the new PDF will not keep document scripts. Forms that rely on the scripts may stop working.",
+      "Document scripts were not kept.",
+    ],
+    [
+      ["files", "scripts", "tags"],
+      "Because pages are deleted, the new PDF will not keep files attached to the document, document scripts, or accessibility tags. Tags help screen readers. Forms that rely on the scripts may stop working.",
+      "Files attached to the document, document scripts, and accessibility tags were not kept.",
+    ],
+    [[], undefined, undefined],
+  ] as const) {
+    await openOrganize(page, pdfWith("a.pdf", ...wanted));
+
+    // Nothing is lost while every page stays.
+    await expect(notes).toHaveCount(0);
+    await create.click();
+    await expect(result).toContainText("a-organized.pdf is ready");
+    await expect(result).not.toContainText("not kept");
+
+    await tiles(page).nth(1).focus();
+    await page.keyboard.press("Delete");
+    await expect(notes).toHaveText(note === undefined ? [] : [note]);
+    await create.click();
+    await expect(result).toContainText("2 pages");
+    await expect(result).toContainText(loss ?? "a-organized.pdf is ready");
+
+    if (loss === undefined) {
+      await expect(result).not.toContainText("not kept");
+    }
+
+    // The note goes with the reason for it.
+    await placeholder(page, 2).click();
+    await expect(notes).toHaveCount(0);
+  }
 });
 
 test("a lost connection is named if the tool cannot be loaded", async ({
@@ -979,7 +1038,16 @@ test.describe("on a phone", () => {
 
     test(`notes about losses fit a ${width}px screen`, async ({ page }) => {
       await page.setViewportSize({ width, height: 640 });
-      await openOrganize(page, signedAndTaggedPdf("a-rather-long-name.pdf"));
+      await openOrganize(
+        page,
+        pdfWith(
+          "a-rather-long-name.pdf",
+          "files",
+          "scripts",
+          "signature",
+          "tags",
+        ),
+      );
 
       const bar = page.locator(".organize-bar");
       const create = page.getByRole("button", { name: /^Create PDF/ });

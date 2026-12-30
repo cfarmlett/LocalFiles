@@ -21,13 +21,22 @@ export type RenderPageOptions = Readonly<{
   signal: AbortSignal;
 }>;
 
+/** What a new PDF might not keep, as far as PDF.js can tell. */
+export type PdfSourceFeatures = Readonly<{
+  /** Files attached to the document, not those behind a comment on a page. */
+  hasFiles: boolean;
+  /** Scripts of the document, not those of a page or of something on it. */
+  hasScripts: boolean;
+  /** A digital signature. */
+  isSigned: boolean;
+  /** Tags for assistive technology on the first page. */
+  isTagged: boolean;
+}>;
+
 /** Pictures of the pages of one PDF, drawn in this browser. */
 export interface PdfPreview {
   readonly pageCount: number;
-  /** Whether it has a digital signature, as far as PDF.js can tell. */
-  readonly isSigned: boolean;
-  /** Whether its first page has tags for assistive technology. */
-  readonly isTagged: boolean;
+  readonly features: PdfSourceFeatures;
   /** Draws a page as the document shows it, including its own rotation. */
   renderPage(
     pageNumber: number,
@@ -90,14 +99,11 @@ export async function openPdfPreview(
 
     await assertNotEncrypted(pdf);
 
-    const [isSigned, isTagged] = await Promise.all([
-      hasSignature(pdf),
-      hasTags(pdf),
-    ]);
+    const features = await readFeatures(pdf);
 
     signal.throwIfAborted();
 
-    return createPreview(pdf, loadingTask, { isSigned, isTagged });
+    return createPreview(pdf, loadingTask, features);
   } catch (error) {
     void loadingTask.destroy();
     signal.throwIfAborted();
@@ -110,10 +116,10 @@ export async function openPdfPreview(
 function createPreview(
   pdf: PDFDocumentProxy,
   loadingTask: PDFDocumentLoadingTask,
-  features: Pick<PdfPreview, "isSigned" | "isTagged">,
+  features: PdfSourceFeatures,
 ): PdfPreview {
   return {
-    ...features,
+    features,
     pageCount: pdf.numPages,
     async renderPage(pageNumber, { maxSide, signal }) {
       const page = await pdf.getPage(pageNumber);
@@ -169,22 +175,23 @@ async function assertNotEncrypted(pdf: PDFDocumentProxy): Promise<void> {
 
 // These only decide which notes are shown early. What was lost is known once the
 // new PDF is there, so a damaged part of the document is no reason to refuse it.
-function hasSignature(pdf: PDFDocumentProxy): Promise<boolean> {
-  return pdf.getSignatures().then(
-    (signatures) => signatures !== null,
-    () => false,
-  );
-}
+async function readFeatures(pdf: PDFDocumentProxy): Promise<PdfSourceFeatures> {
+  // Each is null if there is none, in one case contrary to its type.
+  const [files, scripts, signatures, tags] = await Promise.allSettled([
+    pdf.getAttachments(),
+    pdf.getJSActions(),
+    pdf.getSignatures(),
+    pdf.getPage(1).then((page) => page.getStructTree()),
+  ]);
+  const isFound = (result: PromiseSettledResult<unknown>) =>
+    result.status === "fulfilled" && Boolean(result.value);
 
-async function hasTags(pdf: PDFDocumentProxy): Promise<boolean> {
-  try {
-    const page = await pdf.getPage(1);
-
-    // Null, contrary to its type, if the page has none.
-    return Boolean(await page.getStructTree());
-  } catch {
-    return false;
-  }
+  return {
+    hasFiles: isFound(files),
+    hasScripts: isFound(scripts),
+    isSigned: isFound(signatures),
+    isTagged: isFound(tags),
+  };
 }
 
 function createScriptUrl(code: string): string {

@@ -15,7 +15,7 @@ import {
   type PDFObject,
 } from "pdf-lib";
 
-import { copyDocumentFeatures } from "./documentFeatures";
+import { copyDocumentFeatures, type DocumentLosses } from "./documentFeatures";
 import { PdfProcessingError } from "./errors";
 import {
   ResourceUseReader,
@@ -67,21 +67,20 @@ export function createPageExtractor(document: PDFDocument): PageExtractor {
 }
 
 /**
- * Creates a document without some of the pages, which otherwise stays the same
- * document. In contrast to `createPageExtractor`, it keeps bookmarks, forms, and
- * other features, as far as they do not belong to the pages that are left out.
+ * Creates a document without some of the pages. In contrast to
+ * `createPageExtractor`, it keeps bookmarks, forms, and other features that belong
+ * to the remaining pages, and says what else it could not keep.
  */
 export async function extractDocument(
   document: PDFDocument,
   pageIndexes: readonly number[],
-): Promise<PDFDocument> {
+): Promise<DocumentLosses & Readonly<{ output: PDFDocument }>> {
   const output = await PDFDocument.create({ updateMetadata: false });
   const copier = new PageCopier(readSource(document), pageIndexes, output);
 
   copier.copyPages();
-  copyDocumentFeatures(document, output, copier);
 
-  return output;
+  return { ...copyDocumentFeatures(document, output, copier), output };
 }
 
 function readSource(document: PDFDocument): Source {

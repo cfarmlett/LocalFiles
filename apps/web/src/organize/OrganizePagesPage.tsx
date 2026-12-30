@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { PdfProcessingError } from "@localfiles/pdf";
-import type { PdfPreview } from "@localfiles/pdf/preview";
+import type { PdfPreview, PdfSourceFeatures } from "@localfiles/pdf/preview";
 
 import {
   useCarriedFiles,
@@ -63,15 +63,11 @@ export type OrganizePagesPageProps = Readonly<{
 
 type CreatedResult = OrganizedPdf & Readonly<{ filename: string; url: string }>;
 
-type SourceFeatures = Pick<PdfPreview, "isSigned" | "isTagged">;
-
 const longestTileSide = 180;
 const noPages: PageSet = new Set();
 
 const signatureNote =
   "This PDF is digitally signed. The new PDF will not have a valid signature.";
-const tagsNote =
-  "This PDF has accessibility tags, which help screen readers. The new PDF will not keep them, because pages are deleted.";
 
 const openLocalPreview: OpenPreview = async (file, signal) => {
   const [{ openPdfPreview }, bytes] = await Promise.all([
@@ -92,7 +88,7 @@ export function OrganizePagesPage({
 }: OrganizePagesPageProps) {
   const [file, setFile] = useState<File>();
   const [openedFile, setOpenedFile] = useState<ToolFile>();
-  const [features, setFeatures] = useState<SourceFeatures>();
+  const [features, setFeatures] = useState<PdfSourceFeatures>();
   const [thumbnails, setThumbnails] = useState<ThumbnailStore>();
   const [session, dispatch] = useReducer(organizeSessionReducer, undefined);
   const [errors, setErrors] = useState<string[]>([]);
@@ -144,8 +140,8 @@ export function OrganizePagesPage({
       // session is still there, so it is not started over.
       if (session === undefined) {
         dispatch({ pageCount: preview.pageCount, type: "open" });
-        setFeatures(preview);
-        setAnnouncement(preview.isSigned ? signatureNote : "");
+        setFeatures(preview.features);
+        setAnnouncement(preview.features.isSigned ? signatureNote : "");
         setOpenedFile({
           file: nextFile,
           metadata: { pageCount: preview.pageCount },
@@ -373,9 +369,9 @@ export function OrganizePagesPage({
         getKeptPages(next).length,
         "page",
       )} left.`;
-      const isFirstLoss = features?.isTagged === true && deletedCount === 0;
 
-      edit(next, isFirstLoss ? `${message} ${tagsNote}` : message);
+      // Said once, when the first page goes.
+      edit(next, deletedCount === 0 ? `${message} ${deletionNote}` : message);
     }
   }
 
@@ -402,6 +398,8 @@ export function OrganizePagesPage({
 
   const keptPages = session === undefined ? [] : getKeptPages(session.present);
   const deletedCount = (session?.present.length ?? 0) - keptPages.length;
+  const deletionNote =
+    features === undefined ? "" : describeDeletionLosses(features);
 
   return (
     <div className="merge-tool organize-tool" onKeyDown={onKeyDown}>
@@ -448,8 +446,8 @@ export function OrganizePagesPage({
           {features?.isSigned ? (
             <p className="organize-note">{signatureNote}</p>
           ) : null}
-          {features?.isTagged && deletedCount > 0 ? (
-            <p className="organize-note">{tagsNote}</p>
+          {deletionNote !== "" && deletedCount > 0 ? (
+            <p className="organize-note">{deletionNote}</p>
           ) : null}
           <PageGrid
             focusRequest={focusRequest}
@@ -536,14 +534,58 @@ function getPosition(arrangement: Arrangement, pages: PageSet): number {
   );
 }
 
+/**
+ * What this PDF has that a new one without some of its pages will not. Empty if
+ * nothing, so that nobody reads about features their PDF does not have.
+ */
+function describeDeletionLosses({
+  hasFiles,
+  hasScripts,
+  isTagged,
+}: PdfSourceFeatures): string {
+  const losses = listLosses(hasFiles, hasScripts, isTagged);
+
+  return [
+    ...(losses.length > 0
+      ? [
+          `Because pages are deleted, the new PDF will not keep ${new Intl.ListFormat(
+            "en",
+            { type: "disjunction" },
+          ).format(losses)}.`,
+        ]
+      : []),
+    ...(isTagged ? ["Tags help screen readers."] : []),
+    ...(hasScripts ? ["Forms that rely on the scripts may stop working."] : []),
+  ].join(" ");
+}
+
 /** What the new PDF could not keep, in full sentences. */
 function describeLosses(result: OrganizedPdf): string {
+  const losses = new Intl.ListFormat("en").format(
+    listLosses(result.hasLostFiles, result.hasLostScripts, result.hasLostTags),
+  );
+
   return [
     ...(result.hasBrokenSignature
       ? ["Its digital signature is no longer valid."]
       : []),
-    ...(result.hasLostTags ? ["Accessibility tags were not kept."] : []),
+    ...(losses === ""
+      ? []
+      : [`${losses[0].toUpperCase()}${losses.slice(1)} were not kept.`]),
   ].join(" ");
+}
+
+// Files behind a comment and scripts of a form field stay with their page.
+function listLosses(
+  hasFiles: boolean,
+  hasScripts: boolean,
+  hasTags: boolean,
+): readonly string[] {
+  return [
+    ...(hasFiles ? ["files attached to the document"] : []),
+    ...(hasScripts ? ["document scripts"] : []),
+    ...(hasTags ? ["accessibility tags"] : []),
+  ];
 }
 
 function getOrganizeErrorMessage(error: unknown): string {

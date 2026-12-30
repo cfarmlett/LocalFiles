@@ -12,6 +12,7 @@ import {
   type PDFPageLeaf,
 } from "pdf-lib";
 
+import type { DocumentLosses } from "./documentFeatures";
 import { PdfProcessingError } from "./errors";
 import { extractDocument } from "./extractPages";
 import { assertDocumentBytes, loadPdfDocument } from "./index";
@@ -36,13 +37,14 @@ export type PdfOrganizeRequest = Readonly<{
   pages: readonly PdfOrganizedPage[];
 }>;
 
-export type PdfOrganizeResult = Readonly<{
-  document: Uint8Array;
-  /** The source is digitally signed. No signature is valid in a new document. */
-  hasBrokenSignature: boolean;
-  /** The source has tags for assistive technology, and the new document not. */
-  hasLostTags: boolean;
-}>;
+export type PdfOrganizeResult = DocumentLosses &
+  Readonly<{
+    document: Uint8Array;
+    /** The source is digitally signed. No signature is valid in a new document. */
+    hasBrokenSignature: boolean;
+    /** The source has tags for assistive technology, and the new document not. */
+    hasLostTags: boolean;
+  }>;
 
 const inheritedPageEntries = ["Resources", "MediaBox", "CropBox", "Rotate"];
 
@@ -74,10 +76,11 @@ export async function organizePages(
   const hasBrokenSignature = isSigned(source);
   const isTagged = source.catalog.has(PDFName.of("StructTreeRoot"));
   let output = source;
+  let losses: DocumentLosses = { hasLostFiles: false, hasLostScripts: false };
   let pages: readonly PDFPageLeaf[];
 
   if (pageIndexes.length < pageCount) {
-    output = await extractDocument(source, pageIndexes);
+    ({ output, ...losses } = await extractDocument(source, pageIndexes));
     pages = output.getPages().map(({ node }) => node);
   } else {
     pages = arrangePages(source, pageIndexes);
@@ -86,6 +89,7 @@ export async function organizePages(
   pages.forEach((page, index) => turnPage(page, request.pages[index].turn));
 
   return {
+    ...losses,
     document: await output.save({
       addDefaultPage: false,
       objectsPerTick: Infinity,
