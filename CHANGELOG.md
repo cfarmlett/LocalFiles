@@ -28,8 +28,11 @@ not change files you already have, and the other tools do not correct them.
 - Files made with Split PDF or Delete Pages could still contain text, pictures,
   comments, or form entries of pages that were left out. This depended on how the
   original PDF was built. The content was not shown, but it could be recovered.
-  It is now left out. Files were always processed locally, and nothing was sent
-  anywhere.
+  These tools now leave out content that only those pages use. Files were always
+  processed locally, and nothing was sent anywhere.
+- If Split PDF or Delete Pages cannot tell which shared content belongs to the
+  pages you leave out, it now stops with an explanation and creates no file. This
+  can happen when part of a PDF is damaged or stored in an unusual way.
 - `PRIVACY.md` now says what these tools do not remove. They are not redaction or
   sanitization tools.
 
