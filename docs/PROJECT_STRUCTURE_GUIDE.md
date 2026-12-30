@@ -68,6 +68,7 @@ separate entry points, `@localfiles/pdf/organize` in a worker and
 | Workflow planning        | `apps/web/src/*Workflow.ts`                                                                 | Mostly pure requests, plans, and output names            |
 | Shared browser helpers   | `apps/web/src/ExportResultPanel.tsx`, `asyncOperationToken.ts`, `pdfObjectUrl.ts`           | Export UI and transient resource lifecycle               |
 | Organize Pages           | `apps/web/src/organize`                                                                     | Page arrangement, thumbnails, grid, and its worker       |
+| Split points on pages    | `apps/web/src/split`                                                                        | Page groups, their grid, and the bar that lists files    |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
 | PDF processing           | `packages/pdf/src/index.ts`, `organize.ts`, `extractPages.ts`, `resourceUse.ts`             | Adapter contracts and local PDF operations               |
