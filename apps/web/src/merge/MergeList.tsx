@@ -10,7 +10,6 @@ import {
 import { BarButton } from "../BarButton";
 import { formatCount, formatSize } from "../fileWorkspace";
 import { Icon } from "../icons";
-import type { MergeFileItem } from "../mergeWorkflow";
 import "../organize/organize.css";
 import { DragGhost } from "../pageGrid/DragGhost";
 import type { OpenPreview } from "../pageGrid/openLocalPreview";
@@ -20,16 +19,25 @@ import { PositionForm } from "../PositionForm";
 import { useDrag } from "../useDrag";
 import { DocumentPages } from "./DocumentPages";
 import "./merge.css";
-import type { MergeOrder } from "./mergeSession";
+import {
+  getKeptFiles,
+  type ArrangedFile,
+  type MergeOrder,
+} from "./mergeSession";
 import { getCoverNumber, useCovers } from "./useCovers";
 
 export type MergeListProps = Readonly<{
+  /** Removed PDFs are shown too, in the places they are kept in. */
   files: MergeOrder;
   /** Whether the tool is on screen. Without it, nothing is drawn. */
   isOpen: boolean;
-  /** Moves a PDF to this place in the order, counted from zero. */
-  onMove: (id: string, index: number) => void;
-  onRemove: (file: MergeFileItem) => void;
+  /** Moves a PDF to the gap before the one that is now at this index. */
+  onDrop: (file: ArrangedFile, gap: number) => void;
+  /** Moves a PDF to this position among those that are merged. */
+  onMove: (file: ArrangedFile, position: number) => void;
+  onRemove: (file: ArrangedFile) => void;
+  onRestore: (file: ArrangedFile) => void;
+  onShift: (file: ArrangedFile, direction: "earlier" | "later") => void;
   openPreview: OpenPreview;
 }>;
 
@@ -45,8 +53,11 @@ type NextFocus = Readonly<{
 export function MergeList({
   files,
   isOpen,
+  onDrop,
   onMove,
   onRemove,
+  onRestore,
+  onShift,
   openPreview,
 }: MergeListProps) {
   const listRef = useRef<HTMLOListElement>(null);
@@ -62,6 +73,26 @@ export function MergeList({
     useRef<Readonly<{ item: string; top: number; y: number }>>(undefined);
   const covers = useCovers({ files, isOpen, listRef, openPreview });
   const names = useMemo(() => countNames(files), [files]);
+  const keptFiles = useMemo(() => getKeptFiles(files), [files]);
+  /** The PDF with the focus. */
+  const focusedId = useRef<string>(undefined);
+  const removedIds = files
+    .filter(({ isRemoved }) => isRemoved)
+    .map(({ id }) => id)
+    .join();
+
+  // Whichever way a PDF is removed, its pages are closed for good, and nothing of
+  // it is left open that would come back with it.
+  for (const { id, isRemoved } of files) {
+    if (isRemoved && id === shownId) {
+      setShownId(undefined);
+    }
+
+    if (isRemoved && id === movingId) {
+      setMovingId(undefined);
+    }
+  }
+
   const { drag, dragProps } = useDrag({
     containerRef: listRef,
     findPlace: ({ item, y }) => {
@@ -77,15 +108,19 @@ export function MergeList({
       };
     },
     getItem: (target) =>
-      files.length < 2 || target.closest("button, form, .merge-pages") !== null
+      files.length < 2 ||
+      target.closest("button, form, .merge-pages, .merge-file--removed") !==
+        null
         ? undefined
         : target.closest<HTMLElement>("[data-document]")?.dataset.document,
     ghostRef,
     isHandle: (target) => target.closest(".merge-document__grip") !== null,
     onDrop: (id, gap) => {
-      const from = files.findIndex((file) => file.id === id);
+      const file = files.find((item) => item.id === id);
 
-      onMove(id, gap > from ? gap - 1 : gap);
+      if (file !== undefined) {
+        onDrop(file, gap);
+      }
     },
   });
   const isDragging = drag !== undefined;
@@ -140,10 +175,20 @@ export function MergeList({
     }
   });
 
-  function move(id: string, index: number, control: string) {
-    nextFocus.current = { control, id };
-    onMove(id, index);
-  }
+  // Removing and restoring swap the buttons, also through Undo and Redo. The focus
+  // stays with the PDF.
+  useLayoutEffect(() => {
+    const row =
+      focusedId.current === undefined
+        ? undefined
+        : getCard(focusedId.current)?.parentElement;
+
+    if (row && !row.contains(document.activeElement)) {
+      row
+        .querySelector<HTMLElement>('[data-control="remove"]')
+        ?.focus({ preventScroll: true });
+    }
+  }, [removedIds]);
 
   function togglePages(id: string) {
     const card = getCard(id);
@@ -180,14 +225,26 @@ export function MergeList({
         {...dragProps}
       >
         {files.map((item, index) => {
-          const { file, id, metadata } = item;
-          const isTwin = names.get(file.name)! > 1;
-          const name = isTwin ? `${file.name}, PDF ${index + 1}` : file.name;
+          const { file, id, isRemoved, metadata } = item;
+          const position = isRemoved ? undefined : keptFiles.indexOf(item) + 1;
+          const details =
+            names.get(file.name)! > 1
+              ? `${formatSize(file.size)}, changed ${new Date(
+                  file.lastModified,
+                ).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}`
+              : undefined;
+          const name =
+            details === undefined
+              ? file.name
+              : `${file.name}, ${isRemoved ? details : `PDF ${position}`}`;
           const isShown = id === shownId && metadata !== undefined;
 
           return (
             <li
-              className={`merge-file${
+              className={`merge-file${isRemoved ? " merge-file--removed" : ""}${
                 drag?.item === id ? " merge-file--dragged" : ""
               }${drag?.place.gap === index ? " merge-file--gap-before" : ""}${
                 drag?.place.gap === files.length && index === files.length - 1
@@ -196,25 +253,22 @@ export function MergeList({
               }`}
               data-document={id}
               key={id}
+              onBlur={() => {
+                focusedId.current = undefined;
+              }}
+              onFocus={() => {
+                focusedId.current = id;
+              }}
             >
               <DocumentCard
                 covers={covers}
-                details={
-                  isTwin
-                    ? `${formatSize(file.size)}, changed ${new Date(
-                        file.lastModified,
-                      ).toLocaleString(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}`
-                    : undefined
-                }
+                details={details}
                 file={file}
-                isDraggable={files.length > 1}
+                isDraggable={files.length > 1 && !isRemoved}
                 pageCount={metadata?.pageCount}
-                position={index + 1}
+                position={position}
               >
-                {metadata === undefined ? null : (
+                {metadata === undefined || isRemoved ? null : (
                   <button
                     aria-expanded="false"
                     aria-label={`Show pages of ${name}`}
@@ -230,41 +284,62 @@ export function MergeList({
                 )}
               </DocumentCard>
               <div className="merge-document__actions">
-                <BarButton
-                  control="earlier"
-                  disabled={index === 0}
-                  icon="up"
-                  label={`Move ${name} earlier`}
-                  onClick={() => move(id, index - 1, "earlier")}
-                  shortLabel="Earlier"
-                />
-                <BarButton
-                  control="later"
-                  disabled={index === files.length - 1}
-                  icon="down"
-                  label={`Move ${name} later`}
-                  onClick={() => move(id, index + 1, "later")}
-                  shortLabel="Later"
-                />
-                <BarButton
-                  control="position"
-                  disabled={files.length < 2}
-                  icon="moveTo"
-                  label={`Move ${name} to position`}
-                  onClick={() => {
-                    nextFocus.current = { id };
-                    setMovingId(id);
-                  }}
-                  shortLabel="Move to"
-                />
-                <BarButton
-                  icon="close"
-                  label={`Remove ${name}`}
-                  onClick={() => onRemove(item)}
-                  shortLabel="Remove"
-                />
+                {isRemoved ? (
+                  <button
+                    aria-label={`Restore ${name}`}
+                    className="button-secondary"
+                    data-control="remove"
+                    onClick={() => onRestore(item)}
+                    type="button"
+                  >
+                    Restore
+                  </button>
+                ) : (
+                  <>
+                    <BarButton
+                      control="earlier"
+                      disabled={position === 1}
+                      icon="up"
+                      label={`Move ${name} earlier`}
+                      onClick={() => {
+                        nextFocus.current = { control: "earlier", id };
+                        onShift(item, "earlier");
+                      }}
+                      shortLabel="Earlier"
+                    />
+                    <BarButton
+                      control="later"
+                      disabled={position === keptFiles.length}
+                      icon="down"
+                      label={`Move ${name} later`}
+                      onClick={() => {
+                        nextFocus.current = { control: "later", id };
+                        onShift(item, "later");
+                      }}
+                      shortLabel="Later"
+                    />
+                    <BarButton
+                      control="position"
+                      disabled={keptFiles.length < 2}
+                      icon="moveTo"
+                      label={`Move ${name} to position`}
+                      onClick={() => {
+                        nextFocus.current = { id };
+                        setMovingId(id);
+                      }}
+                      shortLabel="Move to"
+                    />
+                    <BarButton
+                      control="remove"
+                      icon="close"
+                      label={`Remove ${name}`}
+                      onClick={() => onRemove(item)}
+                      shortLabel="Remove"
+                    />
+                  </>
+                )}
               </div>
-              {movingId !== id || files.length < 2 ? null : (
+              {movingId !== id || keptFiles.length < 2 ? null : (
                 <PositionForm
                   label="Move to position"
                   onCancel={() => {
@@ -272,21 +347,22 @@ export function MergeList({
                     setMovingId(undefined);
                   }}
                   onSubmit={(text) => {
-                    const position = Number(text);
+                    const target = Number(text);
 
                     if (
                       !/^\s*\d+\s*$/.test(text) ||
-                      position < 1 ||
-                      position > files.length
+                      target < 1 ||
+                      target > keptFiles.length
                     ) {
-                      return `Enter a position from 1 to ${files.length}.`;
+                      return `Enter a position from 1 to ${keptFiles.length}.`;
                     }
 
                     setMovingId(undefined);
-                    move(id, position - 1, "position");
+                    nextFocus.current = { control: "position", id };
+                    onMove(item, target);
                     return undefined;
                   }}
-                  placeholder={`1 to ${files.length}`}
+                  placeholder={`1 to ${keptFiles.length}`}
                   submitLabel="Move"
                 />
               )}
@@ -328,7 +404,8 @@ type DocumentCardProps = Readonly<{
   file: File;
   isDraggable: boolean;
   pageCount: number | undefined;
-  position: number;
+  /** Where the PDF is in the merged one, unless it is removed. */
+  position: number | undefined;
 }>;
 
 /** What identifies a PDF. All of it can be dragged, not only the handle. */
@@ -352,10 +429,12 @@ function DocumentCard({
           <Icon name="grip" />
         </span>
       )}
-      <span className="merge-document__position">
-        <span className="visually-hidden">PDF </span>
-        {position}
-      </span>
+      {position === undefined ? null : (
+        <span className="merge-document__position">
+          <span className="visually-hidden">PDF </span>
+          {position}
+        </span>
+      )}
       <span aria-hidden="true" className="merge-document__cover">
         <PagePicture
           pageNumber={getCoverNumber(file)}
@@ -366,6 +445,7 @@ function DocumentCard({
       <div className="merge-document__text">
         <strong>{file.name}</strong>
         <span>
+          {position === undefined ? "Removed, " : null}
           {pageCount === undefined
             ? "Page count unavailable"
             : formatCount(pageCount, "page")}

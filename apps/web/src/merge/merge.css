@@ -48,6 +48,7 @@
   background: #ffffff;
   border: 1px solid #d7dde4;
   border-radius: 6px;
+  box-sizing: border-box;
   content: "";
   grid-area: 1 / 1 / 2 / 3;
   height: 100%;
@@ -153,6 +154,38 @@
   scroll-margin: 88px 0 100px;
 }
 
+/* A place kept for a removed PDF: an outline with a trace of its first page. */
+.merge-file--removed::before {
+  background: transparent;
+  border: 2px dashed #8494a4;
+}
+
+/* As far in as the first pages of the others, without a handle and a number. */
+.merge-file--removed .merge-document {
+  padding-left: 78px;
+}
+
+.merge-file--removed:only-child .merge-document {
+  padding-left: 52px;
+}
+
+.merge-file--removed .merge-document__cover {
+  background: transparent;
+}
+
+.merge-file--removed .page-picture {
+  filter: grayscale(1);
+  opacity: 0.22;
+}
+
+.merge-file--removed .merge-document__text strong {
+  color: #44515f;
+}
+
+.merge-file--removed .merge-document__actions {
+  padding-right: 18px;
+}
+
 /* What is dragged, and the line where it would go. */
 .merge-file--dragged {
   opacity: 0.4;
@@ -254,6 +287,10 @@
     scroll-margin-bottom: 220px;
   }
 
+  .merge-file--removed .merge-document {
+    padding-left: 74px;
+  }
+
   .merge-file .organize-bar__form {
     scroll-margin-bottom: 165px;
   }
@@ -274,6 +311,14 @@
     justify-content: space-around;
     margin-inline: 12px;
     padding: 2px 0;
+  }
+
+  /* Under the filename. */
+  .merge-file--removed .merge-document__actions {
+    border-top: 0;
+    justify-content: flex-start;
+    margin-inline: 164px 12px;
+    padding: 0 0 12px;
   }
 
   .merge-document__show {

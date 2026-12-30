@@ -95,7 +95,8 @@ tiles and actions, and takes from there:
 An open preview holds the whole PDF and two workers. Merge PDF can have many PDFs, so
 `merge/coverSource.ts` opens each one only while its first page is drawn, and the
 pages of only one PDF are shown at a time. Previews never decide what is merged:
-`mergeWorkflow.ts` gets the selected files in the order of the list.
+`mergeWorkflow.ts` gets the files of the list, in its order and without the removed
+ones. Those stay selected, in Merge PDF and for all tools.
 
 Each application and package directory has a short README for its local
 boundary. Use those before adding package-level prose here.

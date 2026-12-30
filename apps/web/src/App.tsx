@@ -235,13 +235,6 @@ export function App() {
       files: getToolFiles(toolId).map(({ file }) => file),
       isOpen: openTool?.id === toolId,
       isOpening: workspace.isReading,
-      onRemoveFile: (file) => {
-        const removed = workspace.files.find((item) => item.file === file);
-
-        if (removed !== undefined) {
-          workspace.removeFile(removed.id);
-        }
-      },
     };
   }
 

@@ -1,6 +1,19 @@
 import type { MergeFileItem } from "../mergeWorkflow";
 
-export type MergeOrder = readonly MergeFileItem[];
+export type ArrangedFile = MergeFileItem &
+  Readonly<{
+    /** Left out of the merged PDF, but kept in its place so that it can return. */
+    isRemoved: boolean;
+  }>;
+
+/**
+ * Every selected PDF, in the order chosen so far. As with the deleted pages of
+ * Organize Pages, removed PDFs stay in the sequence, so restoring one never depends
+ * on what was changed since.
+ *
+ * A "position" counts only the PDFs that are merged.
+ */
+export type MergeOrder = readonly ArrangedFile[];
 
 /** The PDFs in the order in which they are merged, and how it came about. */
 export type MergeSession = Readonly<{
@@ -11,11 +24,10 @@ export type MergeSession = Readonly<{
 }>;
 
 export type MergeAction =
-  | Readonly<{ type: "add"; files: MergeOrder }>
+  | Readonly<{ type: "add"; files: readonly MergeFileItem[] }>
   | Readonly<{ type: "clear" }>
+  | Readonly<{ type: "edit"; files: MergeOrder }>
   | Readonly<{ type: "keep"; files: readonly File[] }>
-  /** Moves a PDF to this place in the order, counted from zero. */
-  | Readonly<{ type: "move"; id: string; index: number }>
   | Readonly<{ type: "redo" }>
   | Readonly<{ type: "undo" }>;
 
@@ -28,8 +40,8 @@ export const newMergeSession: MergeSession = {
 const maximumUndoSteps = 100;
 
 /**
- * Only changes of the order are steps to undo. Which PDFs there are belongs to all
- * tools, so adding or removing one changes every step and leaves the others.
+ * Moving, removing, and restoring are steps to undo. Which PDFs are selected belongs
+ * to all tools, so when that changes, every step changes and none is added.
  */
 export function mergeSessionReducer(
   session: MergeSession,
@@ -39,24 +51,24 @@ export function mergeSessionReducer(
 
   switch (action.type) {
     case "add":
-      return changeFiles(session, (order) => [...order, ...action.files]);
+      return changeFiles(session, (order) => [
+        ...order,
+        ...action.files.map((file) => ({ ...file, isRemoved: false })),
+      ]);
     case "keep":
       return changeFiles(session, (order) =>
         order.filter(({ file }) => action.files.includes(file)),
       );
     case "clear":
       return newMergeSession;
-    case "move": {
-      const next = moveFile(files, action.id, action.index);
-
-      return isSameOrder(files, next)
+    case "edit":
+      return isSameOrder(files, action.files)
         ? session
         : {
-            files: next,
+            files: action.files,
             future: [],
             past: [...past, files].slice(-maximumUndoSteps),
           };
-    }
     case "undo": {
       const previous = past.at(-1);
 
@@ -78,21 +90,84 @@ export function mergeSessionReducer(
   }
 }
 
-export function moveFile(
+/** The PDFs that are merged. */
+export function getKeptFiles(files: MergeOrder): MergeOrder {
+  return files.filter(({ isRemoved }) => !isRemoved);
+}
+
+export function setRemoved(
   files: MergeOrder,
   id: string,
-  index: number,
+  isRemoved: boolean,
 ): MergeOrder {
-  const moved = files.find((file) => file.id === id);
+  return files.map((file) =>
+    file.id === id && file.isRemoved !== isRemoved
+      ? { ...file, isRemoved }
+      : file,
+  );
+}
 
-  if (moved === undefined) {
+/**
+ * Moves a PDF to the gap before the one that is now at this index. Removed PDFs
+ * count, because they are on screen.
+ */
+export function moveToGap(
+  files: MergeOrder,
+  id: string,
+  gap: number,
+): MergeOrder {
+  const isOther = (file: ArrangedFile) => file.id !== id;
+
+  return [
+    ...files.slice(0, gap).filter(isOther),
+    ...files.filter((file) => !isOther(file)),
+    ...files.slice(gap).filter(isOther),
+  ];
+}
+
+/** The first position is the very front, and the last one the very end. */
+export function moveToPosition(
+  files: MergeOrder,
+  id: string,
+  position: number,
+): MergeOrder {
+  const kept = getKeptFiles(files);
+
+  // Passing nothing but removed PDFs would look as if something had happened.
+  if (kept[position - 1]?.id === id) {
     return files;
   }
 
-  const others = files.filter((file) => file !== moved);
-  const place = Math.min(Math.max(index, 0), others.length);
+  const next = kept.filter((file) => file.id !== id)[position - 1];
 
-  return [...others.slice(0, place), moved, ...others.slice(place)];
+  return moveToGap(
+    files,
+    id,
+    position === 1
+      ? 0
+      : next === undefined
+        ? files.length
+        : files.indexOf(next),
+  );
+}
+
+/** Moves a PDF past the next one that is merged, and past removed ones between. */
+export function shiftFile(
+  files: MergeOrder,
+  id: string,
+  direction: "earlier" | "later",
+): MergeOrder {
+  const kept = getKeptFiles(files);
+  const index = kept.findIndex((file) => file.id === id);
+  const passed = kept[direction === "earlier" ? index - 1 : index + 1];
+
+  return index === -1 || passed === undefined
+    ? files
+    : moveToGap(
+        files,
+        id,
+        files.indexOf(passed) + (direction === "earlier" ? 0 : 1),
+      );
 }
 
 function changeFiles(
@@ -113,9 +188,12 @@ function changeFiles(
   };
 }
 
-function isSameOrder(left: MergeOrder, right: MergeOrder): boolean {
+export function isSameOrder(left: MergeOrder, right: MergeOrder): boolean {
   return (
     left.length === right.length &&
-    left.every((file, index) => file === right[index])
+    left.every(
+      ({ id, isRemoved }, index) =>
+        id === right[index].id && isRemoved === right[index].isRemoved,
+    )
   );
 }

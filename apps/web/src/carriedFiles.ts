@@ -10,7 +10,6 @@ export type CarriedFiles = Readonly<{
   isOpening: boolean;
   /** Whether this is the tool the user has open. */
   isOpen: boolean;
-  onRemoveFile: (file: File) => void;
 }>;
 
 /** A file selected in a tool. It has metadata once the tool has opened it. */

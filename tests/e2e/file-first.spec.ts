@@ -273,14 +273,12 @@ test("several PDFs merge together or are used one at a time", async ({
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
   ).toHaveCount(0);
 
-  // Removing a file in the tool removes it from the shared selection too.
+  // Removing a file in the tool only leaves it out there. All tools keep it.
   await page.getByRole("button", { name: "Remove extra.pdf" }).click();
-  await expect(usingHeading(page, "3 PDFs")).toBeVisible();
-  await expect(mergeNames).toHaveText([
-    "part-1.pdf",
-    "part-10.pdf",
-    "part-2.pdf",
-  ]);
+  await expect(usingHeading(page, "4 PDFs")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Restore extra.pdf" }),
+  ).toBeVisible();
 
   // A tool that takes one PDF asks which, and does not show a tool until then.
   await openToolFromMenu(page, "Split PDF");
@@ -291,6 +289,7 @@ test("several PDFs merge together or are used one at a time", async ({
   await expect(
     page.getByRole("button", { name: /^part-10\.pdf/ }),
   ).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^extra\.pdf/ })).toBeVisible();
   await page.getByRole("button", { name: /^part-2\.pdf/ }).click();
   await expect(usingHeading(page, "part-2.pdf")).toBeFocused();
 
@@ -316,7 +315,11 @@ test("several PDFs merge together or are used one at a time", async ({
     "part-1.pdf",
     "part-10.pdf",
     "part-2.pdf",
+    "extra.pdf",
   ]);
+  await expect(
+    page.getByRole("button", { name: "Restore extra.pdf" }),
+  ).toBeVisible();
 });
 
 const unsupportedMessage = "Only PDF files are currently supported.";
@@ -1010,12 +1013,17 @@ test("Merge keeps the selected order for a reset and for other tools", async ({
   await expect(page.locator(".workspace-files__name")).toHaveText([
     "a.pdf",
     "b.pdf",
+    "0.pdf",
     "c.pdf",
   ]);
   await openToolFromMenu(page, "Merge PDF");
-  await expect(names).toHaveText(["b.pdf", "a.pdf", "c.pdf"]);
+  await expect(names).toHaveText(["b.pdf", "a.pdf", "0.pdf", "c.pdf"]);
+  await expect(
+    page.getByRole("button", { name: "Restore 0.pdf" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Reset tool" }).click();
-  await expect(names).toHaveText(["a.pdf", "b.pdf", "c.pdf"]);
+  await expect(names).toHaveText(["a.pdf", "b.pdf", "0.pdf", "c.pdf"]);
+  await expect(page.getByRole("button", { name: /^Restore/ })).toHaveCount(0);
 });
 
 test("Clear files also discards settings made without a file", async ({
