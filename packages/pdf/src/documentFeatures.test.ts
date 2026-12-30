@@ -76,6 +76,21 @@ function getPageNumber(pdf: PDFDocument, destination?: PDFObject): number {
     : 0;
 }
 
+/** Writes a direct object with its entries in alphabetical order. */
+function describeSorted(object: unknown): string {
+  if (object instanceof PDFDict) {
+    const entries = object
+      .entries()
+      .map(([key, value]) => `${key} ${describeSorted(value)}`);
+
+    return ["<<", ...entries.sort(), ">>"].join(" ");
+  }
+
+  return object instanceof PDFArray
+    ? ["[", ...object.asArray().map(describeSorted), "]"].join(" ")
+    : String(object);
+}
+
 type ShownBookmark = Readonly<{
   title: string;
   page: number;
@@ -651,6 +666,211 @@ describe("scripts after pages are deleted", () => {
     for (const text of ["opened", "calculated", "clicked"]) {
       expect(readRawContent(document)).toContain(`/JS (${text})`);
     }
+  });
+});
+
+describe("actions of bookmarks and of the document after pages are deleted", () => {
+  const goTo = (next: string) =>
+    `<< /S /GoTo /D [13 0 R /Fit] /Next ${next} >>`;
+  /** A document that has an action in every place where one can be. */
+  const placesOf = (action: string, objects: PdfObjects = {}, catalog = "") => {
+    const bookmark = (target: string) =>
+      threePages(
+        { 2: "/Resources << /Properties << /L 52 0 R >> >>" },
+        {
+          ...objects,
+          6: "<< /First 7 0 R /Last 7 0 R >>",
+          7: `<< /Title (Contents) /Parent 6 0 R /A ${target} >>`,
+        },
+        `/Outlines 6 0 R ${catalog}`,
+      );
+    const opening = (target: string) =>
+      threePages(
+        { 2: "/Resources << /Properties << /L 52 0 R >> >>" },
+        objects,
+        `/OpenAction ${target} ${catalog}`,
+      );
+
+    return {
+      alone: [bookmark(action), opening(action)],
+      following: [
+        bookmark(goTo(action)),
+        opening(goTo(action)),
+        opening(goTo(`[<< /S /Named /N /Print /Next ${action} >>]`)),
+      ],
+    };
+  };
+  const attachment = {
+    60: `<< /Type /Filespec /F (a.pdf) /UF (a.pdf) /Desc (about) /CI << /X (item) >>
+            /EF << /F 61 0 R /UF 61 0 R >> /RF << /F [(a.pdf) 61 0 R] >> >>`,
+    61: ["/Type /EmbeddedFile", "document-file"],
+  } as const;
+  const getActions = (pdf: PDFDocument) =>
+    [
+      get(pdf, "Outlines", "First", "A"),
+      pdf.catalog.lookup(PDFName.of("OpenAction")),
+    ].filter((action) => action instanceof PDFDict);
+
+  it.each([
+    "/Launch",
+    "/GoToR /D [0 /Fit]",
+    "/ImportData",
+    "/SubmitForm",
+    "/GoToE /T << /R /C /N (a.pdf) >>",
+  ])("do not bring back an attached file: %s", async (type) => {
+    const { alone, following } = placesOf(`<< /S ${type} /F 60 0 R >>`, {
+      ...attachment,
+    });
+
+    for (const source of [...alone, ...following]) {
+      const { document, hasLostFiles } = await organize(source, [1, 3]);
+
+      expect(readRawContent(document)).not.toMatch(
+        /document-file|EmbeddedFile|\/EF|\/RF|\(item\)/,
+      );
+      expect(hasLostFiles).toBe(true);
+      expect(
+        readRawContent((await organize(source, [3, 2, 1])).document),
+      ).toContain("document-file");
+    }
+  });
+
+  it("stay with only the entries that belong to them", async () => {
+    const extra = "/SD [80 0 R /Fit] /Private 80 0 R /JS 80 0 R";
+
+    for (const [entries, expected] of [
+      [
+        "/S /GoToR /F 60 0 R /D [0 /XYZ 1 null 2] /NewWindow true",
+        "/D [ 0 /XYZ 1 null 2 ] /F << /Desc (about) /F (a.pdf) /Type /Filespec /UF (a.pdf) >> /NewWindow true /S /GoToR",
+      ],
+      [
+        "/S /GoToR /F (b.pdf) /D [80 0 R /Fit]",
+        "/D [ null /Fit ] /F (b.pdf) /S /GoToR",
+      ],
+      [
+        "/S /GoToR /F (b.pdf) /D (chapter)",
+        "/D (chapter) /F (b.pdf) /S /GoToR",
+      ],
+      [
+        "/S /Launch /F (b.exe) /Win << /F (b.exe) /P (-x) /Private 80 0 R >> /NewWindow false",
+        "/F (b.exe) /NewWindow false /S /Launch /Win << /F (b.exe) /P (-x) >>",
+      ],
+      ["/S /Launch /F 80 0 R /NewWindow 80 0 R", "/F << >> /S /Launch"],
+      ["/S /Named /N /NextPage", "/N /NextPage /S /Named"],
+      [
+        "/S /URI /URI (https://example.test/) /IsMap true",
+        "/IsMap true /S /URI /URI (https://example.test/)",
+      ],
+    ] as const) {
+      const { alone, following } = placesOf(`<< ${entries} ${extra} >>`, {
+        ...attachment,
+        80: "<< /Text (value-2) /Page 12 0 R >>",
+      });
+
+      for (const [index, source] of [...alone, ...following].entries()) {
+        const { document } = await organize(source, [1, 3]);
+        const [action] = getActions(await load(document));
+
+        expect(findPagesWithContent(document)).toEqual([1, 3]);
+        expect(describeSorted(action)).toContain(expected);
+
+        if (index < alone.length) {
+          expect(describeSorted(action)).toBe(`<< ${expected} >>`);
+        }
+      }
+    }
+  });
+
+  it("lead to a page without anything else that a destination names", async () => {
+    const destination = "[13 0 R /XYZ 0 80 0 R 0 80 0 R]";
+    const element = "/SD [80 0 R /Fit] /Private 80 0 R";
+    const { document, pdf } = await withoutPage2(
+      threePages(
+        {},
+        {
+          6: "<< /First 7 0 R /Last 7 0 R >>",
+          7: `<< /Title (third) /Parent 6 0 R /A << /S /GoTo /D ${destination} ${element} >> >>`,
+          80: "<< /S /P /Alt (value-2) /Pg 12 0 R >>",
+        },
+        `/Outlines 6 0 R /OpenAction ${destination}
+         /Names << /Dests << /Names [(c) << /D ${destination} ${element} >>] >> >>`,
+      ),
+    );
+
+    expect(findPagesWithContent(document)).toEqual([1, 3]);
+    expect(readBookmarks(pdf)).toEqual([{ page: 2, title: "(third)" }]);
+    expect(readDestinations(pdf)).toEqual({ "(c)": 2 });
+    expect(getPageNumber(pdf, pdf.catalog.get(PDFName.of("OpenAction")))).toBe(
+      2,
+    );
+  });
+
+  it.each([
+    ["GoToE", "/F (b.pdf) /D [0 /Fit] /T << /R /C /N (value-2) >>"],
+    ["Sound", "/Sound 81 0 R"],
+    ["Thread", "/D 82 0 R /B 83 0 R"],
+    ["Thread", "/F (b.pdf) /D (value-2)"],
+    ["SetOCGState", "/State [/ON 52 0 R]"],
+    ["Hide", "/T (value-2)"],
+    ["Unknown", "/Text (value-2)"],
+  ])("are left out if they do something else: %s %s", async (type, entries) => {
+    const { alone, following } = placesOf(
+      `<< /S /${type} ${entries} >>`,
+      {
+        50: "<< /OCGs [52 0 R] /D << /Order [52 0 R] >> >>",
+        52: "<< /Type /OCG /Name (value-2) >>",
+        81: ["/Type /Sound /R 8000", "value-2"],
+        82: "<< /Type /Thread /F 83 0 R /I << /Title (value-2) >> >>",
+        83: "<< /Type /Bead /T 82 0 R /N 83 0 R /V 83 0 R /P 12 0 R /R [0 0 9 9] >>",
+      },
+      "/OCProperties 50 0 R",
+    );
+
+    for (const source of alone) {
+      const { document, pdf } = await withoutPage2(source);
+
+      expect(findPagesWithContent(document)).toEqual([1, 3]);
+      expect(get(pdf, "Outlines")).toBeUndefined();
+      expect(get(pdf, "OpenAction")).toBeUndefined();
+    }
+
+    for (const source of following) {
+      const { document, pdf } = await withoutPage2(source);
+      const [action] = getActions(pdf);
+
+      expect(findPagesWithContent(document)).toEqual([1, 3]);
+      expect(readRawContent(document)).not.toContain(`/${type}`);
+      expect(getPageNumber(pdf, action)).toBe(2);
+    }
+  });
+
+  it("do not lead to a deleted page after another action", async () => {
+    for (const source of placesOf("<< /S /GoTo /D [12 0 R /Fit] >>")
+      .following) {
+      const [action] = getActions((await withoutPage2(source)).pdf);
+
+      expect(describeSorted(action)).not.toMatch(/\/GoTo.*\/GoTo/);
+    }
+  });
+
+  it("stay as they are in links on kept pages", async () => {
+    const { document } = await withoutPage2(
+      threePages(
+        {
+          1: `/Annots [41 0 R 42 0 R]
+              /Resources << /Font << /F1 3 0 R >> /Properties << /L 51 0 R >> >>`,
+        },
+        {
+          ...attachment,
+          41: link("/A << /S /Launch /F 60 0 R >>"),
+          42: link("/A << /S /SetOCGState /State [/Toggle 51 0 R] >>"),
+          51: "<< /Type /OCG /Name (shown) >>",
+        },
+      ),
+    );
+
+    expect(readRawContent(document)).toContain("document-file");
+    expect(readRawContent(document)).toContain("/SetOCGState");
   });
 });
 

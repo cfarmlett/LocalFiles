@@ -1,8 +1,10 @@
 import {
   PDFArray,
+  PDFBool,
   PDFDict,
   PDFHexString,
   PDFName,
+  PDFNull,
   PDFNumber,
   PDFRef,
   PDFString,
@@ -31,6 +33,8 @@ export type DocumentLosses = Readonly<{
 
 type NameTreeEntry = Readonly<{ key: PDFObject; value: PDFObject }>;
 
+type DictEntries = Readonly<Record<string, PDFObject | undefined>>;
+
 type Bookmark = Readonly<{
   children: readonly Bookmark[];
   isOpen: boolean;
@@ -48,8 +52,20 @@ const documentEntries = [
   "URI",
   "ViewerPreferences",
 ].map(name);
-/** Actions that run a script, or that play or open a file in the document. */
-const omittedActions = new Set(["GoToE", "JavaScript", "Rendition"].map(name));
+/** What describes a file elsewhere. The file itself can be in `EF` and `RF`. */
+const fileEntries = [
+  "Type",
+  "FS",
+  "F",
+  "UF",
+  "DOS",
+  "Mac",
+  "Unix",
+  "ID",
+  "V",
+  "Desc",
+];
+const windowsLaunchEntries = ["F", "D", "O", "P"];
 const formEntries = ["DA", "NeedAppearances", "Q", "SigFlags"].map(name);
 
 /**
@@ -61,8 +77,10 @@ const formEntries = ["DA", "NeedAppearances", "Q", "SigFlags"].map(name);
  * metadata, XFA forms, article threads, page labels, and data of other programs.
  *
  * Attached files and scripts of the document are left out as well. Nothing shows
- * which pages they are about. Those that belong to something on a copied page, such
- * as a comment or a form field, are part of that page and come with it.
+ * which pages they are about. The same applies to most actions of bookmarks and of
+ * the document, so only those that lead somewhere are copied. What belongs to
+ * something on a copied page, such as a comment, a form field, or a link, is part of
+ * that page and comes with it.
  */
 export function copyDocumentFeatures(
   source: PDFDocument,
@@ -79,6 +97,7 @@ class FeatureCopier {
   /** The page that each named destination leads to, by name. */
   private readonly namedTargets = new Map<string, PDFRef | undefined>();
   private readonly layers: ReadonlySet<PDFObject>;
+  private hasLostFiles = false;
   private hasLostScripts = false;
 
   constructor(
@@ -125,7 +144,7 @@ class FeatureCopier {
     this.setEntry(name("OCProperties"), this.copyLayerSettings());
 
     return {
-      hasLostFiles: this.hasFiles(),
+      hasLostFiles: this.hasLostFiles || this.hasFiles(),
       hasLostScripts: this.hasLostScripts || this.hasScripts(),
     };
   }
@@ -262,126 +281,216 @@ class FeatureCopier {
     return isText(value) ? this.namedTargets.get(toText(value)) : undefined;
   }
 
-  /**
-   * Copies a destination or an action, unless it leads to a removed page or is
-   * one of those that are left out.
-   */
+  /** Copies a destination or an action, unless it is one that has to go. */
   private copyTarget(target: PDFObject | undefined): PDFObject | undefined {
-    const object = this.context.lookup(target);
-    const value =
-      object instanceof PDFDict && object.has(name("S"))
-        ? this.withoutOmittedActions(object)
-        : object;
+    const value = this.context.lookup(target);
 
-    if (value === undefined) {
-      return undefined;
-    }
+    return value instanceof PDFDict
+      ? this.copyAction(value)
+      : this.copyKeptDestination(value);
+  }
 
-    if (value instanceof PDFDict && !isGoToAction(value)) {
-      return this.pages.copy(value);
-    }
-
-    const destination = value instanceof PDFDict ? value.get(name("D")) : value;
-
+  private copyKeptDestination(
+    destination: PDFObject | undefined,
+  ): PDFObject | undefined {
     return this.isKeptPage(this.getDestinationPage(destination))
-      ? this.copyDestination(value)
+      ? this.copyDestination(destination)
       : undefined;
   }
 
   /**
-   * An action can be followed by others, which are filtered in the same way. Each
-   * is visited once, because a damaged document can repeat them without end.
+   * Copies a destination that leads to a kept page, without anything else that it
+   * refers to. If it gives the page by number, the copy refers to the page instead.
    */
-  private withoutOmittedActions(
+  private copyDestination(
+    destination: PDFObject | undefined,
+  ): PDFObject | undefined {
+    const value = this.context.lookup(destination);
+
+    if (value instanceof PDFDict) {
+      return this.createDict({ D: this.copyDestination(value.get(name("D"))) });
+    }
+
+    if (!(value instanceof PDFArray)) {
+      return this.getSimpleValue(value);
+    }
+
+    const page = this.getDestinationPage(value);
+
+    if (page === undefined) {
+      return undefined;
+    }
+
+    const explicit = PDFArray.withContext(this.context);
+
+    explicit.push(page);
+    value
+      .asArray()
+      .slice(1)
+      .forEach((item) => explicit.push(this.getSimpleValue(item) ?? PDFNull));
+
+    return this.pages.copy(explicit);
+  }
+
+  // Actions
+
+  /**
+   * An action can be followed by others, which are copied in the same way. If it is
+   * left out, so are they. Each is visited once, because a damaged document can
+   * repeat them without end.
+   */
+  private copyAction(
     action: PDFDict,
     visited = new Set<PDFDict>(),
   ): PDFDict | undefined {
-    if (isScript(action)) {
-      this.hasLostScripts = true;
-    }
-
-    if (isOmittedAction(action) || visited.has(action)) {
+    if (visited.has(action)) {
       return undefined;
     }
 
     visited.add(action);
 
+    const file = toDict(this.context, action.get(name("F")));
+
+    this.hasLostFiles ||= file?.has(name("EF")) ?? false;
+    this.hasLostScripts ||= isScript(action);
+
     const next = this.context.lookup(action.get(name("Next")));
-
-    if (next === undefined) {
-      return action;
-    }
-
-    const copy = PDFDict.withContext(this.context);
-    const following = PDFArray.withContext(this.context);
+    const following = PDFArray.withContext(this.output.context);
 
     for (const item of next instanceof PDFArray ? next.asArray() : [next]) {
       const dict = toDict(this.context, item);
-      const kept =
-        dict === undefined
-          ? undefined
-          : this.withoutOmittedActions(dict, visited);
+      const copy =
+        dict === undefined ? undefined : this.copyAction(dict, visited);
 
-      if (kept !== undefined) {
-        following.push(kept);
+      if (copy !== undefined) {
+        following.push(copy);
       }
     }
 
-    for (const [key, value] of action.entries()) {
-      if (key !== name("Next")) {
-        copy.set(key, value);
-      }
-    }
+    const entries = this.copyActionEntries(action);
 
-    if (following.size() > 0) {
-      copy.set(name("Next"), following);
-    }
-
-    return copy;
+    return entries === undefined
+      ? undefined
+      : this.createDict({
+          ...entries,
+          Next: following.size() > 0 ? following : undefined,
+        });
   }
 
   /**
-   * Copies a destination, or an object that contains one, that leads to a kept
-   * page. If it gives the page by number, the copy refers to the page instead.
+   * The entries that belong to an action, or `undefined` if it has to go. Actions of
+   * other types can contain or describe any part of the source.
    */
-  private copyDestination(destination: PDFObject): PDFObject | undefined {
-    const value = this.context.lookup(destination);
+  private copyActionEntries(action: PDFDict): DictEntries | undefined {
+    const S = this.context.lookup(action.get(name("S")));
+    const get = (key: string) => action.get(name(key));
+    const getSimple = (key: string) => this.getSimpleValue(get(key));
 
-    if (value instanceof PDFDict) {
-      const copy = this.pages.copy(value);
-      const explicit = this.context.lookup(value.get(name("D")));
+    switch (S) {
+      case name("GoTo"): {
+        const D = this.copyKeptDestination(get("D"));
 
-      if (copy instanceof PDFDict && explicit instanceof PDFArray) {
-        const copiedExplicit = this.copyDestination(explicit);
-
-        if (copiedExplicit !== undefined) {
-          copy.set(name("D"), copiedExplicit);
-        }
+        return D === undefined ? undefined : { D, S };
       }
+      case name("GoToR"):
+        return {
+          D: this.getSimpleList(get("D")) ?? getSimple("D"),
+          F: this.copyFileSpecification(get("F")),
+          NewWindow: getSimple("NewWindow"),
+          S,
+        };
+      case name("Launch"):
+        return {
+          F: this.copyFileSpecification(get("F")),
+          NewWindow: getSimple("NewWindow"),
+          S,
+          Win: this.copySimpleEntries(get("Win"), windowsLaunchEntries),
+        };
+      case name("Named"):
+        return { N: getSimple("N"), S };
+      case name("URI"):
+        return { IsMap: getSimple("IsMap"), S, URI: getSimple("URI") };
+      default:
+        return undefined;
+    }
+  }
 
-      return copy;
+  private copyFileSpecification(
+    file: PDFObject | undefined,
+  ): PDFObject | undefined {
+    return (
+      this.copySimpleEntries(file, fileEntries) ?? this.getSimpleValue(file)
+    );
+  }
+
+  private copySimpleEntries(
+    object: PDFObject | undefined,
+    keys: readonly string[],
+  ): PDFDict | undefined {
+    const dict = toDict(this.context, object);
+
+    return dict === undefined
+      ? undefined
+      : this.createDict(
+          Object.fromEntries(
+            keys.map((key) => {
+              const value = dict.get(name(key));
+
+              return [
+                key,
+                this.getSimpleList(value) ?? this.getSimpleValue(value),
+              ];
+            }),
+          ),
+        );
+  }
+
+  private getSimpleList(object: PDFObject | undefined): PDFArray | undefined {
+    const value = this.context.lookup(object);
+
+    if (!(value instanceof PDFArray)) {
+      return undefined;
     }
 
-    if (value instanceof PDFArray && value.asArray()[0] instanceof PDFNumber) {
-      const page = this.getDestinationPage(value);
-      const explicit = PDFArray.withContext(this.context);
+    const list = PDFArray.withContext(this.output.context);
 
-      value.asArray().forEach((item, index) => {
-        explicit.push(index === 0 && page !== undefined ? page : item);
-      });
+    value
+      .asArray()
+      .forEach((item) => list.push(this.getSimpleValue(item) ?? PDFNull));
 
-      return this.pages.copy(explicit);
+    return list;
+  }
+
+  /** A value that cannot contain or refer to anything else. */
+  private getSimpleValue(object: PDFObject | undefined): PDFObject | undefined {
+    const value = this.context.lookup(object);
+
+    return isText(value) ||
+      value instanceof PDFNumber ||
+      value instanceof PDFBool ||
+      value === PDFNull
+      ? value
+      : undefined;
+  }
+
+  private createDict(entries: DictEntries): PDFDict {
+    const dict = PDFDict.withContext(this.output.context);
+
+    for (const [key, value] of Object.entries(entries)) {
+      if (value !== undefined) {
+        dict.set(name(key), value);
+      }
     }
 
-    return value === undefined ? undefined : this.pages.copy(value);
+    return dict;
   }
 
   // Bookmarks
 
   /**
    * A bookmark can repeat a heading of the page it leads to, so it goes with that
-   * page. If it runs a script instead, nothing shows which page it is about, so it
-   * goes too. Those below it that stay move up to its place.
+   * page. If its action has to go, it goes too, because nothing shows which page it
+   * is about. Those below it that stay move up to its place.
    */
   private copyBookmarks(): PDFRef | undefined {
     const root = toDict(this.context, this.catalog.get(name("Outlines")));
@@ -438,11 +547,7 @@ class FeatureCopier {
     const action = toDict(this.context, bookmark.get(name("A")));
 
     if (destination === undefined && action !== undefined) {
-      this.hasLostScripts ||= isScript(action);
-
-      return isGoToAction(action)
-        ? this.isKeptPage(this.getDestinationPage(action.get(name("D"))))
-        : !isOmittedAction(action);
+      return this.copyAction(action) !== undefined;
     }
 
     // A heading that leads nowhere is only as useful as what is below it.
@@ -464,8 +569,7 @@ class FeatureCopier {
     let visibleCount = 0;
 
     bookmarks.forEach(({ children, isOpen, source }, index) => {
-      const copy = PDFDict.withContext(context);
-      const entries = Object.entries({
+      const copy = this.createDict({
         A: this.copyTarget(source.get(name("A"))),
         C: this.copyOptional(source.get(name("C"))),
         Dest: this.copyTarget(source.get(name("Dest"))),
@@ -475,12 +579,6 @@ class FeatureCopier {
         Prev: refs[index - 1],
         Title: this.copyOptional(source.get(name("Title"))),
       });
-
-      for (const [key, value] of entries) {
-        if (value !== undefined) {
-          copy.set(name(key), value);
-        }
-      }
 
       visibleCount += 1;
 
@@ -730,23 +828,11 @@ function toText(object: PDFObject | undefined): string {
     : "";
 }
 
-function isGoToAction(action: PDFDict): boolean {
-  return action.context.lookup(action.get(name("S"))) === name("GoTo");
-}
-
 function isScript(action: PDFDict): boolean {
   // Actions that play media can have a script instead.
   return (
     action.context.lookup(action.get(name("S"))) === name("JavaScript") ||
     action.has(name("JS"))
-  );
-}
-
-function isOmittedAction(action: PDFDict): boolean {
-  const type = action.context.lookup(action.get(name("S")));
-
-  return (
-    isScript(action) || (type instanceof PDFName && omittedActions.has(type))
   );
 }
 
