@@ -1036,7 +1036,7 @@ test.describe("on a phone", () => {
       expect(await getOverflow()).toBe(0);
 
       // The controls never take over a small screen.
-      const bar = (await page.locator(".organize-bar").boundingBox())!;
+      const bar = (await page.locator("#organize .organize-bar").boundingBox())!;
 
       expect(bar.height).toBeLessThan(640 / 3);
       await button(page, "Move to position").tap();
@@ -1071,7 +1071,7 @@ test.describe("on a phone", () => {
         ),
       );
 
-      const bar = page.locator(".organize-bar");
+      const bar = page.locator("#organize .organize-bar");
       const create = page.getByRole("button", { name: /^Create PDF/ });
       const expectToFit = async () => {
         expect(

@@ -1,4 +1,4 @@
-import { validatePageRanges, type PageRange } from "@localfiles/core";
+import type { PageRange } from "@localfiles/core";
 import {
   PdfProcessingError,
   type PdfAdapter,
@@ -26,6 +26,9 @@ export type SplitPlan = Readonly<{
   ranges: readonly PageRange[];
   filenames: readonly string[];
 }>;
+
+/** Something the user entered that has to be corrected. Its message says what. */
+export class SplitInputError extends Error {}
 
 export function formatSplitSequenceNumber(
   sequenceNumber: number,
@@ -72,14 +75,16 @@ export function createSplitPlan(
   }> = {},
 ): SplitPlan {
   if (!Number.isInteger(pageCount) || pageCount < 1) {
-    throw new Error("Select a readable PDF before splitting.");
+    throw new SplitInputError("Select a readable PDF before splitting.");
   }
 
   if (mode === "interval") {
     const interval = options.interval;
 
     if (interval === undefined || !Number.isInteger(interval) || interval < 1) {
-      throw new Error("Enter a positive whole number of pages per file.");
+      throw new SplitInputError(
+        "Enter a positive whole number of pages per file.",
+      );
     }
 
     const ranges: PageRange[] = [];
@@ -142,17 +147,8 @@ export async function splitFile(
 }
 
 export function getSplitErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    if (
-      error.message === "Select a readable PDF before splitting." ||
-      error.message === "Enter a positive whole number of pages per file." ||
-      error.message === "Enter at least one page range." ||
-      error.message ===
-        "Use page ranges like 1-3, 4, or 5-8, separated by commas or new lines." ||
-      error.message.startsWith("Page range exceeds document length.")
-    ) {
-      return error.message;
-    }
+  if (error instanceof SplitInputError) {
+    return error.message;
   }
 
   if (
@@ -176,7 +172,7 @@ export function getSplitErrorMessage(error: unknown): string {
 
 function parseCustomRanges(input: string, pageCount: number): PageRange[] {
   if (input.trim() === "") {
-    throw new Error("Enter at least one page range.");
+    throw new SplitInputError("Enter at least one page range.");
   }
 
   const ranges = input
@@ -184,10 +180,9 @@ function parseCustomRanges(input: string, pageCount: number): PageRange[] {
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
     .map(parseRangeToken);
-  const validation = validatePageRanges(ranges);
 
-  if (!validation.valid) {
-    throw new Error(validation.errors.join(" "));
+  if (ranges.length === 0) {
+    throw new SplitInputError("Enter at least one page range.");
   }
 
   const largestReferencedPage = Math.max(
@@ -195,7 +190,7 @@ function parseCustomRanges(input: string, pageCount: number): PageRange[] {
   );
 
   if (largestReferencedPage > pageCount) {
-    throw new Error(
+    throw new SplitInputError(
       `Page range exceeds document length. This PDF contains ${pageCount} page${
         pageCount === 1 ? "" : "s"
       }, but the range includes page ${largestReferencedPage}.`,
@@ -206,16 +201,28 @@ function parseCustomRanges(input: string, pageCount: number): PageRange[] {
 }
 
 function parseRangeToken(token: string): PageRange {
-  const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(token);
+  const match = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(token);
 
   if (match === null) {
-    throw new Error(
+    throw new SplitInputError(
       "Use page ranges like 1-3, 4, or 5-8, separated by commas or new lines.",
     );
   }
 
   const start = Number(match[1]);
   const end = match[2] === undefined ? start : Number(match[2]);
+
+  if (start === 0 || end === 0) {
+    throw new SplitInputError(
+      `Page numbers start at 1, so "${token}" is not a page range.`,
+    );
+  }
+
+  if (end < start) {
+    throw new SplitInputError(
+      `"${token}" is the wrong way round. Enter ${end}-${start} instead.`,
+    );
+  }
 
   return { start, end };
 }

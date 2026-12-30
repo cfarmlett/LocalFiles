@@ -1,0 +1,292 @@
+/* As in Organize Pages: the pages come first, with less room around them. */
+#split {
+  /* After the screen gets narrower, the pages are too wide for a moment. */
+  overflow-x: clip;
+  padding-block: 22px 28px;
+  /* The tool opens at the top of the page. If the browser jumps to its address
+     after that, this keeps it there. */
+  scroll-margin-top: 100vh;
+}
+
+.split-workspace {
+  display: grid;
+  gap: 14px;
+  /* Not wider than the screen, however wide the controls are. */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.split-view {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  justify-content: space-between;
+}
+
+.split-view p {
+  color: #44515f;
+  margin: 0;
+}
+
+.split-tile__header {
+  display: flex;
+  position: relative;
+}
+
+/* One band for each file. It is broken where the next file starts, and named at
+   its start and in every row, so that color is never the only sign. */
+.split-band {
+  align-items: center;
+  background: #3d5a73;
+  color: #ffffff;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  height: 30px;
+  overflow: hidden;
+  padding: 0 0 0 8px;
+}
+
+.split-band--even {
+  background: #6f5a2c;
+}
+
+.split-band--left-out {
+  background: repeating-linear-gradient(
+    135deg,
+    #ffffff 0 6px,
+    #e8edf2 6px 12px
+  );
+  box-shadow:
+    inset 0 1px #8494a4,
+    inset 0 -1px #8494a4;
+  color: #25313d;
+}
+
+.split-band__label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split-band__button {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  flex: none;
+  font-size: 0.8rem;
+  font-weight: 400;
+  height: 100%;
+  padding: 0 8px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.split-band__button:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: -3px;
+}
+
+.split-band:not(.split-band--left-out) .split-band__button:focus-visible {
+  outline-color: #ffffff;
+}
+
+.split-tile__page {
+  cursor: pointer;
+  scroll-margin: 126px 0 150px;
+}
+
+.split-tile__page[aria-disabled="true"] {
+  cursor: default;
+}
+
+.split-tile__page[aria-disabled="true"]:hover {
+  background: #e8edf2;
+}
+
+.split-tile--left-out .page-picture {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+
+/* The edge at which a new file starts, in the gap before the page. */
+.split-tile--start::before,
+.split-tile__page:not([aria-disabled="true"])::before {
+  border-left: 4px solid transparent;
+  bottom: 28px;
+  content: "";
+  left: -10px;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+}
+
+.split-tile--start::before {
+  border-color: #17212b;
+}
+
+.split-tile__page {
+  overflow: visible;
+}
+
+.split-tile__page:not([aria-disabled="true"])::before {
+  bottom: 0;
+  left: -12px;
+}
+
+.split-tile__hint {
+  background: #17212b;
+  border-radius: 4px;
+  bottom: 8px;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  left: 50%;
+  line-height: 1.3;
+  opacity: 0;
+  padding: 5px 9px;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.split-tile__page:focus-visible .split-tile__hint {
+  opacity: 1;
+}
+
+/* A touch would leave the hint behind. */
+@media (hover: hover) {
+  .split-tile__page:hover .split-tile__hint {
+    opacity: 1;
+  }
+
+  .split-tile:not(.split-tile--start)
+    .split-tile__page:not([aria-disabled="true"]):hover::before {
+    border-left: 4px dashed #17212b;
+  }
+}
+
+.split-bar {
+  flex-wrap: wrap;
+}
+
+.split-bar__panel {
+  border-bottom: 1px solid #d7dde4;
+  flex: 1 0 100%;
+  margin-bottom: 4px;
+  max-height: min(32vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
+}
+
+.split-bar__panel .export-result-panel {
+  border: 0;
+  max-width: none;
+  padding: 8px 4px;
+}
+
+.split-bar .organize-bar__pages {
+  flex-wrap: wrap;
+}
+
+/* Wraps before the buttons do. */
+@media (min-width: 901px) {
+  .split-bar .organize-bar__pages {
+    flex-basis: 300px;
+  }
+}
+
+.split-workspace .field-row textarea {
+  min-height: 68px;
+}
+
+/* Once there are files, downloading them is what comes next. */
+.split-bar:has(.export-result-panel) .split-bar__primary {
+  background: #ffffff;
+  color: #25313d;
+}
+
+.split-bar__primary {
+  min-height: 52px;
+  min-width: 130px;
+}
+
+.split-bar__go {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.split-bar__go input {
+  border: 1px solid #9aa8b6;
+  border-radius: 4px;
+  color: #17212b;
+  font: inherit;
+  padding: 7px 8px;
+  width: 4.5rem;
+}
+
+.split-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.split-files__item {
+  align-items: center;
+  border-top: 1px solid #e3e8ed;
+  /* A file for each of thousands of pages stays quick to show. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 49px;
+  display: grid;
+  gap: 2px 14px;
+  grid-template-columns: 5rem minmax(9rem, auto) minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 4px;
+}
+
+.split-files__item:first-child {
+  border-top: 0;
+}
+
+.split-files__item--left-out {
+  color: #536171;
+}
+
+.split-files__name {
+  color: #536171;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .split-files__item {
+    grid-template-columns: 4.6rem minmax(0, 1fr) auto;
+  }
+
+  .split-files__name {
+    display: none;
+  }
+
+  .split-bar__panel {
+    flex: none;
+  }
+
+  .split-bar .organize-bar__pages {
+    justify-content: flex-start;
+  }
+
+  .split-options {
+    gap: 6px 18px;
+    padding: 8px 14px 12px;
+  }
+
+  .split-bar__go input {
+    font-size: 16px;
+  }
+}

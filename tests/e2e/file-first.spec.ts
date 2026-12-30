@@ -183,6 +183,7 @@ test("one PDF leads to compatible tools and carries into them", async ({
   await expect(usingHeading(page, "report.pdf")).toBeFocused();
   await expectOnlyVisibleTool(page, "split");
   await expect(page.locator("#split .drop-zone")).toHaveCount(0);
+  await page.getByRole("radio", { name: "Split every 1 page" }).check();
   await page.getByRole("button", { name: "Split PDF", exact: true }).click();
   await expect(page.getByText("3 files are ready to download.")).toBeVisible();
 
@@ -684,7 +685,9 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
     ["split", "Split PDF"],
     ["metadata", "Remove Metadata"],
   ] as const) {
-    const run = page.locator(`#${id} .merge-actions button`).first();
+    const run = page
+      .locator(`#${id} .merge-actions button, #${id} .split-bar__primary`)
+      .first();
     const otherFile = page.getByRole("button", { name: "Use a different PDF" });
     const result = exportResult(page.locator(`#${id}`));
 
@@ -702,6 +705,10 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
     // so wait for what the tool only shows once it has opened a.pdf.
     if (id === "metadata") {
       await expect(page.locator(`#${id}`)).toContainText("Title of a");
+    }
+
+    if (id === "split") {
+      await page.getByRole("radio", { name: "Split every 1 page" }).check();
     }
 
     await expect(run).toBeEnabled();
@@ -723,6 +730,7 @@ test("clearing files releases them from every tool", async ({ page }) => {
   await page.goto("/");
   await chooseFiles(page, [pdf("private.pdf", 2)]);
   await toolOption(page, "Split PDF").click();
+  await page.getByRole("radio", { name: "Split every 1 page" }).check();
   await page.getByRole("button", { name: "Split PDF", exact: true }).click();
   await expect(page.getByText("2 files are ready to download.")).toBeVisible();
   await openToolFromMenu(page, "Remove Metadata");
@@ -759,8 +767,9 @@ const toolScenarios: readonly ToolScenario[] = [
     },
     async expectDefaults(tool) {
       await expect(
-        tool.locator('input[aria-label="Split every 1 page"]'),
+        tool.locator('label:has-text("Choose on the pages") input'),
       ).toBeChecked();
+      await expect(tool.locator("#split-interval")).toHaveValue("1");
       await expect(tool.locator("textarea")).toHaveCount(0);
     },
   },
@@ -942,7 +951,9 @@ for (const scenario of toolScenarios) {
         await scenario.change(tool);
       }
 
-      const runButton = tool.locator(".merge-actions button").first();
+      const runButton = tool
+        .locator(".merge-actions button, .split-bar__primary")
+        .first();
 
       await expect(runButton).toBeEnabled();
       await holdRuns(true);
