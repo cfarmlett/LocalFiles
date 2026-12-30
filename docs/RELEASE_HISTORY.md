@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.5.1
 
-Released on 2026-12-29, tagged `v1.5.1`.
+Released on 2026-12-29 from `464692d`, tagged `v1.5.1`.
 
 A correction to Split PDF and Delete Pages. Their files could still contain
 content of the pages that were left out: not shown, but recoverable. The defect was
@@ -42,7 +42,12 @@ Generated files, including those in ZIP downloads, were checked by searching all
 their decompressed content for text, pictures, comments, and form values of removed
 pages, using tools that share no code with the application. Kept pages were
 compared with the original as images from three independent PDF renderers and as
-text. All documents were synthetic.
+text. All documents were synthetic. An independent review of the final version had
+no open findings.
+
+After the release, localfiles.org served files identical to the reviewed build, with
+no added scripts. The browser tests of the correction passed there in Chromium,
+Firefox, and WebKit, and all six tools worked with the network switched off.
 
 What changed for kept pages:
 
