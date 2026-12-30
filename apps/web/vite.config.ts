@@ -15,6 +15,15 @@ const pdfJsLicenses = [
   "wasm/LICENSE_PDFJS_OPENJPEG",
 ];
 
+/**
+ * PDF.js contains core-js, but not its license. This is the one of the version named
+ * in `legacy/build/pdf.mjs`, and needs a check when PDF.js is updated.
+ */
+const coreJsLicense = {
+  file: new URL("licenses/core-js.txt", import.meta.url),
+  title: "core-js - 3.51.0 (MIT), part of pdfjs-dist",
+};
+
 /** Adds what Vite does not find, as it looks for one license per package. */
 function includePdfJsLicenses(): Plugin {
   return {
@@ -34,9 +43,15 @@ function includePdfJsLicenses(): Plugin {
 
         licenses.source = [
           licenses.source,
-          ...pdfJsLicenses.map(
-            (path) =>
-              `\n## pdfjs-dist: ${path}\n\n${readFileSync(join(pdfJs, path), "utf8").trim()}\n`,
+          ...[
+            coreJsLicense,
+            ...pdfJsLicenses.map((path) => ({
+              file: join(pdfJs, path),
+              title: `pdfjs-dist: ${path}`,
+            })),
+          ].map(
+            ({ file, title }) =>
+              `\n## ${title}\n\n${readFileSync(file, "utf8").trim()}\n`,
           ),
         ].join("");
       },
