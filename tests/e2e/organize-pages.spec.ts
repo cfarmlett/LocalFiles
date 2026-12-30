@@ -104,6 +104,25 @@ async function openOrganize(page: Page, file: TestFile): Promise<void> {
   await expect(tiles(page).first()).toBeVisible();
 }
 
+/**
+ * After a swipe the page can glide on, and scrolling to the top does not stop it. A
+ * touch in the meantime belongs to the scrolling, so the browser ends any drag.
+ */
+async function waitUntilAtRest(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    let position = window.scrollY;
+
+    for (let unchanged = 0; unchanged < 10; unchanged += 1) {
+      await new Promise(requestAnimationFrame);
+
+      if (window.scrollY !== position) {
+        position = window.scrollY;
+        unchanged = -1;
+      }
+    }
+  });
+}
+
 function tiles(page: Page) {
   return page.locator("[data-drag-page]");
 }
@@ -976,7 +995,10 @@ test.describe("on a phone", () => {
       .toBeGreaterThan(50);
     expect((await shownPages(page)).slice(0, 5)).toEqual(original.slice(0, 5));
 
+    await waitUntilAtRest(page);
     await page.evaluate(() => window.scrollTo(0, 0));
+    // The grid then draws other rows, so measure the pages after that.
+    await waitUntilAtRest(page);
 
     const from = await center(0);
     const target = (await tiles(page).nth(3).boundingBox())!;
