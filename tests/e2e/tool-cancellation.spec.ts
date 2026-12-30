@@ -11,35 +11,9 @@ type ToolCase = Readonly<{
   component: string;
   run: string;
   busy: string;
-  /** What has to be done before the tool can run. */
-  prepare?: string;
-  /** A setting that can be changed while the tool is running. */
-  change?: string;
 }>;
 
 const singlePdfTools: readonly ToolCase[] = [
-  {
-    id: "rotate",
-    component: "RotatePagesPage",
-    run: "Rotate Pages",
-    busy: "Rotating...",
-    change: "Rotate page 1 right",
-  },
-  {
-    id: "delete",
-    component: "DeletePagesPage",
-    run: "Delete Pages",
-    busy: "Deleting...",
-    prepare: "Delete page 1",
-    change: "Delete page 2",
-  },
-  {
-    id: "reorder",
-    component: "ReorderPagesPage",
-    run: "Reorder Pages",
-    busy: "Reordering...",
-    change: "Move page 2 up",
-  },
   {
     id: "metadata",
     component: "MetadataRemovalPage",
@@ -59,7 +33,6 @@ const merge: ToolCase = {
   component: "MergePdfPage",
   run: "Merge PDFs",
   busy: "Merging...",
-  change: "Move one.pdf down",
 };
 
 /**
@@ -103,11 +76,8 @@ async function mountTool(
           adapter: {
             name: "deferred-test-adapter",
             readMetadata: () => reading.then(() => ({ pageCount: 3 })),
-            deletePages: operate,
             merge: operate,
             removeMetadata: operate,
-            reorder: operate,
-            rotate: operate,
             split: ({ ranges }: { ranges: readonly unknown[] }) =>
               operate().then((bytes) => ranges.map(() => bytes)),
           },
@@ -124,12 +94,6 @@ async function pick(page: Page, { id }: ToolCase, name: string) {
     mimeType: name.endsWith(".pdf") ? "application/pdf" : "text/plain",
     buffer: Buffer.from("%PDF- synthetic"),
   });
-}
-
-async function prepare(page: Page, { prepare }: ToolCase) {
-  if (prepare !== undefined) {
-    await page.getByRole("button", { name: prepare, exact: true }).click();
-  }
 }
 
 /** Finishes an operation and gives the page time to react to it. */
@@ -179,16 +143,11 @@ for (const tool of [...singlePdfTools, merge]) {
   }) => {
     await mountTool(page, tool);
     await pick(page, tool, "one.pdf");
-    await prepare(page, tool);
     await button(page, tool.run).click();
     await expect(button(page, tool.busy)).toBeDisabled();
 
     await pick(page, tool, "two.pdf");
     await expect(button(page, tool.run)).toBeVisible();
-
-    if (tool !== merge) {
-      await prepare(page, tool);
-    }
 
     await button(page, tool.run).click();
     await expect(button(page, tool.busy)).toBeDisabled();
@@ -208,7 +167,6 @@ for (const tool of [...singlePdfTools, merge]) {
   }) => {
     await mountTool(page, tool);
     await pick(page, tool, "one.pdf");
-    await prepare(page, tool);
     await button(page, tool.run).click();
     await expect(button(page, tool.busy)).toBeDisabled();
 
@@ -218,7 +176,6 @@ for (const tool of [...singlePdfTools, merge]) {
     await expect(results(page)).toHaveCount(0);
     await expect(summary(page)).toHaveText(selectedSummary(tool));
 
-    await prepare(page, tool);
     await button(page, tool.run).click();
     await finishOperation(page, 1);
     await expectResultOf(page, 1);
@@ -239,36 +196,27 @@ for (const tool of [...singlePdfTools, merge]) {
     await expect(page.getByText(/^Reading/)).toHaveCount(0);
     await expect(summary(page)).toHaveText(selectedSummary(tool));
   });
-
-  if (tool.change !== undefined) {
-    const change = tool.change;
-
-    test(`${tool.run}: a change during a run discards its result`, async ({
-      page,
-    }) => {
-      await mountTool(page, tool);
-      await pick(page, tool, "one.pdf");
-
-      if (tool === merge) {
-        await pick(page, tool, "two.pdf");
-        await expect(page.locator(".file-list__item")).toHaveCount(2);
-      }
-
-      await prepare(page, tool);
-      await button(page, tool.run).click();
-      await expect(button(page, tool.busy)).toBeDisabled();
-
-      await button(page, change).click();
-      await expect(button(page, tool.run)).toBeEnabled();
-      await finishOperation(page, 0);
-      await expect(results(page)).toHaveCount(0);
-
-      await button(page, tool.run).click();
-      await finishOperation(page, 1);
-      await expectResultOf(page, 1);
-    });
-  }
 }
+
+test("Merge PDFs: a change during a run discards its result", async ({
+  page,
+}) => {
+  await mountTool(page, merge);
+  await pick(page, merge, "one.pdf");
+  await pick(page, merge, "two.pdf");
+  await expect(page.locator(".file-list__item")).toHaveCount(2);
+  await button(page, merge.run).click();
+  await expect(button(page, merge.busy)).toBeDisabled();
+
+  await button(page, "Move one.pdf down").click();
+  await expect(button(page, merge.run)).toBeEnabled();
+  await finishOperation(page, 0);
+  await expect(results(page)).toHaveCount(0);
+
+  await button(page, merge.run).click();
+  await finishOperation(page, 1);
+  await expectResultOf(page, 1);
+});
 
 for (const tool of singlePdfTools) {
   test(`${tool.run}: an unsupported file does not leave the tool busy`, async ({
@@ -284,7 +232,6 @@ for (const tool of singlePdfTools) {
     await page.evaluate(() => (window as HarnessWindow).finishReading?.());
     await expect(page.getByText("No PDF selected yet.")).toBeVisible();
     await pick(page, tool, "two.pdf");
-    await prepare(page, tool);
     await button(page, tool.run).click();
     await expect(button(page, tool.busy)).toBeDisabled();
 

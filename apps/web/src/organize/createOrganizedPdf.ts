@@ -7,6 +7,8 @@ import type {
   PdfOrganizeResult,
 } from "@localfiles/pdf/organize";
 
+import { loadPdfEngine } from "./loadPdfEngine";
+
 export type OrganizedPdfRequest = Readonly<{
   file: File;
   pages: readonly PdfOrganizedPage[];
@@ -25,16 +27,16 @@ export type OrganizedPdfResponse =
  * Creates the new PDF away from the page, which stays usable meanwhile. Aborting
  * really stops the work and frees its memory, because it ends the worker.
  */
-export function createOrganizedPdf(
+export async function createOrganizedPdf(
   request: OrganizedPdfRequest,
   signal: AbortSignal,
 ): Promise<OrganizedPdf> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
+  const { OrganizeWorker } = await loadPdfEngine();
 
-    const worker = new Worker(new URL("./organizeWorker.ts", import.meta.url), {
-      type: "module",
-    });
+  signal.throwIfAborted();
+
+  return new Promise((resolve, reject) => {
+    const worker = new OrganizeWorker();
     const finish = () => {
       worker.terminate();
       signal.removeEventListener("abort", abort);

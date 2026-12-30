@@ -108,15 +108,33 @@ async function openToolFromMenu(page: Page, label: string): Promise<void> {
   await expect(page.getByText(`Current section: ${label}`)).toBeAttached();
 }
 
-const toolIds = [
-  "organize",
-  "split",
-  "merge",
-  "reorder",
-  "rotate",
-  "delete",
-  "metadata",
-];
+/** The pages that Organize Pages shows, without deleted ones. */
+function organizedPages(page: Page): Locator {
+  return page.locator("#organize [data-drag-page]");
+}
+
+/** Presses a button that a page shows while the pointer is over it. */
+async function changePage(
+  tool: Locator,
+  position: number,
+  name: string,
+): Promise<void> {
+  await tool
+    .locator("[data-drag-page]")
+    .nth(position - 1)
+    .hover();
+  await tool.getByRole("button", { exact: true, name }).click();
+}
+
+/** What a tool shows once it has created something, even if it is hidden. */
+function exportResult(tool: Locator): Locator {
+  return tool.locator('[aria-label="Export result"]');
+}
+
+/** The button of Organize Pages, which also says how many pages there will be. */
+const createPdf = /^Create PDF/;
+
+const toolIds = ["organize", "split", "merge", "metadata"];
 
 async function expectOnlyVisibleTool(
   page: Page,
@@ -149,9 +167,6 @@ test("one PDF leads to compatible tools and carries into them", async ({
   expect(await page.locator(".tool-option strong").allTextContents()).toEqual([
     "Organize Pages",
     "Split PDF",
-    "Reorder Pages",
-    "Rotate Pages",
-    "Delete Pages",
     "Remove Metadata",
   ]);
   await expect(
@@ -166,17 +181,17 @@ test("one PDF leads to compatible tools and carries into them", async ({
   await expect(page.getByText("3 files are ready to download.")).toBeVisible();
 
   // Switching keeps the original file, not the split results.
-  await openToolFromMenu(page, "Rotate Pages");
+  await openToolFromMenu(page, "Organize Pages");
   await expect(usingHeading(page, "report.pdf")).toBeFocused();
-  await expectOnlyVisibleTool(page, "rotate");
+  await expectOnlyVisibleTool(page, "organize");
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  await expect(page.locator("#rotate .file-list__item")).toHaveCount(3);
-  await page.getByRole("button", { name: "Rotate page 1 right" }).click();
-  await page.getByRole("button", { name: "Rotate Pages", exact: true }).click();
+  await expect(organizedPages(page)).toHaveCount(3);
+  await changePage(page.locator("#organize"), 1, "Rotate page 1 right");
+  await page.getByRole("button", { name: createPdf }).click();
 
   const downloadPromise = page.waitForEvent("download");
   await page
-    .locator("#rotate")
+    .locator("#organize")
     .getByRole("link", { name: "Download PDF" })
     .click();
   const downloadPath = await (await downloadPromise).path();
@@ -205,13 +220,10 @@ test("a one-page PDF is not offered tools that need more pages", async ({
   await expect(discoveryHeading(page, "this PDF")).toBeVisible();
   expect(await page.locator(".tool-option strong").allTextContents()).toEqual([
     "Organize Pages",
-    "Rotate Pages",
     "Remove Metadata",
   ]);
   await expect(
-    page.getByText(
-      "Split PDF, Reorder Pages and Delete Pages need a PDF with more than one page.",
-    ),
+    page.getByText("Split PDF needs a PDF with more than one page."),
   ).toBeVisible();
 });
 
@@ -264,11 +276,9 @@ test("several PDFs merge together or are used one at a time", async ({
   ]);
 
   // A tool that takes one PDF asks which, and does not show a tool until then.
-  await openToolFromMenu(page, "Delete Pages");
+  await openToolFromMenu(page, "Split PDF");
   await expect(
-    page.getByRole("heading", {
-      name: "Delete Pages works on one PDF at a time",
-    }),
+    page.getByRole("heading", { name: "Split PDF works on one PDF at a time" }),
   ).toBeFocused();
   await expectOnlyVisibleTool(page, undefined);
   await expect(
@@ -276,26 +286,23 @@ test("several PDFs merge together or are used one at a time", async ({
   ).toBeDisabled();
   await page.getByRole("button", { name: /^part-2\.pdf/ }).click();
   await expect(usingHeading(page, "part-2.pdf")).toBeFocused();
-  await expect(page.locator("#delete .file-list__item")).toHaveCount(2);
-  await page.getByRole("button", { name: "Delete page 1" }).click();
-  await page.getByRole("button", { name: "Delete Pages", exact: true }).click();
-  await expect(
-    page.locator("#delete").getByText("PDF Generated"),
-  ).toBeVisible();
 
   // The choice follows to the next tool; a different choice discards results.
-  await openToolFromMenu(page, "Reorder Pages");
+  const organized = exportResult(page.locator("#organize"));
+
+  await openToolFromMenu(page, "Organize Pages");
   await expect(usingHeading(page, "part-2.pdf")).toBeVisible();
-  await openToolFromMenu(page, "Delete Pages");
-  await expect(
-    page.locator("#delete").getByText("PDF Generated"),
-  ).toBeVisible();
+  await expect(organizedPages(page)).toHaveCount(2);
+  await changePage(page.locator("#organize"), 1, "Delete page 1");
+  await page.getByRole("button", { name: createPdf }).click();
+  await expect(organized).toBeVisible();
+  await openToolFromMenu(page, "Split PDF");
+  await openToolFromMenu(page, "Organize Pages");
+  await expect(organized).toBeVisible();
   await page.getByRole("button", { name: "Use a different PDF" }).click();
   await page.getByRole("button", { name: /^part-1\.pdf/ }).click();
-  await expect(page.locator("#delete .file-list__item")).toHaveCount(3);
-  await expect(page.locator("#delete").getByText("PDF Generated")).toHaveCount(
-    0,
-  );
+  await expect(organizedPages(page)).toHaveCount(3);
+  await expect(organized).toHaveCount(0);
 
   await openToolFromMenu(page, "Merge PDF");
   await expect(mergeNames).toHaveText([
@@ -378,13 +385,13 @@ test("files can be dropped anywhere on the landing area or open view", async ({
   await expect(discoveryHeading(page, "this PDF")).toBeVisible();
   await expect(page).toHaveURL(/#home$/);
 
-  await toolOption(page, "Rotate Pages").click();
-  await dropFiles(page, "#rotate .file-list__item >> nth=0", [
+  await toolOption(page, "Organize Pages").click();
+  await dropFiles(page, "#organize [data-drag-page] >> nth=0", [
     pdf("second.pdf", 2),
   ]);
   await expect(
     page.getByRole("heading", {
-      name: "Rotate Pages works on one PDF at a time",
+      name: "Organize Pages works on one PDF at a time",
     }),
   ).toBeVisible();
   await expect(page.locator(".app-shell--drag-active")).toHaveCount(0);
@@ -393,12 +400,12 @@ test("files can be dropped anywhere on the landing area or open view", async ({
 test("dropping a file on a tool's own picker skips discovery", async ({
   page,
 }) => {
-  await page.goto("/#rotate");
-  await expectOnlyVisibleTool(page, "rotate");
-  await dropFiles(page, "#rotate .drop-zone", [pdf("direct.pdf", 2)]);
+  await page.goto("/#organize");
+  await expectOnlyVisibleTool(page, "organize");
+  await dropFiles(page, "#organize .drop-zone", [pdf("direct.pdf", 2)]);
 
   await expect(page.getByText("direct.pdf, 2 pages.")).toBeVisible();
-  await expect(page.locator("#rotate .file-list__item")).toHaveCount(2);
+  await expect(organizedPages(page)).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Reset tool" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Clear files" })).toBeEnabled();
 });
@@ -416,10 +423,10 @@ test("files chosen in a tool's own picker follow to other tools", async ({
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
   ).toBeVisible();
 
-  await openToolFromMenu(page, "Rotate Pages");
+  await openToolFromMenu(page, "Organize Pages");
   await page.getByRole("button", { name: /^b\.pdf/ }).click();
   await expect(usingHeading(page, "b.pdf")).toBeFocused();
-  await expect(page.locator("#rotate .file-list__item")).toHaveCount(3);
+  await expect(organizedPages(page)).toHaveCount(3);
 
   // The first tool keeps its order and result, and each file appears once.
   await openToolFromMenu(page, "Merge PDF");
@@ -483,28 +490,30 @@ test("a slow file joins the selection without replacing a newer one", async ({
   await holdSlowFiles(page);
   await page.goto("/#split");
   await page.locator("#split-file-input").setInputFiles(pdf("slow.pdf", 5));
-  await openToolFromMenu(page, "Rotate Pages");
+  await openToolFromMenu(page, "Organize Pages");
 
   // The slow file is on its way, but does not keep the user from picking one.
   await expect(
     page.getByText("Opening your files on this device..."),
   ).toBeVisible();
-  await expect(page.locator("#rotate .drop-zone")).toBeVisible();
-  await page.locator("#rotate-file-input").setInputFiles(pdf("newer.pdf", 2));
+  await expect(page.locator("#organize .drop-zone")).toBeVisible();
+  await page.locator("#organize-file-input").setInputFiles(pdf("newer.pdf", 2));
   await expect(usingHeading(page, "newer.pdf")).toBeVisible();
-  await page.getByRole("button", { name: "Rotate page 1 right" }).click();
-  await page.getByRole("button", { name: "Rotate Pages", exact: true }).click();
+  await changePage(page.locator("#organize"), 1, "Rotate page 1 right");
+  await page.getByRole("button", { name: createPdf }).click();
 
   const result = page
-    .locator("#rotate")
+    .locator("#organize")
     .getByRole("link", { name: "Download PDF" });
 
   await expect(result).toBeVisible();
   await releaseFile(page, "slow.pdf");
   await expect(usingHeading(page, "newer.pdf")).toBeVisible();
   await expect(result).toBeVisible();
-  await expect(page.locator("#rotate .file-list__item")).toHaveCount(2);
-  await expect(page.getByText("Rotation 90 degrees")).toBeVisible();
+  await expect(organizedPages(page)).toHaveCount(2);
+  await expect(
+    page.getByRole("button", { name: "Page 1, rotated right" }),
+  ).toBeVisible();
 
   await page.getByRole("link", { name: "LocalFiles.org" }).click();
   await expect(page.locator(".workspace-files__name")).toHaveText([
@@ -519,8 +528,10 @@ test("a picked PDF is used even if an older one opens first", async ({
   await holdSlowFiles(page);
   await page.goto("/#split");
   await page.locator("#split-file-input").setInputFiles(pdf("slow-1.pdf", 5));
-  await openToolFromMenu(page, "Rotate Pages");
-  await page.locator("#rotate-file-input").setInputFiles(pdf("slow-2.pdf", 2));
+  await openToolFromMenu(page, "Organize Pages");
+  await page
+    .locator("#organize-file-input")
+    .setInputFiles(pdf("slow-2.pdf", 2));
 
   await releaseFile(page, "slow-1.pdf");
   await expect(usingHeading(page, "slow-1.pdf")).toHaveCount(0);
@@ -528,7 +539,7 @@ test("a picked PDF is used even if an older one opens first", async ({
 
   await releaseFile(page, "slow-2.pdf");
   await expect(usingHeading(page, "slow-2.pdf")).toBeVisible();
-  await expect(page.locator("#rotate .file-list__item")).toHaveCount(2);
+  await expect(organizedPages(page)).toHaveCount(2);
 });
 
 test("files cleared while they are opening do not come back", async ({
@@ -544,7 +555,7 @@ test("files cleared while they are opening do not come back", async ({
   await releaseFile(page, "slow.pdf");
   await expect(page.locator(".landing")).toBeVisible();
 
-  for (const label of ["Rotate Pages", "Split PDF"]) {
+  for (const label of ["Organize Pages", "Split PDF"]) {
     await openToolFromMenu(page, label);
     await expect(
       page.getByText("No PDF selected yet.").filter({ visible: true }),
@@ -563,7 +574,7 @@ test("a file replaced or cleared while it is opening does not come back", async 
   const splitInput = page.locator("#split-file-input");
 
   await splitInput.setInputFiles(pdf("slow-1.pdf", 5));
-  await openToolFromMenu(page, "Rotate Pages");
+  await openToolFromMenu(page, "Organize Pages");
   await openToolFromMenu(page, "Split PDF");
   await page.getByRole("button", { name: "Clear files" }).click();
   await releaseFile(page, "slow-1.pdf");
@@ -572,7 +583,7 @@ test("a file replaced or cleared while it is opening does not come back", async 
   await expect(page.locator(".carried-files")).toHaveCount(0);
 
   await splitInput.setInputFiles(pdf("slow-2.pdf", 5));
-  await openToolFromMenu(page, "Rotate Pages");
+  await openToolFromMenu(page, "Organize Pages");
   await openToolFromMenu(page, "Split PDF");
   await splitInput.setInputFiles(pdf("instead.pdf", 2));
   await expect(usingHeading(page, "instead.pdf")).toBeVisible();
@@ -589,12 +600,12 @@ test("a damaged pick is still explained once a slow file takes over", async ({
   await holdSlowFiles(page);
   await page.goto("/#split");
   await page.locator("#split-file-input").setInputFiles(pdf("slow.pdf", 5));
-  await openToolFromMenu(page, "Rotate Pages");
-  await page.locator("#rotate-file-input").setInputFiles({
+  await openToolFromMenu(page, "Organize Pages");
+  await page.locator("#organize-file-input").setInputFiles({
     ...pdf("broken.pdf", 1),
     buffer: Buffer.from("%PDF-1.4 broken"),
   });
-  await expect(page.locator("#rotate").getByRole("alert")).toContainText(
+  await expect(page.locator("#organize").getByRole("alert")).toContainText(
     "broken.pdf",
   );
   await releaseFile(page, "slow.pdf");
@@ -663,32 +674,25 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
   await chooseFiles(page, [pdf("a.pdf", 150), pdf("b.pdf", 2)]);
   await expect(discoveryHeading(page, "these 2 PDFs")).toBeVisible();
 
-  for (const [id, label, change] of [
-    ["rotate", "Rotate Pages", "Rotate page 1 right"],
-    ["delete", "Delete Pages", "Delete page 1"],
-    ["reorder", "Reorder Pages", "Move page 2 up"],
+  for (const [id, label] of [
+    ["split", "Split PDF"],
+    ["metadata", "Remove Metadata"],
   ] as const) {
     const run = page.locator(`#${id} .merge-actions button`).first();
-    const rows = page.locator(`#${id} .file-list__item`);
-    const changeButton = page.getByRole("button", {
-      name: change,
-      exact: true,
-    });
     const otherFile = page.getByRole("button", { name: "Use a different PDF" });
-    const result = page
-      .locator(`#${id}`)
-      .getByRole("region", { name: "Export result" });
+    const result = exportResult(page.locator(`#${id}`));
 
     await openToolFromMenu(page, label);
 
     // The choice made in the previous tool is still in use.
-    if (id !== "rotate") {
+    if (id !== "split") {
       await otherFile.click();
     }
 
     await page.getByRole("button", { name: /^a\.pdf/ }).click();
-    await expect(rows).toHaveCount(150);
-    await changeButton.click();
+    await expect(usingHeading(page, "a.pdf")).toBeVisible();
+    await expect(page.getByText(/^Reading PDF/)).toHaveCount(0);
+    await expect(run).toBeEnabled();
     await holdRuns(true);
     await run.click();
     await expect(run).toBeDisabled();
@@ -696,8 +700,6 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
     await otherFile.click();
     await page.getByRole("button", { name: /^b\.pdf/ }).click();
     await holdRuns(false);
-    await expect(rows).toHaveCount(2);
-    await changeButton.click();
     await expect(run).toHaveText(label);
     await expect(result).toHaveCount(0);
     await run.click();
@@ -718,7 +720,7 @@ test("clearing files releases them from every tool", async ({ page }) => {
   await expectOnlyVisibleTool(page, undefined);
   await expect(page.locator(".landing h1")).toBeFocused();
   await expect(page.getByText("private.pdf")).toHaveCount(0);
-  await expect(page.getByText("No PDF selected yet.")).toHaveCount(6);
+  await expect(page.getByText("No PDF selected yet.")).toHaveCount(3);
   await expect(page.getByRole("region", { name: "Export result" })).toHaveCount(
     0,
   );
@@ -727,7 +729,7 @@ test("clearing files releases them from every tool", async ({ page }) => {
 type ToolScenario = Readonly<{
   id: string;
   label: string;
-  run: string;
+  run: string | RegExp;
   /** Changes a setting, so that the tool no longer has its defaults. */
   change: (tool: Locator) => Promise<void>;
   expectDefaults: (tool: Locator) => Promise<void>;
@@ -763,35 +765,13 @@ const toolScenarios: readonly ToolScenario[] = [
       ]),
   },
   {
-    id: "reorder",
-    label: "Reorder Pages",
-    run: "Reorder Pages",
-    change: (tool) =>
-      tool.getByRole("button", { name: "Move page 2 up" }).click(),
+    id: "organize",
+    label: "Organize Pages",
+    run: createPdf,
+    change: (tool) => changePage(tool, 1, "Delete page 1"),
     expectDefaults: (tool) =>
-      expect(tool.locator(".file-list__item strong")).toHaveText([
-        "Page 1",
-        "Page 2",
-        "Page 3",
-      ]),
-  },
-  {
-    id: "rotate",
-    label: "Rotate Pages",
-    run: "Rotate Pages",
-    change: (tool) =>
-      tool.getByRole("button", { name: "Rotate page 1 right" }).click(),
-    expectDefaults: (tool) =>
-      expect(tool.getByText("Rotation 0 degrees")).toHaveCount(3),
-  },
-  {
-    id: "delete",
-    label: "Delete Pages",
-    run: "Delete Pages",
-    change: (tool) =>
-      tool.getByRole("button", { name: "Delete page 1", exact: true }).click(),
-    expectDefaults: (tool) =>
-      expect(tool.getByText("Kept in output")).toHaveCount(3),
+      // Also when the tool is not in view.
+      expect(tool.locator("[data-drag-page]")).toHaveCount(3),
   },
   {
     id: "metadata",
@@ -823,10 +803,6 @@ async function openToolWithFiles(
   }
 }
 
-function exportResult(tool: Locator): Locator {
-  return tool.locator(".export-result-panel");
-}
-
 /** Checks that no tool has files, settings or results left. */
 async function expectFreshSession(page: Page): Promise<void> {
   await expect(page.locator(".landing h1")).toBeFocused();
@@ -835,7 +811,7 @@ async function expectFreshSession(page: Page): Promise<void> {
   await expect(page.locator(".carried-files, .workspace")).toHaveCount(0);
   await expect(page.locator(".file-list__item")).toHaveCount(0);
   await expect(exportResult(page.locator("main"))).toHaveCount(0);
-  await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(7);
+  await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(4);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await toolScenarios[0].expectDefaults(page.locator("#split"));
 }
@@ -873,7 +849,10 @@ for (const scenario of toolScenarios) {
       );
 
       // Another tool's work survives a reset here.
-      const other = toolScenarios[id === "rotate" ? 4 : 3];
+      const other = toolScenarios.find(
+        (candidate) =>
+          candidate.id === (id === "organize" ? "split" : "organize"),
+      )!;
       const otherTool = page.locator(`#${other.id}`);
 
       await openToolFromMenu(page, other.label);
@@ -928,46 +907,49 @@ for (const scenario of toolScenarios) {
     });
   }
 
-  test(`${scenario.label}: files cleared during a run do not come back`, async ({
-    page,
-  }) => {
-    const { id, label, run } = scenario;
-    const tool = page.locator(`#${id}`);
-    const holdRuns = await prepareToHoldRuns(page);
+  // Organize Pages works in the background, which its own tests cover.
+  if (scenario.id !== "organize") {
+    test(`${scenario.label}: files cleared during a run do not come back`, async ({
+      page,
+    }) => {
+      const { id, label, run } = scenario;
+      const tool = page.locator(`#${id}`);
+      const holdRuns = await prepareToHoldRuns(page);
 
-    await page.goto("/");
-    await chooseFiles(page, [
-      pdf("a.pdf", 150),
-      ...(id === "merge" ? [pdf("b.pdf", 150)] : []),
-    ]);
-    await toolOption(page, label).click();
+      await page.goto("/");
+      await chooseFiles(page, [
+        pdf("a.pdf", 150),
+        ...(id === "merge" ? [pdf("b.pdf", 150)] : []),
+      ]);
+      await toolOption(page, label).click();
 
-    if (id !== "metadata") {
-      await expect(
-        tool.getByRole("button", { name: run, exact: true }),
-      ).toBeVisible();
-      await scenario.change(tool);
-    }
+      if (id !== "metadata") {
+        await expect(
+          tool.getByRole("button", { name: run, exact: true }),
+        ).toBeVisible();
+        await scenario.change(tool);
+      }
 
-    const runButton = tool.locator(".merge-actions button").first();
+      const runButton = tool.locator(".merge-actions button").first();
 
-    await expect(runButton).toBeEnabled();
-    await holdRuns(true);
-    await runButton.click();
-    await expect(runButton).toHaveText(/ing\.\.\.$/);
-    await page.getByRole("button", { name: "Clear files" }).click();
-    await expectFreshSession(page);
+      await expect(runButton).toBeEnabled();
+      await holdRuns(true);
+      await runButton.click();
+      await expect(runButton).toHaveText(/ing\.\.\.$/);
+      await page.getByRole("button", { name: "Clear files" }).click();
+      await expectFreshSession(page);
 
-    // Files chosen before the old run ends are not affected by it either.
-    await holdRuns(false);
-    await chooseFiles(page, [pdf("new.pdf", 2), pdf("other.pdf", 2)]);
-    await page.waitForTimeout(300);
-    await expect(page.locator(".workspace-files__name")).toHaveText([
-      "new.pdf",
-      "other.pdf",
-    ]);
-    await expect(exportResult(page.locator("main"))).toHaveCount(0);
-  });
+      // Files chosen before the old run ends are not affected by it either.
+      await holdRuns(false);
+      await chooseFiles(page, [pdf("new.pdf", 2), pdf("other.pdf", 2)]);
+      await page.waitForTimeout(300);
+      await expect(page.locator(".workspace-files__name")).toHaveText([
+        "new.pdf",
+        "other.pdf",
+      ]);
+      await expect(exportResult(page.locator("main"))).toHaveCount(0);
+    });
+  }
 
   test(`${scenario.label}: files cleared while opening do not come back`, async ({
     page,

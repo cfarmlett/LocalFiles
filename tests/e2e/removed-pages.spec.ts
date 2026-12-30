@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "playwright/test";
+import { expect, test, type Locator, type Page } from "playwright/test";
 import { readFile } from "node:fs/promises";
 
 /**
@@ -72,6 +72,19 @@ function findContent(bytes: Buffer): string[] {
   ].sort();
 }
 
+/** Presses a button that a page shows while the pointer is over it. */
+async function changePage(
+  tool: Locator,
+  position: number,
+  name: string,
+): Promise<void> {
+  await tool
+    .locator("[data-drag-page]")
+    .nth(position - 1)
+    .hover();
+  await tool.getByRole("button", { exact: true, name }).click();
+}
+
 async function download(page: Page, click: () => Promise<void>) {
   const downloadPromise = page.waitForEvent("download");
 
@@ -101,27 +114,48 @@ function readZip(zip: Buffer): Record<string, Buffer> {
   return entries;
 }
 
-test("Delete Pages leaves nothing of a deleted page in the file", async ({
+test("Organize Pages leaves nothing of a deleted page in the file", async ({
   page,
 }) => {
-  await page.goto("/#delete");
+  await page.goto("/#organize");
 
-  const tool = page.locator("#delete");
+  const tool = page.locator("#organize");
+  const create = tool.getByRole("button", { name: /^Create PDF/ });
+  const downloadLink = tool.getByRole("link", { name: "Download PDF" });
+  const createAndDownload = async () => {
+    await create.click();
 
-  await tool.locator("#delete-file-input").setInputFiles(linkedPdf);
-  await tool.getByRole("button", { name: "Delete page 2" }).click();
-  await tool.getByRole("button", { exact: true, name: "Delete Pages" }).click();
+    const { bytes } = await download(page, () => downloadLink.click());
 
-  const { bytes } = await download(page, () =>
-    tool.getByRole("link", { name: "Download PDF" }).click(),
-  );
+    return findContent(bytes);
+  };
+
+  await tool.locator("#organize-file-input").setInputFiles(linkedPdf);
+
+  // Deleted first, so that everything else happens around the placeholder.
+  await changePage(tool, 2, "Delete page 2");
+  await changePage(tool, 2, "Rotate page 2 left");
+  await tool.getByRole("button", { name: /^Page 2, was page 3/ }).click();
+  await tool.getByRole("button", { name: "Move earlier" }).click();
 
   expect(findContent(linkedPdf.buffer)).toHaveLength(6);
-  expect(findContent(bytes)).toEqual([
+  expect(await createAndDownload()).toEqual([
     "picture-1",
     "picture-3",
     "text-1",
     "text-3",
+  ]);
+
+  // A page that is restored is complete, and one deleted instead is gone.
+  await tool
+    .getByRole("button", { name: "Restore deleted page, was page 2" })
+    .click();
+  await changePage(tool, 1, "Delete page 1");
+  expect(await createAndDownload()).toEqual([
+    "picture-1",
+    "picture-2",
+    "text-1",
+    "text-2",
   ]);
 });
 
@@ -158,37 +192,42 @@ test("Split PDF puts only its own pages in each file and in the ZIP", async ({
   }
 });
 
-test("Delete Pages gives no file if deleted content might stay in it", async ({
+test("Organize Pages gives no file if deleted content might stay in it", async ({
   page,
 }) => {
-  await page.goto("/#delete");
+  await page.goto("/#organize");
 
-  const tool = page.locator("#delete");
-  const deletePages = tool.getByRole("button", {
-    exact: true,
-    name: "Delete Pages",
-  });
+  const tool = page.locator("#organize");
+  const create = tool.getByRole("button", { name: /^Create PDF/ });
   const downloadLink = tool.getByRole("link", { name: /Download|Open/ });
 
-  await tool.locator("#delete-file-input").setInputFiles(inseparablePdf);
+  await tool.locator("#organize-file-input").setInputFiles(inseparablePdf);
 
   // Without page 1, the others can be separated.
-  await tool.getByRole("button", { name: "Delete page 1" }).click();
-  await deletePages.click();
+  await changePage(tool, 1, "Delete page 1");
+  await create.click();
   await expect(downloadLink).toHaveCount(2);
 
-  await tool.getByRole("button", { name: "Restore page 1" }).click();
-  await tool.getByRole("button", { name: "Delete page 2" }).click();
-  await deletePages.click();
+  await tool
+    .getByRole("button", { name: "Restore deleted page, was page 1" })
+    .click();
+  await changePage(tool, 2, "Delete page 2");
+  await create.click();
 
   await expect(tool.getByRole("alert")).toContainText(
-    "We couldn't safely remove the selected pages from this PDF",
+    "We couldn't safely remove the deleted pages from this PDF",
   );
   await expect(tool.getByRole("alert")).toContainText(
     "No output file was created.",
   );
   await expect(downloadLink).toHaveCount(0);
-  await expect(deletePages).toBeEnabled();
+  await expect(create).toBeEnabled();
+
+  // Nothing has to be separated if every page stays.
+  await tool.getByRole("button", { name: "Undo" }).click();
+  await expect(tool.getByRole("alert")).toHaveCount(0);
+  await create.click();
+  await expect(downloadLink).toHaveCount(2);
 });
 
 test("Split PDF gives no files or ZIP if one of them might hold other pages", async ({

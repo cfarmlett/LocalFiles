@@ -5,6 +5,7 @@ import type {
   OrganizedPdfRequest,
   OrganizedPdfResponse,
 } from "./createOrganizedPdf";
+import { readSourceFile } from "./readSourceFile";
 
 function respond(response: OrganizedPdfResponse): void {
   globalThis.postMessage(response);
@@ -13,7 +14,7 @@ function respond(response: OrganizedPdfResponse): void {
 globalThis.onmessage = async ({ data }: MessageEvent<OrganizedPdfRequest>) => {
   try {
     const { document, ...losses } = await organizePages({
-      document: new Uint8Array(await data.file.arrayBuffer()),
+      document: await readSourceFile(data.file),
       pages: data.pages,
       sourcePageCount: data.sourcePageCount,
     });
@@ -30,11 +31,7 @@ globalThis.onmessage = async ({ data }: MessageEvent<OrganizedPdfRequest>) => {
         ? { code: error.code, message: error.message }
         : {
             code: "processing-failed",
-            // Reading fails if the file was changed or moved after it was picked.
-            message:
-              error instanceof DOMException
-                ? "The original file could not be read again. Choose it once more."
-                : "The new PDF could not be created.",
+            message: "The new PDF could not be created.",
           },
     );
   }

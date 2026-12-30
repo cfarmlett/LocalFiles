@@ -6,8 +6,8 @@ import {
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
-import rendererUrl from "pdfjs-dist/legacy/build/pdf.renderer.min.mjs?url";
-import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import rendererCode from "pdfjs-dist/legacy/build/pdf.renderer.min.mjs?raw";
+import workerCode from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw";
 import dingbatsFont from "pdfjs-dist/standard_fonts/FoxitDingbats.pfb?url&inline";
 import symbolFont from "pdfjs-dist/standard_fonts/FoxitSymbol.pfb?url&inline";
 import jbig2Wasm from "pdfjs-dist/wasm/jbig2.wasm?url&inline";
@@ -24,6 +24,10 @@ export type RenderPageOptions = Readonly<{
 /** Pictures of the pages of one PDF, drawn in this browser. */
 export interface PdfPreview {
   readonly pageCount: number;
+  /** Whether it has a digital signature, as far as PDF.js can tell. */
+  readonly isSigned: boolean;
+  /** Whether its first page has tags for assistive technology. */
+  readonly isTagged: boolean;
   /** Draws a page as the document shows it, including its own rotation. */
   renderPage(
     pageNumber: number,
@@ -33,13 +37,12 @@ export interface PdfPreview {
   destroy(): Promise<void>;
 }
 
-GlobalWorkerOptions.workerSrc = workerUrl;
-GlobalWorkerOptions.rendererSrc = rendererUrl;
+// All of PDF.js comes with this module, so nothing is requested once a document
+// is open: no request can depend on it, and a lost connection does not matter.
+GlobalWorkerOptions.workerSrc = createScriptUrl(workerCode);
+GlobalWorkerOptions.rendererSrc = createScriptUrl(rendererCode);
 
-/**
- * PDF.js asks for these by name when a document needs them. They come with this
- * module so that no request ever depends on what is in a document.
- */
+/** What PDF.js asks for by name when a document needs it. */
 const bundledData: Readonly<Record<string, string>> = {
   "FoxitDingbats.pfb": dingbatsFont,
   "FoxitSymbol.pfb": symbolFont,
@@ -86,9 +89,15 @@ export async function openPdfPreview(
     }
 
     await assertNotEncrypted(pdf);
+
+    const [isSigned, isTagged] = await Promise.all([
+      hasSignature(pdf),
+      hasTags(pdf),
+    ]);
+
     signal.throwIfAborted();
 
-    return createPreview(pdf, loadingTask);
+    return createPreview(pdf, loadingTask, { isSigned, isTagged });
   } catch (error) {
     void loadingTask.destroy();
     signal.throwIfAborted();
@@ -101,8 +110,10 @@ export async function openPdfPreview(
 function createPreview(
   pdf: PDFDocumentProxy,
   loadingTask: PDFDocumentLoadingTask,
+  features: Pick<PdfPreview, "isSigned" | "isTagged">,
 ): PdfPreview {
   return {
+    ...features,
     pageCount: pdf.numPages,
     async renderPage(pageNumber, { maxSide, signal }) {
       const page = await pdf.getPage(pageNumber);
@@ -154,6 +165,30 @@ async function assertNotEncrypted(pdf: PDFDocumentProxy): Promise<void> {
   if ((await pdf.getPermissions()) !== null) {
     throw createEncryptedError();
   }
+}
+
+// These only decide which notes are shown early. What was lost is known once the
+// new PDF is there, so a damaged part of the document is no reason to refuse it.
+function hasSignature(pdf: PDFDocumentProxy): Promise<boolean> {
+  return pdf.getSignatures().then(
+    (signatures) => signatures !== null,
+    () => false,
+  );
+}
+
+async function hasTags(pdf: PDFDocumentProxy): Promise<boolean> {
+  try {
+    const page = await pdf.getPage(1);
+
+    // Null, contrary to its type, if the page has none.
+    return Boolean(await page.getStructTree());
+  } catch {
+    return false;
+  }
+}
+
+function createScriptUrl(code: string): string {
+  return URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
 }
 
 function toProcessingError(error: unknown): PdfProcessingError {

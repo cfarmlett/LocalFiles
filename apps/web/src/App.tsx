@@ -400,6 +400,7 @@ export function App() {
           <a href="https://github.com/cfarmlett/LocalFiles/blob/main/LICENSE">
             Apache 2.0 license
           </a>
+          <a href="/third-party-licenses.txt">Third-party licenses</a>
           <a href="https://github.com/cfarmlett/LocalFiles/blob/main/PRIVACY.md">
             Privacy details
           </a>

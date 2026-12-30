@@ -10,6 +10,14 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.organize-note {
+  background: #ffffff;
+  border-left: 4px solid #5d6f82;
+  color: #2f3a45;
+  margin: 0;
+  padding: 10px 14px;
+}
+
 .page-grid {
   list-style: none;
   margin: 0;
@@ -311,6 +319,10 @@
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.organize-bar__message--problem {
+  color: #7b2c22;
 }
 
 .organize-bar__link {
