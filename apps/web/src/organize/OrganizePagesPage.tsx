@@ -287,7 +287,7 @@ export function OrganizePagesPage({
     creation.current = controller;
 
     try {
-      const pdf = await createPdf(
+      const { pdf } = await createPdf(
         {
           file: openedFile.file,
           pages: toOrganizedPages(session.present),

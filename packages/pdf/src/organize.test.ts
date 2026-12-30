@@ -47,7 +47,7 @@ async function organize(
 ) {
   const document = await source.save({ useObjectStreams: false });
   const original = document.slice();
-  const bytes = await organizePages({
+  const result = await organizePages({
     document,
     pages,
     sourcePageCount: source.getPageCount(),
@@ -56,8 +56,9 @@ async function organize(
   // The user's own bytes are never written to.
   expect(document).toEqual(original);
 
-  const output = await PDFDocument.load(bytes, { updateMetadata: false });
-
+  const output = await PDFDocument.load(result.document, {
+    updateMetadata: false,
+  });
   const objects = new Map(output.context.enumerateIndirectObjects());
 
   for (const object of objects.values()) {
@@ -135,11 +136,17 @@ describe("organizePages", () => {
     );
 
     const bookmark = context.register(
-      context.obj({ A: { D: [source.getPage(1).ref, "Fit"], S: "GoTo" } }),
+      context.obj({
+        A: { D: [source.getPage(1).ref, "Fit"], S: "GoTo" },
+        Title: "Bookmark",
+      }),
     );
 
     source.getPage(0).node.set(PDFName.of("Annots"), context.obj([link]));
-    source.catalog.set(PDFName.of("Outlines"), bookmark);
+    source.catalog.set(
+      PDFName.of("Outlines"),
+      context.obj({ First: bookmark, Last: bookmark }),
+    );
 
     const { output, plain } = await organize(source, uprightPages([1, 3]));
 
@@ -187,9 +194,14 @@ describe("organizePages", () => {
     const target = source.getPage(2).ref;
 
     source.setTitle("Report");
+
+    const bookmark = context.register(
+      context.obj({ Dest: [target, "Fit"], Title: "Bookmark" }),
+    );
+
     catalog.set(
       PDFName.of("Outlines"),
-      context.register(context.obj({ Dest: [target, "Fit"] })),
+      context.obj({ First: bookmark, Last: bookmark }),
     );
     catalog.set(
       PDFName.of("PageLabels"),
@@ -197,10 +209,12 @@ describe("organizePages", () => {
     );
 
     const { output } = await organize(source, uprightPages([3, 1, 2]));
-    const outlines = output.catalog.lookup(PDFName.of("Outlines"), PDFDict);
+    const movedBookmark = output.catalog
+      .lookup(PDFName.of("Outlines"), PDFDict)
+      .lookup(PDFName.of("First"), PDFDict);
 
     expect(output.getTitle()).toBe("Report");
-    expect(outlines.lookup(PDFName.of("Dest"), PDFArray).get(0)).toBe(
+    expect(movedBookmark.lookup(PDFName.of("Dest"), PDFArray).get(0)).toBe(
       output.getPage(0).ref,
     );
     expect(output.catalog.has(PDFName.of("PageLabels"))).toBe(false);
@@ -237,14 +251,19 @@ describe("organizePages", () => {
       { pageNumber: 1, turn: 90 },
       { pageNumber: 4, turn: 0 },
     ]);
+    const all = await organize(source, uprightPages([4, 1, 2, 3]));
+    const describePages = (pdf: PDFDocument) =>
+      pdf.getPages().map((page) => [page.getWidth(), page.getRotation().angle]);
 
-    expect(
-      output
-        .getPages()
-        .map((page) => [page.getWidth(), page.getRotation().angle]),
-    ).toEqual([
+    expect(describePages(output)).toEqual([
       [501, 180],
       [500, 180],
+      [501, 180],
+    ]);
+    expect(describePages(all.output)).toEqual([
+      [501, 180],
+      [500, 90],
+      [500, 90],
       [501, 180],
     ]);
   });
@@ -257,21 +276,35 @@ describe("organizePages", () => {
     root.set(PDFName.of("Count"), PDFNumber.of(3));
 
     const document = await source.save({ useObjectStreams: false });
-    const output = await PDFDocument.load(
-      await organizePages({
-        document,
-        pages: [
-          { pageNumber: 3, turn: 90 },
-          { pageNumber: 1, turn: 0 },
-        ],
-        sourcePageCount: 3,
-      }),
-    );
 
-    expect(widths(output)).toEqual([1, 1]);
-    expect(output.getPages().map((page) => page.getRotation().angle)).toEqual([
-      90, 0,
-    ]);
+    // Once with a page deleted, and once with all of them kept.
+    for (const [pages, expectedWidths, rotations] of [
+      [
+        [3, 1],
+        [1, 1],
+        [90, 0],
+      ],
+      [
+        [3, 1, 2],
+        [1, 1, 2],
+        [90, 0, 0],
+      ],
+    ]) {
+      const result = await organizePages({
+        document,
+        pages: pages.map((pageNumber) => ({
+          pageNumber,
+          turn: pageNumber === 3 ? 90 : 0,
+        })),
+        sourcePageCount: 3,
+      });
+      const output = await PDFDocument.load(result.document);
+
+      expect(widths(output)).toEqual(expectedWidths);
+      expect(output.getPages().map((page) => page.getRotation().angle)).toEqual(
+        rotations,
+      );
+    }
   });
 
   it("shows a page with an invalid rotation as viewers do", async () => {

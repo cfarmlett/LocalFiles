@@ -12,14 +12,15 @@ function respond(response: OrganizedPdfResponse): void {
 
 globalThis.onmessage = async ({ data }: MessageEvent<OrganizedPdfRequest>) => {
   try {
-    const bytes = await organizePages({
+    const { document, ...losses } = await organizePages({
       document: new Uint8Array(await data.file.arrayBuffer()),
       pages: data.pages,
       sourcePageCount: data.sourcePageCount,
     });
 
     respond({
-      pdf: new Blob([bytes as Uint8Array<ArrayBuffer>], {
+      ...losses,
+      pdf: new Blob([document as Uint8Array<ArrayBuffer>], {
         type: "application/pdf",
       }),
     });

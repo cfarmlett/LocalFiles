@@ -2,11 +2,9 @@ import {
   PDFArray,
   PDFDict,
   PDFName,
-  PDFNull,
   PDFNumber,
   PDFPageTree,
   PDFRef,
-  PDFStream,
   ParseSpeeds,
   type PDFContext,
   type PDFDocument,
@@ -14,11 +12,9 @@ import {
   type PDFPageLeaf,
 } from "pdf-lib";
 
-import {
-  PdfProcessingError,
-  assertDocumentBytes,
-  loadPdfDocument,
-} from "./index";
+import { PdfProcessingError } from "./errors";
+import { extractDocument } from "./extractPages";
+import { assertDocumentBytes, loadPdfDocument } from "./index";
 
 /** Clockwise, and relative to how the page is shown in the source document. */
 export type PdfQuarterTurn = 0 | 90 | 180 | 270;
@@ -40,82 +36,64 @@ export type PdfOrganizeRequest = Readonly<{
   pages: readonly PdfOrganizedPage[];
 }>;
 
-type SourcePage = Readonly<{ ref: PDFRef; node: PDFPageLeaf }>;
+export type PdfOrganizeResult = Readonly<{
+  document: Uint8Array;
+  /** The source is digitally signed. No signature is valid in a new document. */
+  hasBrokenSignature: boolean;
+  /** The source has tags for assistive technology, and the new document not. */
+  hasLostTags: boolean;
+}>;
 
-/** Entries that say which page a bookmark, link, or document opens. */
-const targetEntries = new Set(["A", "Dest", "OpenAction"]);
 const inheritedPageEntries = ["Resources", "MediaBox", "CropBox", "Rotate"];
 
 /**
  * Creates one document with the given pages, order, and rotation.
  *
- * It edits a parsed copy of the source instead of copying pages into an empty
- * document, so bookmarks, form fields, links, and document properties survive.
- * Content that only the deleted pages used is left out of the file.
+ * If every page is kept, it edits a parsed copy of the source, so that nothing
+ * else changes. If pages are deleted, it creates a new document in the same way as
+ * splitting does, because an edited copy could still contain what they show.
  */
 export async function organizePages(
   request: PdfOrganizeRequest,
-): Promise<Uint8Array> {
+): Promise<PdfOrganizeResult> {
   assertDocumentBytes(request.document);
 
-  const pdf = await loadPdfDocument(request.document, ParseSpeeds.Fastest);
-  const sourcePages = getSourcePages(pdf);
+  const source = await loadPdfDocument(request.document, ParseSpeeds.Fastest);
+  const pageCount = source.getPageCount();
 
-  if (sourcePages.length !== request.sourcePageCount) {
+  if (pageCount !== request.sourcePageCount) {
     throw new PdfProcessingError(
       "invalid-document",
       "The pages of this PDF could not be identified reliably.",
     );
   }
 
-  assertOrganizedPages(request.pages, sourcePages.length);
+  assertOrganizedPages(request.pages, pageCount);
 
-  for (const { pageNumber, turn } of request.pages) {
-    turnPage(sourcePages[pageNumber - 1].node, turn);
+  const pageIndexes = request.pages.map(({ pageNumber }) => pageNumber - 1);
+  const hasBrokenSignature = isSigned(source);
+  const isTagged = source.catalog.has(PDFName.of("StructTreeRoot"));
+  let output = source;
+  let pages: readonly PDFPageLeaf[];
+
+  if (pageIndexes.length < pageCount) {
+    output = await extractDocument(source, pageIndexes);
+    pages = output.getPages().map(({ node }) => node);
+  } else {
+    pages = arrangePages(source, pageIndexes);
   }
 
-  const isSameSequence =
-    request.pages.length === sourcePages.length &&
-    request.pages.every(({ pageNumber }, index) => pageNumber === index + 1);
+  pages.forEach((page, index) => turnPage(page, request.pages[index].turn));
 
-  if (!isSameSequence) {
-    const keptPages = request.pages.map(
-      ({ pageNumber }) => sourcePages[pageNumber - 1],
-    );
-    const keptRefs = new Set(keptPages.map(({ ref }) => ref));
-    const deletedPages = sourcePages.filter(({ ref }) => !keptRefs.has(ref));
-
-    replacePageTree(pdf, keptPages);
-
-    if (deletedPages.length > 0) {
-      detachDeletedPages(pdf, deletedPages, keptPages);
-    }
-
-    removeUnusedObjects(pdf.context);
-  }
-
-  return pdf.save({
-    addDefaultPage: false,
-    objectsPerTick: Infinity,
-    updateFieldAppearances: false,
-  });
-}
-
-// A page tree may list one page object twice. Each occurrence becomes a page of
-// its own, so that turning or deleting one leaves the other alone.
-function getSourcePages(pdf: PDFDocument): SourcePage[] {
-  const seen = new Set<PDFRef>();
-
-  return pdf.getPages().map(({ node, ref }) => {
-    if (!seen.has(ref)) {
-      seen.add(ref);
-      return { node, ref };
-    }
-
-    const repeatedNode = node.clone(pdf.context) as PDFPageLeaf;
-
-    return { node: repeatedNode, ref: pdf.context.register(repeatedNode) };
-  });
+  return {
+    document: await output.save({
+      addDefaultPage: false,
+      objectsPerTick: Infinity,
+      updateFieldAppearances: false,
+    }),
+    hasBrokenSignature,
+    hasLostTags: isTagged && !output.catalog.has(PDFName.of("StructTreeRoot")),
+  };
 }
 
 function turnPage(page: PDFPageLeaf, turn: PdfQuarterTurn): void {
@@ -133,16 +111,28 @@ function turnPage(page: PDFPageLeaf, turn: PdfQuarterTurn): void {
   );
 }
 
-function replacePageTree(
-  { catalog, context }: PDFDocument,
-  pages: readonly SourcePage[],
-): void {
+/**
+ * Puts all pages of a document in another order, without copying any. Returns the
+ * pages in that order, because pdf-lib remembers the old one.
+ */
+function arrangePages(
+  document: PDFDocument,
+  pageIndexes: readonly number[],
+): readonly PDFPageLeaf[] {
+  const { catalog, context } = document;
+  const pages = splitRepeatedPages(document);
+  const isSameOrder = pageIndexes.every((page, index) => page === index);
+
+  if (isSameOrder && pages.every(({ isCopy }) => !isCopy)) {
+    return pages.map(({ node }) => node);
+  }
+
   const pageTree = PDFPageTree.withContext(context);
   const pageTreeRef = context.register(pageTree);
   const sharedValues = new Map<PDFObject, PDFRef>();
 
-  for (const { node, ref } of pages) {
-    // Pages can inherit these from the tree nodes that are about to go.
+  // Pages can inherit these from the tree nodes that are about to go.
+  for (const { node } of pages) {
     for (const entry of inheritedPageEntries) {
       const name = PDFName.of(entry);
       const value = node.get(name) ?? node.getInheritableAttribute(name);
@@ -151,15 +141,67 @@ function replacePageTree(
         node.set(name, shareValue(value, sharedValues, context));
       }
     }
-
-    node.set(PDFName.of("Parent"), pageTreeRef);
-    pageTree.Kids().push(ref);
   }
 
-  pageTree.set(PDFName.of("Count"), PDFNumber.of(pages.length));
+  deletePageTree(context, catalog.get(PDFName.of("Pages")));
+
+  const arrangedPages = pageIndexes.map((index) => pages[index]);
+
+  arrangedPages.forEach(({ node, ref }) => {
+    node.set(PDFName.of("Parent"), pageTreeRef);
+    pageTree.Kids().push(ref);
+  });
+
+  pageTree.set(PDFName.of("Count"), PDFNumber.of(arrangedPages.length));
   catalog.set(PDFName.of("Pages"), pageTreeRef);
+
   // Labels such as "iv" belong to positions, not pages, so they would be wrong.
-  catalog.delete(PDFName.of("PageLabels"));
+  if (!isSameOrder) {
+    catalog.delete(PDFName.of("PageLabels"));
+  }
+
+  return arrangedPages.map(({ node }) => node);
+}
+
+/**
+ * A document may list one page twice. Each occurrence becomes a page of its own,
+ * so that turning one leaves the other alone.
+ */
+function splitRepeatedPages(
+  document: PDFDocument,
+): readonly Readonly<{ isCopy: boolean; node: PDFPageLeaf; ref: PDFRef }>[] {
+  const seen = new Set<PDFRef>();
+
+  return document.getPages().map(({ node, ref }) => {
+    if (!seen.has(ref)) {
+      seen.add(ref);
+
+      return { isCopy: false, node, ref };
+    }
+
+    const copy = node.clone(document.context) as PDFPageLeaf;
+
+    return { isCopy: true, node: copy, ref: document.context.register(copy) };
+  });
+}
+
+/** Deletes the nodes above the pages, but not the pages. */
+function deletePageTree(
+  context: PDFContext,
+  node: PDFObject | undefined,
+): void {
+  const tree = context.lookup(node);
+
+  if (node instanceof PDFRef && tree instanceof PDFPageTree) {
+    // First, because a damaged tree can contain itself.
+    context.delete(node);
+
+    const kids = context.lookup(tree.get(PDFName.of("Kids")));
+
+    if (kids instanceof PDFArray) {
+      kids.asArray().forEach((kid) => deletePageTree(context, kid));
+    }
+  }
 }
 
 /** Keeps a value inherited by many pages from being written once per page. */
@@ -178,132 +220,42 @@ function shareValue(
   return ref;
 }
 
-/**
- * Bookmarks, links, and form fields can still refer to a deleted page, which
- * would keep its content in the file. They stay, but no longer lead anywhere.
- */
-function detachDeletedPages(
-  { catalog, context }: PDFDocument,
-  deletedPages: readonly SourcePage[],
-  keptPages: readonly SourcePage[],
-): void {
-  const keptAnnotations = new Set(keptPages.flatMap(getAnnotationRefs));
+/** Whether a field of the form contains a digital signature. */
+function isSigned({ catalog, context }: PDFDocument): boolean {
+  const visited = new Set<PDFObject>();
+  const hasSignature = (
+    fields: PDFObject | undefined,
+    inheritedType?: PDFObject,
+  ): boolean => {
+    const list = context.lookup(fields);
 
-  for (const page of deletedPages) {
-    context.delete(page.ref);
+    if (!(list instanceof PDFArray) || visited.has(list)) {
+      return false;
+    }
 
-    for (const annotation of getAnnotationRefs(page)) {
-      if (!keptAnnotations.has(annotation)) {
-        context.delete(annotation);
+    visited.add(list);
+
+    return list.asArray().some((item) => {
+      const field = context.lookup(item);
+
+      if (!(field instanceof PDFDict)) {
+        return false;
       }
-    }
-  }
 
-  const form = catalog.lookup(PDFName.of("AcroForm"));
+      const type = context.lookup(field.get(PDFName.of("FT"))) ?? inheritedType;
 
-  if (form instanceof PDFDict) {
-    for (const entry of ["Fields", "CO"]) {
-      const fields = form.lookup(PDFName.of(entry));
-
-      if (fields instanceof PDFArray) {
-        removeDeletedFields(fields, context);
-      }
-    }
-  }
-
-  // The structure tree can repeat the text of any page. It is not pruned yet, so
-  // it goes as a whole once pages are deleted.
-  catalog.delete(PDFName.of("StructTreeRoot"));
-  catalog.delete(PDFName.of("MarkInfo"));
-}
-
-function getAnnotationRefs({ node }: SourcePage): PDFRef[] {
-  return (node.Annots()?.asArray() ?? []).filter(
-    (annotation) => annotation instanceof PDFRef,
-  );
-}
-
-function removeDeletedFields(fields: PDFArray, context: PDFContext): void {
-  for (let index = fields.size() - 1; index >= 0; index -= 1) {
-    const field = context.lookup(fields.get(index));
-
-    if (field === undefined) {
-      fields.remove(index);
-      continue;
-    }
-
-    const kids =
-      field instanceof PDFDict ? field.lookup(PDFName.of("Kids")) : undefined;
-
-    if (kids instanceof PDFArray && kids.size() > 0) {
-      removeDeletedFields(kids, context);
-
-      if (kids.size() === 0) {
-        fields.remove(index);
-      }
-    }
-  }
-}
-
-/**
- * Keeps only what the document still uses. References to objects that are gone
- * mean "null" in a PDF, but some readers take a bookmark or link with such a
- * target to page 1, so they are taken out.
- */
-function removeUnusedObjects(context: PDFContext): void {
-  const isGone = (value: PDFObject | undefined) =>
-    value instanceof PDFRef && context.lookup(value) === undefined;
-  const isDeadTarget = (value: PDFObject | undefined): boolean => {
-    const target = context.lookup(value);
-
-    return target instanceof PDFDict
-      ? target.get(PDFName.of("S")) === PDFName.of("GoTo") &&
-          isDeadTarget(target.get(PDFName.of("D")))
-      : target instanceof PDFArray &&
-          target.size() > 0 &&
-          isGone(target.get(0));
+      return (
+        (type === PDFName.of("Sig") &&
+          context.lookup(field.get(PDFName.of("V"))) instanceof PDFDict) ||
+        hasSignature(field.get(PDFName.of("Kids")), type)
+      );
+    });
   };
-  const { Encrypt, ID, Info, Root } = context.trailerInfo;
-  const reachable = new Set<PDFRef>();
-  const pending: (PDFObject | undefined)[] = [Root, Info, ID, Encrypt];
+  const form = context.lookup(catalog.get(PDFName.of("AcroForm")));
 
-  while (pending.length > 0) {
-    const object = pending.pop();
-
-    if (object instanceof PDFRef) {
-      if (!reachable.has(object)) {
-        reachable.add(object);
-        pending.push(context.lookup(object));
-      }
-    } else if (object instanceof PDFDict) {
-      for (const [key, value] of object.entries()) {
-        if (
-          isGone(value) ||
-          (targetEntries.has(key.decodeText()) && isDeadTarget(value))
-        ) {
-          object.delete(key);
-        } else {
-          pending.push(value);
-        }
-      }
-    } else if (object instanceof PDFArray) {
-      object.asArray().forEach((item, index) => {
-        if (isGone(item)) {
-          object.set(index, PDFNull);
-        } else {
-          pending.push(item);
-        }
-      });
-    } else if (object instanceof PDFStream) {
-      pending.push(object.dict);
-    }
-  }
-
-  for (const [ref] of context.enumerateIndirectObjects()) {
-    if (!reachable.has(ref)) {
-      context.delete(ref);
-    }
-  }
+  return (
+    form instanceof PDFDict && hasSignature(form.get(PDFName.of("Fields")))
+  );
 }
 
 function assertOrganizedPages(

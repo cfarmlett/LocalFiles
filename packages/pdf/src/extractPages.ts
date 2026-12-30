@@ -15,6 +15,7 @@ import {
   type PDFObject,
 } from "pdf-lib";
 
+import { copyDocumentFeatures } from "./documentFeatures";
 import { PdfProcessingError } from "./errors";
 import {
   ResourceUseReader,
@@ -45,6 +46,7 @@ const inheritableEntries = PDFPageLeaf.InheritableEntries.map(name);
  * articles, and document parts. The new document has none of these.
  */
 const omittedPageEntries = new Set(["Parent", "B", "DPart"].map(name));
+
 /**
  * Prepares to copy pages into new documents without the content of other pages.
  *
@@ -53,11 +55,41 @@ const omittedPageEntries = new Set(["Parent", "B", "DPart"].map(name));
  * shown, but recoverable. Here, references lead only to pages that are copied.
  */
 export function createPageExtractor(document: PDFDocument): PageExtractor {
+  const source = readSource(document);
+
+  return async (pageIndexes) => {
+    const output = await PDFDocument.create();
+
+    new PageCopier(source, pageIndexes, output).copyPages();
+
+    return output;
+  };
+}
+
+/**
+ * Creates a document without some of the pages, which otherwise stays the same
+ * document. In contrast to `createPageExtractor`, it keeps bookmarks, forms, and
+ * other features, as far as they do not belong to the pages that are left out.
+ */
+export async function extractDocument(
+  document: PDFDocument,
+  pageIndexes: readonly number[],
+): Promise<PDFDocument> {
+  const output = await PDFDocument.create({ updateMetadata: false });
+  const copier = new PageCopier(readSource(document), pageIndexes, output);
+
+  copier.copyPages();
+  copyDocumentFeatures(document, output, copier);
+
+  return output;
+}
+
+function readSource(document: PDFDocument): Source {
   const { catalog, context } = document;
   const pages = document.getPages();
   const form = context.lookup(catalog.get(name("AcroForm")));
 
-  const source: Source = {
+  return {
     annotationRefs: withDescendants(
       context,
       withAncestors(context, pages.flatMap(getAnnotationRefs)),
@@ -67,22 +99,11 @@ export function createPageExtractor(document: PDFDocument): PageExtractor {
     pages,
     resourceUse: new ResourceUseReader(context),
   };
-
-  return async (pageIndexes) => {
-    const output = await PDFDocument.create();
-
-    new PageCopier(
-      source,
-      pageIndexes.map((index) => pages[index]),
-      output,
-    ).copyPages();
-
-    return output;
-  };
 }
 
 /** Copies one set of pages. `undefined` stands for what must not be copied. */
 class PageCopier {
+  private readonly pages: readonly PDFPage[];
   private readonly copiedRefs = new Map<PDFRef, PDFRef | undefined>();
   private readonly pageRefs = new Map<PDFRef, PDFRef>();
   private readonly keptAnnotationRefs: ReadonlySet<PDFRef>;
@@ -91,13 +112,23 @@ class PageCopier {
 
   constructor(
     private readonly source: Source,
-    private readonly pages: readonly PDFPage[],
+    pageIndexes: readonly number[],
     private readonly output: PDFDocument,
   ) {
+    this.pages = pageIndexes.map((index) => source.pages[index]);
     this.keptAnnotationRefs = withAncestors(
       source.context,
-      pages.flatMap(getAnnotationRefs),
+      this.pages.flatMap(getAnnotationRefs),
     );
+  }
+
+  hasPage(ref: PDFRef): boolean {
+    return this.pageRefs.has(ref);
+  }
+
+  /** Whether an object is in the new document, other than a page. */
+  hasCopied(ref: PDFRef): boolean {
+    return this.copiedRefs.get(ref) !== undefined;
   }
 
   copyPages(): void {
@@ -147,7 +178,7 @@ class PageCopier {
     return copy;
   }
 
-  private copy(object: PDFObject): PDFObject | undefined {
+  copy(object: PDFObject): PDFObject | undefined {
     if (object instanceof PDFRef) {
       return this.copyRef(object);
     }

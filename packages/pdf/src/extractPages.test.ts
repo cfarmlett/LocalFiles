@@ -1,157 +1,48 @@
-import { inflateSync } from "node:zlib";
-
-import {
-  PDFArray,
-  PDFDict,
-  PDFDocument,
-  PDFName,
-  PDFPageLeaf,
-  PDFPageTree,
-  PDFRawStream,
-  PDFRef,
-  type PDFObject,
-} from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import { LocalPdfAdapter } from "./index";
-
-/** PDF source text by object number. A stream is its dictionary and content. */
-type PdfObjects = Readonly<
-  Record<number, string | readonly [dictionary: string, content: string]>
->;
+import { organizePages } from "./organize";
+import {
+  createPdf,
+  findContent,
+  findPagesWithContent,
+  form,
+  link,
+  load,
+  picture,
+  readRawContent,
+  sharedResources,
+  threePages,
+  unparsed,
+  widget,
+  type PdfObjects,
+} from "./testing/markedPdf";
 
 const adapter = new LocalPdfAdapter();
 
-function createPdf(objects: PdfObjects): Uint8Array {
-  const body = Object.entries(objects).map(([number, object]) => {
-    const text =
-      typeof object === "string"
-        ? object
-        : `<< ${object[0]} /Length ${object[1].length} >>\nstream\n${object[1]}\nendstream`;
-
-    return `${number} 0 obj\n${text}\nendobj\n`;
+/** Deletes pages as Organize Pages does. */
+async function deletePages(
+  document: Uint8Array,
+  pageCount: number,
+  pageNumbers: readonly number[],
+): Promise<Uint8Array> {
+  const result = await organizePages({
+    document,
+    pages: Array.from({ length: pageCount }, (_, index) => index + 1)
+      .filter((pageNumber) => !pageNumbers.includes(pageNumber))
+      .map((pageNumber) => ({ pageNumber, turn: 0 })),
+    sourcePageCount: pageCount,
   });
 
-  return new Uint8Array(
-    Buffer.from(
-      `%PDF-1.7\n${body.join("")}trailer\n<< /Root 1 0 R >>\n%%EOF\n`,
-      "latin1",
-    ),
-  );
-}
-
-type PageEntries = Readonly<Record<number, string>>;
-
-/**
- * Three pages, objects 11 to 13, that show "body-1" to "body-3". Everything that
- * belongs to page 2 has a marker ending in "-2", and so on.
- */
-function threePages(
-  pageEntries: PageEntries = {},
-  objects: PdfObjects = {},
-  catalogEntries = "",
-): PdfObjects {
-  const pages = [1, 2, 3].map((page) => [
-    [
-      10 + page,
-      `<< /Type /Page /Parent 2 0 R /Contents ${20 + page} 0 R ${pageEntries[page] ?? ""} >>`,
-    ],
-    [20 + page, ["", `BT /F1 18 Tf 40 200 Td (body-${page}) Tj ET`]],
-  ]);
-
-  return {
-    1: `<< /Type /Catalog /Pages 2 0 R ${catalogEntries} >>`,
-    2: `<< /Type /Pages /Count 3 /Kids [11 0 R 12 0 R 13 0 R]
-          /MediaBox [0 0 300 300] /Resources << /Font << /F1 3 0 R >> >> >>`,
-    3: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ...Object.fromEntries(pages.flat()),
-    ...objects,
-  };
-}
-
-const link = (entries: string) =>
-  `<< /Type /Annot /Subtype /Link /Rect [40 190 200 220] ${entries} >>`;
-const widget = (page: number, entries: string) =>
-  `<< /Type /Annot /Subtype /Widget /Rect [40 90 200 120] /P ${10 + page} 0 R ${entries} >>`;
-const form = (content: string, entries = ""): readonly [string, string] => [
-  `/Type /XObject /Subtype /Form /BBox [0 0 100 50] ${entries}`,
-  content,
-];
-
-const picture = (page: number): readonly [string, string] => [
-  "/Type /XObject /Subtype /Image /Width 9 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode",
-  `picture-${page}`,
-];
-/** Viewers show a stream without "endstream", but pdf-lib cannot parse it. */
-const unparsed = ([dictionary, content]: readonly [string, string]) =>
-  `<< ${dictionary} /Length ${content.length} >>\nstream\n${content}`;
-
-/** Every page uses one resource dictionary, as some PDF software writes it. */
-const sharedResources = (
-  contents: readonly [string, string, string],
-  resources = "",
-  objects: PdfObjects = {},
-) =>
-  threePages(
-    {
-      1: "/Resources 4 0 R",
-      2: "/Resources 4 0 R",
-      3: "/Resources 4 0 R",
-    },
-    {
-      4: `<< /Font << /F1 3 0 R /F2 5 0 R >> /XObject << /Im1 81 0 R /Im2 82 0 R /Im3 83 0 R ${resources} >> >>`,
-      21: ["", contents[0]],
-      22: ["", contents[1]],
-      23: ["", contents[2]],
-      81: picture(1),
-      82: picture(2),
-      83: picture(3),
-      ...objects,
-    },
-  );
-
-/**
- * The bytes of a file with every stream decompressed. It does not use pdf-lib,
- * so it also finds what pdf-lib or a viewer would not show.
- */
-function readRawContent(bytes: Uint8Array): string {
-  const file = Buffer.from(bytes);
-  const text = file.toString("latin1");
-  const streams = [...text.matchAll(/(?<!end)stream\r?\n/g)].map((match) => {
-    const start = match.index + match[0].length;
-
-    try {
-      return inflateSync(file.subarray(start)).toString("latin1");
-    } catch {
-      return "";
-    }
-  });
-
-  return [text, ...streams].join("\n");
-}
-
-/** The marked content that is anywhere in the file, shown or not. */
-function findContent(bytes: Uint8Array): string[] {
-  const markers = readRawContent(bytes).match(/(?:body|value|picture)-\d/g);
-
-  return [...new Set(markers)].sort();
-}
-
-/** The pages whose content is anywhere in the file, shown or not. */
-function findPagesWithContent(bytes: Uint8Array): number[] {
-  const pages = findContent(bytes).map((marker) => Number(marker.slice(-1)));
-
-  return [...new Set(pages)].sort();
+  return result.document;
 }
 
 async function deletePage(
   objects: PdfObjects,
   pageNumber: number,
 ): Promise<Uint8Array> {
-  return adapter.deletePages({
-    document: createPdf(objects),
-    pageNumbers: [pageNumber],
-  });
+  return deletePages(createPdf(objects), 3, [pageNumber]);
 }
 
 async function splitPages(objects: PdfObjects): Promise<readonly Uint8Array[]> {
@@ -159,36 +50,6 @@ async function splitPages(objects: PdfObjects): Promise<readonly Uint8Array[]> {
     document: createPdf(objects),
     ranges: [1, 2, 3].map((page) => ({ start: page, end: page })),
   });
-}
-
-/** Loads a result and checks that it contains nothing unattached or missing. */
-async function load(bytes: Uint8Array): Promise<PDFDocument> {
-  const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
-  const objects = new Map(pdf.context.enumerateIndirectObjects());
-  const pageRefs = pdf.getPages().map(({ ref }) => ref);
-  const checkReferences = (object: PDFObject): void => {
-    if (object instanceof PDFRef) {
-      expect(objects.has(object)).toBe(true);
-    } else if (object instanceof PDFArray) {
-      object.asArray().forEach(checkReferences);
-    } else if (object instanceof PDFDict) {
-      object.values().forEach(checkReferences);
-    } else if (object instanceof PDFRawStream) {
-      checkReferences(object.dict);
-    }
-  };
-
-  for (const [ref, object] of objects) {
-    checkReferences(object);
-
-    if (object instanceof PDFPageLeaf) {
-      expect(pageRefs).toContain(ref);
-    } else if (object instanceof PDFPageTree) {
-      expect(ref).toBe(pdf.catalog.get(PDFName.of("Pages")));
-    }
-  }
-
-  return pdf;
 }
 
 function getAnnotations(pdf: PDFDocument, pageIndex: number): PDFDict[] {
@@ -432,8 +293,8 @@ describe("links on kept pages", () => {
   it("do not limit how long a linked document can be", async () => {
     const pageCount = 1000;
     const pages = Array.from({ length: pageCount }, (_, index) => index + 10);
-    const output = await adapter.deletePages({
-      document: createPdf({
+    const output = await deletePages(
+      createPdf({
         1: "<< /Type /Catalog /Pages 2 0 R >>",
         2: `<< /Type /Pages /Count ${pageCount} /MediaBox [0 0 9 9]
               /Kids [${pages.map((page) => `${page} 0 R`).join(" ")}] >>`,
@@ -444,8 +305,9 @@ describe("links on kept pages", () => {
           ]),
         ),
       }),
-      pageNumbers: [1],
-    });
+      pageCount,
+      [1],
+    );
 
     expect((await adapter.readMetadata(output)).pageCount).toBe(pageCount - 1);
   }, 20_000);
@@ -1690,13 +1552,14 @@ describe("kept pages", () => {
 
   it("may be one page that the document lists twice", async () => {
     const objects = threePages({}, { 13: "null" });
-    const output = await adapter.deletePages({
-      document: createPdf({
+    const output = await deletePages(
+      createPdf({
         ...objects,
         2: String(objects[2]).replace("13 0 R", "11 0 R"),
       }),
-      pageNumbers: [2],
-    });
+      3,
+      [2],
+    );
     const pdf = await load(output);
 
     expect(new Set(pdf.getPages().map(({ ref }) => ref)).size).toBe(2);
