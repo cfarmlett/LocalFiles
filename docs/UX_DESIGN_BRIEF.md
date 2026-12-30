@@ -455,6 +455,11 @@ their size and date. The order can be changed by dragging, with **Earlier** and
 **Later**, and by entering a position, and every change can be undone. The pages of a
 PDF open below it, one PDF at a time, and are only there to be looked at.
 
+A tool never takes a file away from the other tools. **Remove** in Merge PDF leaves a
+PDF out of the merged one, as **Delete** does with a page in Organize Pages: a dashed
+outline with its name keeps its place, **Restore** and Undo bring it back, and
+positions and counts leave it out.
+
 ### Generated PDFs
 
 Every generated PDF offers the same two actions in the same order: **Open PDF**, a

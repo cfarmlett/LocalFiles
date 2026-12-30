@@ -27,14 +27,22 @@ import {
   type MergeFileItem,
   type MergeResult,
 } from "./mergeWorkflow";
+import { formatCount } from "./fileWorkspace";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { createItemId } from "./itemId";
 import { MergeBar } from "./merge/MergeBar";
 import { MergeList } from "./merge/MergeList";
 import {
+  getKeptFiles,
+  isSameOrder,
   mergeSessionReducer,
+  moveToGap,
+  moveToPosition,
   newMergeSession,
+  setRemoved,
+  shiftFile,
   type MergeAction,
+  type MergeOrder,
 } from "./merge/mergeSession";
 import {
   openLocalPreview,
@@ -61,6 +69,7 @@ export function MergePdfPage({
 }: MergePdfPageProps) {
   const [session, dispatch] = useReducer(mergeSessionReducer, newMergeSession);
   const { files } = session;
+  const keptFiles = useMemo(() => getKeptFiles(files), [files]);
   const [announcement, setAnnouncement] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   /** Why there is no merged PDF, as opposed to why there is no PDF to merge. */
@@ -92,9 +101,12 @@ export function MergePdfPage({
     receiveFiles: receiveCarriedFiles,
   });
 
-  // Merging uses every selected file, so it waits until all have been opened.
+  // Files that are still being opened will be merged too, so it waits for them.
   const canMerge =
-    files.length > 0 && !isReading && !isMerging && carried?.isOpening !== true;
+    keptFiles.length > 0 &&
+    !isReading &&
+    !isMerging &&
+    carried?.isOpening !== true;
   const canReset =
     files.length > 0 ||
     errors.length > 0 ||
@@ -117,10 +129,7 @@ export function MergePdfPage({
   );
   const [output] = useExportResultUrls(exportResults);
 
-  const totalPages = useMemo(
-    () => files.reduce((sum, file) => sum + (file.metadata?.pageCount ?? 0), 0),
-    [files],
-  );
+  const totalPages = countPages(files);
   const selectionSummary =
     files.length === 0
       ? "No PDFs selected yet."
@@ -215,7 +224,7 @@ export function MergePdfPage({
     setIsMerging(true);
 
     try {
-      const nextResult = await mergeFiles(files, adapter);
+      const nextResult = await mergeFiles(keptFiles, adapter);
 
       if (mergeOperations.current.isCurrent(operationToken)) {
         setMergeResult(nextResult);
@@ -239,7 +248,7 @@ export function MergePdfPage({
     setProblem(undefined);
   }
 
-  // Any change of the order makes a PDF that exists, or is being created, outdated.
+  // Any change of what is merged makes a PDF that exists, or is being created, outdated.
   function update(action: MergeAction, message: string) {
     clearOutput();
     setErrors([]);
@@ -247,27 +256,32 @@ export function MergePdfPage({
     setAnnouncement(message);
   }
 
-  function moveFile(id: string, index: number) {
-    const from = files.findIndex((item) => item.id === id);
-
-    if (from !== -1 && from !== index) {
-      update(
-        { id, index, type: "move" },
-        `${files[from].file.name} moved to position ${index + 1} of ${files.length}.`,
-      );
+  function edit(next: MergeOrder, message: string) {
+    if (!isSameOrder(files, next)) {
+      update({ files: next, type: "edit" }, message);
     }
   }
 
-  function removeFile({ file }: MergeFileItem) {
-    if (carried !== undefined) {
-      carried.onRemoveFile(file);
-      return;
-    }
+  function moveFile(next: MergeOrder, { file, id }: MergeFileItem) {
+    edit(next, `${file.name} moved to position ${describePosition(next, id)}.`);
+  }
 
-    const remaining = selectedFiles.filter((item) => item !== file);
+  function removeFile({ file, id }: MergeFileItem) {
+    const next = setRemoved(files, id, true);
 
-    setSelectedFiles(remaining);
-    update({ files: remaining, type: "keep" }, `${file.name} removed.`);
+    edit(
+      next,
+      `${file.name} removed. ${formatCount(getKeptFiles(next).length, "PDF")} left.`,
+    );
+  }
+
+  function restoreFile({ file, id }: MergeFileItem) {
+    const next = setRemoved(files, id, false);
+
+    edit(
+      next,
+      `${file.name} restored to position ${describePosition(next, id)}.`,
+    );
   }
 
   function undo() {
@@ -356,8 +370,17 @@ export function MergePdfPage({
           <MergeList
             files={files}
             isOpen={carried?.isOpen ?? true}
-            onMove={moveFile}
+            onDrop={(file, gap) =>
+              moveFile(moveToGap(files, file.id, gap), file)
+            }
+            onMove={(file, position) =>
+              moveFile(moveToPosition(files, file.id, position), file)
+            }
             onRemove={removeFile}
+            onRestore={restoreFile}
+            onShift={(file, direction) =>
+              moveFile(shiftFile(files, file.id, direction), file)
+            }
             openPreview={openPreview}
           />
         )}
@@ -376,14 +399,15 @@ export function MergePdfPage({
                   url: output.url,
                 }
           }
-          fileCount={files.length}
+          fileCount={keptFiles.length}
           isMerging={isMerging}
           onMerge={() => void mergeSelectedFiles()}
           onRedo={redo}
           onReset={resetTool}
           onUndo={undo}
-          pageCount={totalPages}
+          pageCount={countPages(keptFiles)}
           problem={problem}
+          removedCount={files.length - keptFiles.length}
         />
       </div>
 
@@ -392,4 +416,14 @@ export function MergePdfPage({
       </p>
     </div>
   );
+}
+
+function countPages(files: readonly MergeFileItem[]): number {
+  return files.reduce((sum, file) => sum + (file.metadata?.pageCount ?? 0), 0);
+}
+
+function describePosition(files: MergeOrder, id: string): string {
+  const kept = getKeptFiles(files);
+
+  return `${kept.findIndex((file) => file.id === id) + 1} of ${kept.length}`;
 }

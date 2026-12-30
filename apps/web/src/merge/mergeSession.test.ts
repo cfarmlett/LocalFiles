@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type { MergeFileItem } from "../mergeWorkflow";
 import {
+  getKeptFiles,
   mergeSessionReducer,
+  moveToGap,
+  moveToPosition,
   newMergeSession,
+  setRemoved,
+  shiftFile,
   type MergeAction,
+  type MergeOrder,
   type MergeSession,
 } from "./mergeSession";
 
@@ -22,88 +28,156 @@ const keep = (ids: string): MergeAction => ({
   files: pick(ids).map(({ file }) => file),
   type: "keep",
 });
-const move = (id: string, index: number): MergeAction => ({
-  id,
-  index,
-  type: "move",
-});
+/** An edit of the order as it is by then. */
+type Edit = (files: MergeOrder) => MergeOrder;
+
+const drag =
+  (id: string, gap: number): Edit =>
+  (files) =>
+    moveToGap(files, id, gap);
+const place =
+  (id: string, position: number): Edit =>
+  (files) =>
+    moveToPosition(files, id, position);
+const shift =
+  (id: string, direction: "earlier" | "later"): Edit =>
+  (files) =>
+    shiftFile(files, id, direction);
+const remove =
+  (id: string): Edit =>
+  (files) =>
+    setRemoved(files, id, true);
+const restore =
+  (id: string): Edit =>
+  (files) =>
+    setRemoved(files, id, false);
 const undo: MergeAction = { type: "undo" };
 const redo: MergeAction = { type: "redo" };
 
-const run = (...actions: MergeAction[]): MergeSession =>
-  actions.reduce(mergeSessionReducer, newMergeSession);
-const order = ({ files }: MergeSession) => files.map(({ id }) => id).join("");
+const apply = (session: MergeSession, ...actions: (Edit | MergeAction)[]) =>
+  actions.reduce<MergeSession>(
+    (current, action) =>
+      mergeSessionReducer(
+        current,
+        typeof action === "function"
+          ? { files: action(current.files), type: "edit" }
+          : action,
+      ),
+    session,
+  );
+const run = (...actions: (Edit | MergeAction)[]) =>
+  apply(newMergeSession, ...actions);
+/** Removed PDFs are in capitals. */
+const show = (files: MergeOrder) =>
+  files
+    .map(({ id, isRemoved }) => (isRemoved ? id.toUpperCase() : id))
+    .join("");
+const order = ({ files }: MergeSession) => show(files);
 
 describe("mergeSessionReducer", () => {
-  it("moves a PDF to a place and keeps the others in order", () => {
-    expect(order(run(add("abcd"), move("a", 2)))).toBe("bcad");
-    expect(order(run(add("abcd"), move("d", 0)))).toBe("dabc");
-    expect(order(run(add("abcd"), move("b", 99)))).toBe("acdb");
+  it("moves a PDF and keeps the others in order", () => {
+    expect(order(run(add("abcd"), place("a", 3)))).toBe("bcad");
+    expect(order(run(add("abcd"), place("d", 1)))).toBe("dabc");
+    expect(order(run(add("abcd"), place("b", 4)))).toBe("acdb");
+    expect(order(run(add("abcd"), drag("a", 3)))).toBe("bcad");
+    expect(order(run(add("abcd"), drag("d", 1)))).toBe("adbc");
+    expect(order(run(add("abcd"), shift("c", "earlier")))).toBe("acbd");
+    expect(order(run(add("abcd"), shift("d", "later")))).toBe("abcd");
   });
 
-  it("undoes and redoes moves in order", () => {
-    const session = run(add("abcd"), move("a", 1), move("d", 0), move("b", 3));
-    const shown = [order(session)];
-    let current = session;
+  it("keeps a removed PDF in its place and out of the merged one", () => {
+    const session = run(add("abcd"), remove("b"));
 
-    for (const action of [undo, undo, undo, undo, redo, redo, redo, redo]) {
-      current = mergeSessionReducer(current, action);
-      shown.push(order(current));
+    expect(order(session)).toBe("aBcd");
+    expect(show(getKeptFiles(session.files))).toBe("acd");
+    expect(order(apply(session, restore("b")))).toBe("abcd");
+  });
+
+  it("moves PDFs past removed ones, which keep their place", () => {
+    const session = run(add("abcde"), remove("b"), remove("c"));
+
+    expect(order(session)).toBe("aBCde");
+    expect(order(apply(session, shift("a", "later")))).toBe("BCdae");
+    expect(order(apply(session, shift("d", "earlier")))).toBe("daBCe");
+    expect(order(apply(session, place("e", 2)))).toBe("aBCed");
+    expect(order(apply(session, place("e", 1)))).toBe("eaBCd");
+    expect(order(apply(session, place("a", 3)))).toBe("BCdea");
+    expect(order(apply(session, drag("e", 2)))).toBe("aBeCd");
+    // It is at this position already, although not at the very front.
+    expect(
+      apply(run(add("abc"), remove("a")), place("b", 1)).past,
+    ).toHaveLength(1);
+    expect(order(apply(session, place("e", 1), restore("c")))).toBe("eaBcd");
+  });
+
+  it("undoes and redoes a mix of moves, removals, and restorations", () => {
+    const steps = ["abcd", "abCd", "dabC", "dAbC", "dAbc", "bdAc", "bdac"];
+    let current = run(
+      add("abcd"),
+      remove("c"),
+      place("d", 1),
+      remove("a"),
+      restore("c"),
+      shift("b", "earlier"),
+      restore("a"),
+    );
+
+    for (const step of [...steps].reverse()) {
+      expect(order(current)).toBe(step);
+      current = apply(current, undo);
     }
-
-    expect(shown).toEqual([
-      "dacb",
-      "dbac",
-      "bacd",
-      "abcd",
-      "abcd",
-      "bacd",
-      "dbac",
-      "dacb",
-      "dacb",
-    ]);
+    // Nothing is left to undo.
+    expect(order(current)).toBe("abcd");
+    for (const step of steps) {
+      expect(order(current)).toBe(step);
+      current = apply(current, redo);
+    }
+    expect(order(current)).toBe("bdac");
   });
 
-  it("ends redo with another move, but not with one that does nothing", () => {
-    const undone = run(add("abc"), move("a", 2), undo);
+  it("ends redo with another edit, but not with one that does nothing", () => {
+    const undone = run(add("abc"), remove("a"), undo);
 
-    expect(mergeSessionReducer(undone, move("a", 0))).toBe(undone);
-    expect(mergeSessionReducer(undone, move("z", 0))).toBe(undone);
-    expect(mergeSessionReducer(undone, move("b", 0)).future).toEqual([]);
+    expect(apply(undone, restore("a"))).toBe(undone);
+    expect(apply(undone, place("a", 1))).toBe(undone);
+    expect(apply(undone, remove("z"))).toBe(undone);
+    expect(apply(undone, remove("b")).future).toEqual([]);
+    expect(apply(undone, place("b", 1)).future).toEqual([]);
   });
 
-  it("does not undo that a PDF was added or removed", () => {
-    const added = run(add("ab"), move("b", 0), add("c"));
+  it("does not undo that a PDF was selected or is no longer", () => {
+    const added = run(add("ab"), remove("b"), add("c"));
 
-    expect(order(added)).toBe("bac");
-    expect(order(mergeSessionReducer(added, undo))).toBe("abc");
+    // What was removed stays so, also in the steps before.
+    expect(order(added)).toBe("aBc");
+    expect(order(apply(added, undo))).toBe("abc");
+    expect(order(apply(added, undo, redo))).toBe("aBc");
 
-    const removed = run(add("abc"), move("c", 0), move("b", 0), keep("bc"));
+    const left = run(add("abc"), place("c", 1), remove("b"), keep("bc"));
 
-    expect(order(removed)).toBe("bc");
-    expect(order(mergeSessionReducer(removed, undo))).toBe("cb");
-    expect(order([undo, undo].reduce(mergeSessionReducer, removed))).toBe("bc");
+    expect(order(left)).toBe("cB");
+    expect(order(apply(left, undo))).toBe("cb");
+    expect(order(apply(left, undo, undo))).toBe("bc");
   });
 
-  it("drops steps that only concerned a removed PDF", () => {
+  it("drops steps that only concerned a PDF that is gone", () => {
     const { future, past } = run(
       add("abc"),
-      move("a", 1),
-      move("a", 2),
-      move("c", 0),
+      place("a", 2),
+      remove("a"),
+      restore("a"),
+      place("c", 1),
       undo,
       undo,
       keep("bc"),
     );
 
     expect(past).toHaveLength(0);
-    expect(future.map((files) => order({ files, future, past }))).toEqual([
-      "cb",
-    ]);
+    expect(future.map(show)).toEqual(["cb"]);
   });
 
   it("starts over when cleared", () => {
-    expect(run(add("abc"), move("a", 2), { type: "clear" })).toEqual(
+    expect(run(add("abc"), remove("a"), { type: "clear" })).toEqual(
       newMergeSession,
     );
   });

@@ -27,7 +27,7 @@ such as `5-10,11-20,1-4`.
 ### MP-001: Drag-and-Drop Merge Reordering
 
 **Status:** Planned for 1.7.0. Implemented on a local branch, together with first pages, Undo
-and Redo, and a view of all pages of a PDF.
+and Redo, removed PDFs that can be restored, and a view of all pages of a PDF.
 
 Allow selected Merge PDF files to be reordered by dragging while retaining
 keyboard-accessible controls.

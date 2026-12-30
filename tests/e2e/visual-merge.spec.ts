@@ -97,13 +97,24 @@ function button(page: Page, name: string | RegExp) {
   return tool(page).getByRole("button", { exact: true, name });
 }
 
+/** The PDFs from first to last. Removed ones are in capitals. */
 async function expectOrder(page: Page, order: string) {
+  const isKept = (letter: string) => letter === letter.toLowerCase();
+  let position = 0;
+
   await expect(names(page)).toHaveText(
-    [...order].map((letter) => `${letter}.pdf`),
+    [...order].map((letter) => `${letter.toLowerCase()}.pdf`),
   );
-  // The numbers always follow the places.
-  await expect(page.locator("#merge .merge-document__position")).toHaveText(
-    [...order].map((_, index) => `PDF ${index + 1}`),
+  await expect(rows(page)).toHaveClass(
+    [...order].map((letter) =>
+      isKept(letter) ? /^(?!.*--removed)/ : /merge-file--removed/,
+    ),
+  );
+  // The numbers count what is merged.
+  await expect(rows(page)).toContainText(
+    [...order].map((letter) =>
+      isKept(letter) ? `PDF ${(position += 1)}` : "Removed, ",
+    ),
   );
 }
 
@@ -375,6 +386,238 @@ test("the order can be changed, undone, and redone from the keyboard", async ({
   await expect(redo).toHaveAttribute("aria-disabled", "true");
 });
 
+test("removed PDFs keep their place and can be restored", async ({ page }) => {
+  await openMerge(page, letters);
+  await merge(page);
+
+  // The focus stays with the PDF, whichever button it has.
+  await button(page, "Remove c.pdf").focus();
+  await page.keyboard.press("Enter");
+  await expectOrder(page, "abCde");
+  await expect(button(page, "Restore c.pdf")).toBeFocused();
+  await expect(tool(page).getByRole("status")).toHaveText(
+    "c.pdf removed. 4 PDFs left.",
+  );
+  await expect(downloadLink(page)).toHaveCount(0);
+  await expect(bar(page)).toContainText(
+    "4 PDFs will become one PDF with 6 pages. 1 removed.",
+  );
+  await expect(card(page, "c.pdf").locator("canvas")).toBeVisible();
+  await expect(rows(page).nth(2).getByRole("button")).toHaveCount(1);
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("abde"));
+  await expect(
+    tool(page).getByRole("region", { name: "Export result" }),
+  ).toContainText("6 pages");
+
+  // Others move past it, and positions do not count it.
+  await button(page, "Move d.pdf earlier").click();
+  await expectOrder(page, "adbCe");
+  await button(page, "Move b.pdf later").click();
+  await expectOrder(page, "adCeb");
+  await button(page, "Move a.pdf to position").click();
+  await tool(page).getByLabel("Move to position").fill("5");
+  await page.keyboard.press("Enter");
+  await expect(tool(page).getByRole("alert")).toHaveText(
+    "Enter a position from 1 to 4.",
+  );
+  await tool(page).getByLabel("Move to position").fill("4");
+  await page.keyboard.press("Enter");
+  await expectOrder(page, "dCeba");
+  await drag(page, card(page, "a.pdf"), card(page, "c.pdf"), "above");
+  await page.mouse.up();
+  await expectOrder(page, "daCeb");
+
+  // It cannot be dragged itself.
+  await drag(page, card(page, "c.pdf"), card(page, "d.pdf"), "above");
+  await expect(page.locator(".page-ghost")).toHaveCount(0);
+  await page.mouse.up();
+  await expectOrder(page, "daCeb");
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("daeb"));
+
+  // It returns to the place that it was kept in.
+  await button(page, "Restore c.pdf").click();
+  await expectOrder(page, "daceb");
+  await expect(button(page, "Remove c.pdf")).toBeFocused();
+  await expect(tool(page).getByRole("status")).toHaveText(
+    "c.pdf restored to position 3 of 5.",
+  );
+  await expect(downloadLink(page)).toHaveCount(0);
+  await expect(bar(page)).toContainText(
+    "5 PDFs will become one PDF with 9 pages.",
+  );
+  await expect(bar(page)).not.toContainText("removed");
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("daceb"));
+
+  await button(page, "Remove a.pdf").click();
+  await button(page, "Remove e.pdf").click();
+  await button(page, "Reset tool").click();
+  await expectOrder(page, "abcde");
+  await expect(button(page, "Undo")).toHaveAttribute("aria-disabled", "true");
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("abcde"));
+});
+
+test("Undo and Redo cover moves, removals, and restorations", async ({
+  page,
+}) => {
+  await openMerge(page, letters);
+  await button(page, "Remove b.pdf").click();
+  await button(page, "Move e.pdf to position").click();
+  await page.keyboard.type("1");
+  await page.keyboard.press("Enter");
+  await button(page, "Remove a.pdf").click();
+  await button(page, "Restore b.pdf").click();
+  await button(page, "Move d.pdf earlier").click();
+  await button(page, "Remove d.pdf").click();
+
+  const steps = ["abcde", "aBcde", "eaBcd", "eABcd", "eAbcd", "eAbdc", "eAbDc"];
+
+  await expectOrder(page, steps[6]);
+  for (const step of steps.slice(0, 6).reverse()) {
+    // With the keys only, so the focus must not get lost on the way.
+    await page.keyboard.press("Control+z");
+    await expectOrder(page, step);
+  }
+  await expect(button(page, "Undo")).toHaveAttribute("aria-disabled", "true");
+  for (const step of steps.slice(1)) {
+    await page.keyboard.press("Control+y");
+    await expectOrder(page, step);
+  }
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("ebc"));
+
+  await button(page, "Undo").click();
+  await expect(downloadLink(page)).toHaveCount(0);
+  await expectOrder(page, "eAbdc");
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("ebdc"));
+  await button(page, "Restore a.pdf").click();
+  await expect(button(page, "Redo")).toHaveAttribute("aria-disabled", "true");
+  await button(page, "Undo").click();
+  await expectOrder(page, "eAbdc");
+});
+
+test("nothing is merged while every PDF is removed", async ({ page }) => {
+  await openMerge(page, letters.slice(0, 2));
+  await button(page, "Remove a.pdf").click();
+  await expect(button(page, "Move b.pdf to position")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("b"));
+  await button(page, "Remove b.pdf").click();
+  await expectOrder(page, "AB");
+  await expect(bar(page)).toContainText(
+    "Every PDF is removed. Restore at least one to merge.",
+  );
+  await expect(button(page, "Merge PDFs")).toBeDisabled();
+  await button(page, "Undo").click();
+  await expect(button(page, "Merge PDFs")).toBeEnabled();
+
+  // A single PDF can be removed and restored too.
+  await page.getByRole("button", { name: "Clear files" }).click();
+  await page.goto("/#merge");
+  await page.locator("#merge-file-input").setInputFiles(letters[2]);
+  await button(page, "Remove c.pdf").click();
+  await expect(button(page, "Merge PDFs")).toBeDisabled();
+  await button(page, "Undo").click();
+  await expectOrder(page, "c");
+  await button(page, "Remove c.pdf").click();
+  await button(page, "Restore c.pdf").click();
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("c"));
+});
+
+test("removing a PDF closes its pages for good", async ({ page }) => {
+  const getWorkers = await countWorkers(page);
+
+  await openMerge(page, letters);
+  await expect(card(page, "e.pdf").locator("canvas")).toBeVisible();
+  await button(page, "Show pages of c.pdf").click();
+  await expect(grid(page).locator("canvas")).toHaveCount(3);
+  await expect.poll(async () => (await getWorkers()).now).toBe(2);
+  await button(page, "Remove c.pdf").click();
+  await expect(grid(page)).toHaveCount(0);
+  await expect.poll(async () => (await getWorkers()).now).toBe(0);
+  await button(page, "Restore c.pdf").click();
+  await expect(button(page, "Show pages of c.pdf")).toBeVisible();
+  await expect(grid(page)).toHaveCount(0);
+
+  // Also by Redo, from inside the pages, and without losing the focus.
+  await button(page, "Undo").click();
+  await button(page, "Undo").click();
+  await button(page, "Show pages of c.pdf").click();
+  await expect(button(page, "Hide pages of c.pdf")).toBeFocused();
+  await page.keyboard.press("Control+y");
+  await expectOrder(page, "abCde");
+  await expect(grid(page)).toHaveCount(0);
+  await expect(button(page, "Restore c.pdf")).toBeFocused();
+  await expect.poll(async () => (await getWorkers()).now).toBe(0);
+});
+
+test("a removal ends a merge that is still running", async ({ page }) => {
+  await openMerge(page, [pdf("long.pdf", 500), ...letters.slice(0, 2)]);
+
+  // Removed in the same moment, before the merge can finish.
+  await tool(page).evaluate((element) => {
+    const click = (selector: string) =>
+      element.querySelector<HTMLElement>(selector)!.click();
+
+    click(".organize-bar__primary");
+    click('[aria-label="Remove a.pdf"]');
+  });
+  await expect(bar(page)).toContainText("2 PDFs will become one PDF");
+  await page.waitForTimeout(1500);
+  await expect(downloadLink(page)).toHaveCount(0);
+  await expect(button(page, "Merge PDFs")).toBeEnabled();
+  await button(page, "Remove long.pdf").click();
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("b"));
+});
+
+test("removed PDFs stay selected for all tools", async ({ page }) => {
+  await openMerge(page, letters.slice(0, 3));
+  await button(page, "Move c.pdf earlier").click();
+  await button(page, "Remove b.pdf").click();
+  await expectOrder(page, "acB");
+
+  // The home page still has every file, and can take one away from all tools.
+  await page.getByRole("link", { name: "LocalFiles.org" }).click();
+  await expect(page.locator(".workspace-files__name")).toHaveText([
+    "a.pdf",
+    "b.pdf",
+    "c.pdf",
+  ]);
+  await page.locator(".tool-option", { hasText: "Merge PDF" }).click();
+  await expectOrder(page, "acB");
+
+  // New files join the end, and what was removed stays so.
+  await page
+    .locator("input[type=file]:visible, .carried-files input[type=file]")
+    .first()
+    .setInputFiles(letters.slice(3, 4));
+  await expectOrder(page, "acBd");
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("acd"));
+
+  await page.getByRole("link", { name: "LocalFiles.org" }).click();
+  await page
+    .locator(".workspace-files")
+    .getByRole("button", { name: /^Remove c\.pdf/ })
+    .click();
+  await page.locator(".tool-option", { hasText: "Merge PDF" }).click();
+  await expectOrder(page, "aBd");
+  await expect(downloadLink(page)).toHaveCount(0);
+  await button(page, "Undo").click();
+  await expectOrder(page, "abd");
+  // The step before only moved the PDF that is gone.
+  await expect(button(page, "Undo")).toHaveAttribute("aria-disabled", "true");
+  await button(page, "Redo").click();
+  await expectOrder(page, "aBd");
+  await button(page, "Reset tool").click();
+  await expectOrder(page, "abd");
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("abd"));
+
+  await button(page, "Remove a.pdf").click();
+  await page.getByRole("button", { name: "Clear files" }).click();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText("a.pdf")).toHaveCount(0);
+});
+
 test("adding and removing PDFs keeps the order and its history", async ({
   page,
 }) => {
@@ -393,13 +636,18 @@ test("adding and removing PDFs keeps the order and its history", async ({
   await expect(downloadLink(page)).toHaveCount(0);
   await button(page, "Move e.pdf earlier").click();
   await button(page, "Remove c.pdf").click();
-  await expectOrder(page, "abed");
+  await expectOrder(page, "Cabed");
 
   await button(page, "Undo").click();
-  await expectOrder(page, "abde");
-  // Only the PDF that is gone was moved before that.
-  await expect(button(page, "Undo")).toHaveAttribute("aria-disabled", "true");
-  expect(await readWidths(await merge(page))).toEqual(widthsOf("abde"));
+  await button(page, "Undo").click();
+  await expectOrder(page, "cabde");
+  await button(page, "Undo").click();
+  await expectOrder(page, "abcde");
+  await button(page, "Redo").click();
+  await button(page, "Redo").click();
+  await button(page, "Redo").click();
+  await expectOrder(page, "Cabed");
+  expect(await readWidths(await merge(page))).toEqual(widthsOf("abed"));
 
   await page.getByRole("button", { name: "Clear files" }).click();
   await expect(rows(page)).toHaveCount(0);
@@ -702,19 +950,20 @@ test("previews end with their PDF, their files, and their tool", async ({
 
   // Changed while the pictures are still being drawn.
   await button(page, "Reset tool").click();
-  await expect(rows(page)).toHaveCount(4);
+  await expectOrder(page, "abcde");
+  await button(page, "Remove c.pdf").click();
   await button(page, "Show pages of e.pdf").click();
   await button(page, "Move e.pdf to position").click();
   await page.keyboard.type("1");
   await page.keyboard.press("Enter");
-  await expectOrder(page, "eabd");
+  await expectOrder(page, "eabCd");
   await expect(rows(page).first().locator(".merge-pages canvas")).toHaveCount(
     2,
   );
   await expect(
     page.locator("#merge .merge-document__cover canvas"),
-  ).toHaveCount(4);
-  // e.pdf is the only one that is wider than high.
+  ).toHaveCount(5);
+  // Each has its own first page, which are all of different widths.
   expect(
     await page
       .locator("#merge .merge-document__cover canvas")
@@ -723,7 +972,7 @@ test("previews end with their PDF, their files, and their tool", async ({
           ({ height, width }) => Math.round((width / height) * 10) / 10,
         ),
       ),
-  ).toEqual([1.7, 0.3, 0.7, 1.3]);
+  ).toEqual([1.7, 0.3, 0.7, 1, 1.3]);
 
   await button(page, "Show pages of a.pdf").click();
   await page.getByRole("button", { name: "Clear files" }).click();
@@ -923,6 +1172,12 @@ test.describe("on a phone", () => {
       await tool(page).getByRole("textbox").fill("1");
       await button(page, "Move").tap();
       await expect(names(page).first()).toHaveText("c.pdf");
+      await button(page, "Remove d.pdf").tap();
+      await expectFit();
+      await expect(button(page, "Restore d.pdf")).toBeInViewport({ ratio: 1 });
+      expect(
+        (await button(page, "Restore d.pdf").boundingBox())!.height,
+      ).toBeGreaterThanOrEqual(44);
       await button(page, "Show pages of c.pdf").tap();
       await expect(grid(page).locator("canvas")).toHaveCount(3);
       await expectFit();

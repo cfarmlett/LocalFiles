@@ -15,6 +15,7 @@ export type MergeBarProps = Readonly<{
   canReset: boolean;
   canUndo: boolean;
   created: MergedPdf | undefined;
+  /** PDFs that will be merged, without the removed ones. */
   fileCount: number;
   isMerging: boolean;
   onMerge: () => void;
@@ -24,6 +25,7 @@ export type MergeBarProps = Readonly<{
   pageCount: number;
   /** Why the PDFs could not be merged. */
   problem: string | undefined;
+  removedCount: number;
 }>;
 
 /** What will be created and the actions, in one place that stays in view. */
@@ -41,6 +43,7 @@ export function MergeBar({
   onUndo,
   pageCount,
   problem,
+  removedCount,
 }: MergeBarProps) {
   const { barRef, downloadRef } = useBarNews({ problem, url: created?.url });
 
@@ -58,14 +61,19 @@ export function MergeBar({
           </p>
         ) : (
           <p className="organize-bar__message">
-            {fileCount === 0
-              ? "Choose the PDFs to merge."
-              : `${formatCount(fileCount, "PDF")} will become one PDF with ${formatCount(pageCount, "page")}.`}
+            {fileCount > 0
+              ? `${formatCount(fileCount, "PDF")} will become one PDF with ${formatCount(pageCount, "page")}.`
+              : removedCount > 0
+                ? "Every PDF is removed. Restore at least one to merge."
+                : "Choose the PDFs to merge."}
+            {fileCount > 0 && removedCount > 0
+              ? ` ${removedCount} removed.`
+              : null}
           </p>
         )}
       </div>
       <div className="organize-bar__session">
-        {fileCount < 2 ? null : (
+        {fileCount + removedCount === 0 ? null : (
           <HistoryButtons
             canRedo={canRedo}
             canUndo={canUndo}

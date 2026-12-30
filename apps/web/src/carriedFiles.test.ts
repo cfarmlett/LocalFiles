@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { getFilesToHold, type CarriedFiles } from "./carriedFiles";
 
@@ -11,7 +11,6 @@ function carried(overrides: Partial<CarriedFiles>): CarriedFiles {
     files: [first],
     isOpen: true,
     isOpening: false,
-    onRemoveFile: vi.fn(),
     ...overrides,
   };
 }
