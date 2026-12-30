@@ -102,6 +102,17 @@ context.
 
 **Depends on:** PDF-THUMB-001
 
+### PDF-LAYERS-001: Keep Hidden Layers Hidden
+
+**Status:** Candidate
+
+A PDF can contain layers that viewers hide, such as notes or alternative versions.
+Which layers are hidden is a setting of the document, not of its pages. Split PDF,
+Delete Pages, Merge PDF, and Reorder Pages do not copy these settings, so content
+on a hidden layer can become visible in the new file. Keep the settings of the
+layers that the copied pages use, without adding names or content of other pages.
+Merging needs a rule for documents whose settings differ.
+
 ## New Local Capabilities
 
 ### DOC-INSPECT-001: Document Inspection
