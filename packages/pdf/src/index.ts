@@ -1,6 +1,9 @@
 import { PDFDict, PDFDocument, PDFName, degrees } from "pdf-lib";
 
+import { PdfProcessingError } from "./errors";
 import { createPageExtractor } from "./extractPages";
+
+export { PdfProcessingError, type PdfProcessingErrorCode } from "./errors";
 
 export type PdfDocumentMetadata = Readonly<{
   pageCount: number;
@@ -14,23 +17,6 @@ export type PdfDocumentMetadata = Readonly<{
   createdAt?: Date;
   modifiedAt?: Date;
 }>;
-
-export type PdfProcessingErrorCode =
-  | "unsupported-operation"
-  | "invalid-document"
-  | "encrypted-document"
-  | "invalid-page-range"
-  | "processing-failed";
-
-export class PdfProcessingError extends Error {
-  readonly code: PdfProcessingErrorCode;
-
-  constructor(code: PdfProcessingErrorCode, message: string) {
-    super(message);
-    this.name = "PdfProcessingError";
-    this.code = code;
-  }
-}
 
 export type PdfPageRange = Readonly<{
   start: number;

@@ -164,6 +164,13 @@ export function getDeleteErrorMessage(error: unknown): string {
     }
   }
 
+  if (
+    error instanceof PdfProcessingError &&
+    error.code === "inseparable-pages"
+  ) {
+    return "We couldn't safely remove the selected pages from this PDF, because we can't tell which of its shared content belongs to them. No output file was created. A new copy of the PDF, saved from another PDF program, may work.";
+  }
+
   const message = getPdfErrorMessage(error);
 
   if (

@@ -5,18 +5,23 @@ import {
   PDFDocument,
   PDFName,
   PDFNull,
-  PDFNumber,
   PDFPage,
   PDFPageLeaf,
   PDFPageTree,
   PDFRawStream,
   PDFRef,
   PDFStream,
-  arrayAsString,
-  decodePDFRawStream,
   type PDFContext,
   type PDFObject,
 } from "pdf-lib";
+
+import { PdfProcessingError } from "./errors";
+import {
+  ResourceUseReader,
+  contentCategories,
+  getResources,
+  type ResourceUse,
+} from "./resourceUse";
 
 /** Creates a document from the pages at the given indexes. */
 export type PageExtractor = (
@@ -29,7 +34,7 @@ type Source = Readonly<{
   pages: readonly PDFPage[];
   /** The annotations and form fields of all pages. */
   annotationRefs: ReadonlySet<PDFRef>;
-  resourceUse: ReadonlyMap<PDFObject, number>;
+  resourceUse: ResourceUseReader;
 }>;
 
 const name = (text: string) => PDFName.of(text);
@@ -40,11 +45,6 @@ const inheritableEntries = PDFPageLeaf.InheritableEntries.map(name);
  * articles, and document parts. The new document has none of these.
  */
 const omittedPageEntries = new Set(["Parent", "B", "DPart"].map(name));
-/** Resources that can hold text or pictures. Fonts are always kept. */
-const contentResources = ["XObject", "Pattern", "ExtGState", "Properties"].map(
-  name,
-);
-
 /**
  * Prepares to copy pages into new documents without the content of other pages.
  *
@@ -65,7 +65,7 @@ export function createPageExtractor(document: PDFDocument): PageExtractor {
     ),
     context,
     pages,
-    resourceUse: countResourceUse(context, pages),
+    resourceUse: new ResourceUseReader(context),
   };
 
   return async (pageIndexes) => {
@@ -86,7 +86,8 @@ class PageCopier {
   private readonly copiedRefs = new Map<PDFRef, PDFRef | undefined>();
   private readonly pageRefs = new Map<PDFRef, PDFRef>();
   private readonly keptAnnotationRefs: ReadonlySet<PDFRef>;
-  private readonly keptResourceUse: ReadonlyMap<PDFObject, number>;
+  /** The entries that are copied from lists of resources. */
+  private readonly usedResources = new Map<PDFDict, Set<PDFObject>>();
 
   constructor(
     private readonly source: Source,
@@ -97,7 +98,6 @@ class PageCopier {
       source.context,
       pages.flatMap(getAnnotationRefs),
     );
-    this.keptResourceUse = countResourceUse(source.context, pages);
   }
 
   copyPages(): void {
@@ -111,6 +111,9 @@ class PageCopier {
       return outputRef;
     });
 
+    this.pages.forEach(({ node }) =>
+      this.addResourceUse(this.source.resourceUse.readPage(node)),
+    );
     this.pages.forEach(({ node }, index) => {
       const copy = this.copyPage(node);
 
@@ -134,12 +137,7 @@ class PageCopier {
     for (const [key, value] of entries) {
       const copiedValue = omittedPageEntries.has(key)
         ? undefined
-        : key === PDFName.Resources
-          ? this.copyResources(
-              value,
-              getStreams(this.source.context, page.get(PDFName.Contents)),
-            )
-          : this.copy(value);
+        : this.copy(value);
 
       if (copiedValue !== undefined) {
         copy.set(key, copiedValue);
@@ -216,13 +214,19 @@ class PageCopier {
   private copyDict(dict: PDFDict): PDFDict | undefined {
     const copy = PDFDict.withContext(this.output.context);
     const isGoToAction = dict.lookup(name("S")) === name("GoTo");
-    const glyphs = dict.get(name("CharProcs"));
+    const used = this.usedResources.get(dict);
+
+    if (dict.has(name("CharProcs"))) {
+      this.addDrawing(dict);
+    }
 
     for (const [key, value] of dict.entries()) {
       const copiedValue =
-        key === PDFName.Resources && glyphs !== undefined
-          ? this.copyResources(value, getStreams(this.source.context, glyphs))
-          : this.copy(value);
+        used !== undefined && contentCategories.has(key)
+          ? this.copyUsedResources(value, used)
+          : key === name("Kids")
+            ? this.copyKids(value)
+            : this.copy(value);
 
       if (copiedValue !== undefined) {
         copy.set(key, copiedValue);
@@ -233,6 +237,24 @@ class PageCopier {
     }
 
     return copy;
+  }
+
+  /**
+   * The parts of a form field are separate objects. A part written inside the
+   * list is invalid, and nothing shows which page it belongs to.
+   */
+  private copyKids(value: PDFObject): PDFObject | undefined {
+    const { context } = this.source;
+
+    if (!(context.lookup(value) instanceof PDFArray)) {
+      return this.copy(value);
+    }
+
+    const kids = PDFArray.withContext(context);
+
+    getRefs(context, value).forEach((kid) => kids.push(kid));
+
+    return this.copy(kids);
   }
 
   private copyArray(array: PDFArray): PDFArray | undefined {
@@ -272,11 +294,10 @@ class PageCopier {
   private copyStream(stream: PDFStream): PDFStream {
     const dict = PDFDict.withContext(this.output.context);
 
+    this.addDrawing(stream);
+
     for (const [key, value] of stream.dict.entries()) {
-      const copiedValue =
-        key === PDFName.Resources
-          ? this.copyResources(value, [stream])
-          : this.copy(value);
+      const copiedValue = this.copy(value);
 
       if (copiedValue !== undefined) {
         dict.set(key, copiedValue);
@@ -287,14 +308,13 @@ class PageCopier {
   }
 
   /**
-   * Some software gives all pages one list of resources. A page then refers to
-   * the pictures of every other page, so those that only other pages use are left
-   * out. If that cannot be determined, the list is copied whole: a kept page must
-   * never lose content.
+   * Some software gives all pages, or the forms on them, one list of resources. A
+   * page then refers to the pictures of every other page. Only what kept pages use
+   * is copied.
    */
-  private copyResources(
+  private copyUsedResources(
     value: PDFObject,
-    streams: readonly PDFStream[],
+    used: ReadonlySet<PDFObject>,
   ): PDFObject | undefined {
     const { context } = this.source;
     const resources = context.lookup(value);
@@ -303,44 +323,70 @@ class PageCopier {
       return this.copy(value);
     }
 
-    const shared = contentResources.flatMap((category) => {
-      const entries = context.lookup(resources.get(category));
+    const usedResources = PDFDict.withContext(context);
 
-      return entries instanceof PDFDict
-        ? entries
-            .entries()
-            .filter(([, resource]) => this.isUsedElsewhere(resource))
-            .map(([key]) => ({ category, entries, key }))
-        : [];
-    });
-    const usedNames =
-      shared.length > 0
-        ? findUsedNames(context, streams, resources)
-        : undefined;
-    const unused = shared.filter(({ key }) => usedNames?.has(key) === false);
-
-    if (unused.length === 0) {
-      return this.copy(value);
-    }
-
-    const keptResources = resources.clone();
-
-    for (const { category, entries, key } of unused) {
-      if (keptResources.get(category) === resources.get(category)) {
-        keptResources.set(category, entries.clone());
+    for (const [key, resource] of resources.entries()) {
+      if (used.has(resource)) {
+        usedResources.set(key, resource);
       }
-
-      keptResources.lookup(category, PDFDict).delete(key);
     }
 
-    return this.copy(keptResources);
+    return this.copy(usedResources);
   }
 
-  private isUsedElsewhere(resource: PDFObject): boolean {
-    return (
-      (this.source.resourceUse.get(resource) ?? 0) >
-      (this.keptResourceUse.get(resource) ?? 0)
-    );
+  /** Prepares for a drawing that no page shows, such as another program's data. */
+  private addDrawing(drawing: PDFDict | PDFStream): void {
+    const resources = getResources(this.source.context, drawing);
+
+    if (resources !== undefined && !this.usedResources.has(resources)) {
+      this.addResourceUse(this.source.resourceUse.readDrawing(drawing));
+    }
+  }
+
+  private addResourceUse({ lists, uncertainContent }: ResourceUse): void {
+    if (uncertainContent.size > 0) {
+      this.assertSeparable(uncertainContent);
+    }
+
+    for (const [list, resources] of lists) {
+      const used = this.usedResources.get(list) ?? new Set();
+
+      resources.forEach((resource) => used.add(resource));
+      this.usedResources.set(list, used);
+    }
+  }
+
+  /**
+   * If a kept page cannot be read, it might use what only removed pages are known
+   * to use. Then there is no safe result: the file could keep content of removed
+   * pages, or the kept page could lose some of its own.
+   */
+  private assertSeparable(uncertainContent: ReadonlySet<PDFObject>): void {
+    const { pages, resourceUse } = this.source;
+    const kept = new Set<PDFObject>();
+    const removed = new Set<PDFObject>();
+
+    for (const { node, ref } of pages) {
+      const isKept = this.pageRefs.has(ref);
+      const use = resourceUse.readPage(node);
+
+      use.content.forEach((object) => (isKept ? kept : removed).add(object));
+
+      if (!isKept) {
+        use.uncertainContent.forEach((object) => removed.add(object));
+      }
+    }
+
+    if (
+      [...uncertainContent].some(
+        (object) => removed.has(object) && !kept.has(object),
+      )
+    ) {
+      throw new PdfProcessingError(
+        "inseparable-pages",
+        "A kept page is unreadable and shares content with removed pages.",
+      );
+    }
   }
 }
 
@@ -355,8 +401,24 @@ function getRefs(
     : [];
 }
 
+function getAnnotations(context: PDFContext, page: PDFPageLeaf): PDFDict[] {
+  const annotations = context.lookup(page.get(PDFName.Annots));
+
+  return (annotations instanceof PDFArray ? annotations.asArray() : [])
+    .map((annotation) => context.lookup(annotation))
+    .filter((annotation) => annotation instanceof PDFDict);
+}
+
+/** The annotations of a page and the form fields of those written inside it. */
 function getAnnotationRefs({ node }: PDFPage): PDFRef[] {
-  return getRefs(node.context, node.get(PDFName.Annots));
+  const { context } = node;
+
+  return [
+    ...getRefs(context, node.get(PDFName.Annots)),
+    ...getAnnotations(context, node)
+      .map((annotation) => annotation.get(PDFName.Parent))
+      .filter((parent) => parent instanceof PDFRef),
+  ];
 }
 
 /** Adds the form fields that annotations are part of. */
@@ -398,163 +460,4 @@ function withDescendants(
   }
 
   return refs;
-}
-
-/** On how many of the pages each resource is listed. */
-function countResourceUse(
-  context: PDFContext,
-  pages: readonly PDFPage[],
-): Map<PDFObject, number> {
-  // Counted by list first, because long documents may share one long list.
-  const lists = new Map<PDFDict, number>();
-  const resourceUse = new Map<PDFObject, number>();
-
-  for (const { node } of pages) {
-    const resources = context.lookup(
-      node.getInheritableAttribute(PDFName.Resources),
-    );
-
-    for (const category of contentResources) {
-      const list =
-        resources instanceof PDFDict
-          ? context.lookup(resources.get(category))
-          : undefined;
-
-      if (list instanceof PDFDict) {
-        lists.set(list, (lists.get(list) ?? 0) + 1);
-      }
-    }
-  }
-
-  for (const [list, count] of lists) {
-    for (const resource of list.values()) {
-      resourceUse.set(resource, (resourceUse.get(resource) ?? 0) + count);
-    }
-  }
-
-  return resourceUse;
-}
-
-/** The streams in a page's contents or among the characters of a font. */
-function getStreams(
-  context: PDFContext,
-  value: PDFObject | undefined,
-): PDFStream[] {
-  const object = context.lookup(value);
-  const items =
-    object instanceof PDFArray
-      ? object.asArray()
-      : object instanceof PDFDict
-        ? object.values()
-        : [object];
-
-  return items
-    .map((item) => context.lookup(item))
-    .filter((item) => item instanceof PDFStream);
-}
-
-/**
- * Every name that appears in the streams. That is more than the resources they
- * use, but never less. The result is `undefined` if a stream cannot be read.
- */
-function findUsedNames(
-  context: PDFContext,
-  streams: readonly PDFStream[],
-  resources: PDFDict,
-): ReadonlySet<PDFName> | undefined {
-  const names = new Set<PDFName>();
-  const pending = new Set(streams);
-  const lists = [PDFName.XObject, PDFName.Font].map((category) =>
-    context.lookup(resources.get(category)),
-  );
-
-  for (const stream of pending) {
-    const content = decodeContent(stream);
-
-    if (content === undefined) {
-      return undefined;
-    }
-
-    for (const key of readNames(content)) {
-      if (names.has(key)) {
-        continue;
-      }
-
-      names.add(key);
-
-      for (const list of lists) {
-        const resource =
-          list instanceof PDFDict ? context.lookup(list.get(key)) : undefined;
-
-        getDependentStreams(context, resource).forEach((dependent) =>
-          pending.add(dependent),
-        );
-      }
-    }
-  }
-
-  return names;
-}
-
-function readNames(content: string): PDFName[] {
-  // A name ends at one of the characters excluded here.
-  const names = content.matchAll(/\/([^\0\t\n\f\r ()<>[\]{}/%]+)/g);
-
-  return [...names].flatMap(([, text]) => [
-    PDFName.of(text),
-    // pdf-lib does not recognize characters written in lower case, as in "#6a".
-    PDFName.of(text.replace(/#[\da-f]{2}/gi, (code) => code.toUpperCase())),
-  ]);
-}
-
-/** Forms and Type 3 fonts without resources use those of the page. */
-function getDependentStreams(
-  context: PDFContext,
-  resource: PDFObject | undefined,
-): PDFStream[] {
-  if (resource instanceof PDFStream) {
-    return resource.dict.lookup(name("Subtype")) === name("Form") &&
-      !resource.dict.has(PDFName.Resources)
-      ? [resource]
-      : [];
-  }
-
-  return resource instanceof PDFDict && !resource.has(PDFName.Resources)
-    ? getStreams(context, resource.get(name("CharProcs")))
-    : [];
-}
-
-function decodeContent(stream: PDFStream): string | undefined {
-  if (!(stream instanceof PDFRawStream) || usesPredictor(stream.dict)) {
-    return undefined;
-  }
-
-  // pdf-lib cannot decompress nothing, which is how some software writes it.
-  if (stream.getContentsSize() === 0) {
-    return "";
-  }
-
-  try {
-    return arrayAsString(decodePDFRawStream(stream).decode());
-  } catch {
-    return undefined;
-  }
-}
-
-/** pdf-lib decodes such content without undoing the prediction. */
-function usesPredictor(dict: PDFDict): boolean {
-  const { context } = dict;
-  const parameters = context.lookup(dict.get(name("DecodeParms")));
-
-  return (
-    parameters instanceof PDFArray ? parameters.asArray() : [parameters]
-  ).some((item) => {
-    const entries = context.lookup(item);
-    const predictor =
-      entries instanceof PDFDict
-        ? entries.lookup(name("Predictor"))
-        : undefined;
-
-    return predictor instanceof PDFNumber && predictor.asNumber() > 1;
-  });
 }

@@ -78,6 +78,34 @@ const form = (content: string, entries = ""): readonly [string, string] => [
   content,
 ];
 
+const picture = (page: number): readonly [string, string] => [
+  "/Type /XObject /Subtype /Image /Width 9 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode",
+  `picture-${page}`,
+];
+/** Every page uses one resource dictionary, as some PDF software writes it. */
+const sharedResources = (
+  contents: readonly [string, string, string],
+  resources = "",
+  objects: PdfObjects = {},
+) =>
+  threePages(
+    {
+      1: "/Resources 4 0 R",
+      2: "/Resources 4 0 R",
+      3: "/Resources 4 0 R",
+    },
+    {
+      4: `<< /Font << /F1 3 0 R /F2 5 0 R >> /XObject << /Im1 81 0 R /Im2 82 0 R /Im3 83 0 R ${resources} >> >>`,
+      21: ["", contents[0]],
+      22: ["", contents[1]],
+      23: ["", contents[2]],
+      81: picture(1),
+      82: picture(2),
+      83: picture(3),
+      ...objects,
+    },
+  );
+
 /**
  * The bytes of a file with every stream decompressed. It does not use pdf-lib,
  * so it also finds what pdf-lib or a viewer would not show.
@@ -98,13 +126,18 @@ function readRawContent(bytes: Uint8Array): string {
   return [text, ...streams].join("\n");
 }
 
+/** The marked content that is anywhere in the file, shown or not. */
+function findContent(bytes: Uint8Array): string[] {
+  const markers = readRawContent(bytes).match(/(?:body|value|picture)-\d/g);
+
+  return [...new Set(markers)].sort();
+}
+
 /** The pages whose content is anywhere in the file, shown or not. */
 function findPagesWithContent(bytes: Uint8Array): number[] {
-  const markers = readRawContent(bytes).matchAll(
-    /(?:body|value|picture)-(\d)/g,
-  );
+  const pages = findContent(bytes).map((marker) => Number(marker.slice(-1)));
 
-  return [...new Set([...markers].map(([, page]) => Number(page)))].sort();
+  return [...new Set(pages)].sort();
 }
 
 async function deletePage(
@@ -415,34 +448,6 @@ describe("links on kept pages", () => {
 });
 
 describe("resources shared between pages", () => {
-  const picture = (page: number): readonly [string, string] => [
-    "/Type /XObject /Subtype /Image /Width 9 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode",
-    `picture-${page}`,
-  ];
-  /** Every page uses one resource dictionary, as some PDF software writes it. */
-  const sharedResources = (
-    contents: readonly [string, string, string],
-    resources = "",
-    objects: PdfObjects = {},
-  ) =>
-    threePages(
-      {
-        1: "/Resources 4 0 R",
-        2: "/Resources 4 0 R",
-        3: "/Resources 4 0 R",
-      },
-      {
-        4: `<< /Font << /F1 3 0 R /F2 5 0 R >> /XObject << /Im1 81 0 R /Im2 82 0 R /Im3 83 0 R ${resources} >> >>`,
-        21: ["", contents[0]],
-        22: ["", contents[1]],
-        23: ["", contents[2]],
-        81: picture(1),
-        82: picture(2),
-        83: picture(3),
-        ...objects,
-      },
-    );
-
   it("keep only the pictures that kept pages draw", async () => {
     const objects = sharedResources(["/Im1 Do", "/Im2 Do", "q/Im3 Do Q"]);
     const output = await deletePage(objects, 2);
@@ -458,7 +463,7 @@ describe("resources shared between pages", () => {
       [2],
       [3],
     ]);
-    expect(pictures).toEqual(["/Im1", "/Im3"]);
+    expect(pictures).toEqual(["/Im1,/Im3", "/Im1,/Im3"]);
     expect(readRawContent(output)).toContain("/Helvetica");
   });
 
@@ -522,22 +527,6 @@ describe("resources shared between pages", () => {
     expect(findPagesWithContent(first)).toEqual([1]);
   });
 
-  it("stay complete when it is unclear what a kept page draws", async () => {
-    for (const encoding of [
-      "/Filter /Unknown",
-      "/Filter /FlateDecode",
-      "/DecodeParms << /Predictor 12 >>",
-      "/DecodeParms [null << /Predictor 15 >>]",
-    ]) {
-      const objects = sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
-        21: [encoding, "unreadable"],
-      });
-      const [first] = await splitPages(objects);
-
-      expect(findPagesWithContent(first)).toEqual([1, 2, 3]);
-    }
-  });
-
   it("are reduced when a kept page has an empty content stream", async () => {
     const objects = sharedResources(["/Im1 Do", "/Im2 Do", ""], "", {
       11: `<< /Type /Page /Parent 2 0 R /Resources 4 0 R
@@ -549,11 +538,12 @@ describe("resources shared between pages", () => {
     expect(findPagesWithContent(first)).toEqual([1]);
   });
 
-  it("keep only the patterns, effects, and labels that kept pages use", async () => {
+  it("keep only the patterns, effects, shadings, and labels that kept pages use", async () => {
     const resources = [1, 2, 3].map((page) => [
       `/P${page} 9${page} 0 R`,
       `/G${page} << /SMask << /S /Alpha /G 9${page + 3} 0 R >> >>`,
       `/L${page} << /ActualText (value-${page}) >>`,
+      `/S${page} << /ShadingType 1 /Function << /Title (picture-${page}) >> >>`,
     ]);
     const list = (index: number) =>
       resources.map((entries) => entries[index]).join(" ");
@@ -562,12 +552,18 @@ describe("resources shared between pages", () => {
       {
         2: `<< /Type /Pages /Count 3 /Kids [11 0 R 12 0 R 13 0 R]
               /MediaBox [0 0 300 300] /Resources << /Pattern << ${list(0)} >>
-              /ExtGState << ${list(1)} >> /Properties << ${list(2)} >> >> >>`,
+              /ExtGState << ${list(1)} >> /Properties << ${list(2)} >>
+              /Shading << ${list(3)} >> >> >>`,
         ...Object.fromEntries(
           [1, 2, 3].flatMap((page) => [
             [
               20 + page,
-              ["", `/P${page} scn /G${page} gs /Span /L${page} BDC EMC`],
+              [
+                "",
+                page === 1
+                  ? "/P1 scn /G1 gs /S1 sh /Span /L1 BDC EMC"
+                  : `/P${page} SCN /G${page} gs /S${page} sh /Span /L${page} DP`,
+              ],
             ],
             [90 + page, ["/PatternType 1", `(body-${page}) Tj`]],
             [93 + page, form(`(picture-${page}) Tj`)],
@@ -581,19 +577,593 @@ describe("resources shared between pages", () => {
 
       expect(findPagesWithContent(output)).toEqual([index + 1]);
       expect(content).toContain(`body-${index + 1}`);
-      expect(content).toContain(`picture-${index + 1}`);
+      expect(content).toContain(`(picture-${index + 1}) Tj`);
+      expect(content).toContain(`/Title (picture-${index + 1})`);
       expect(content).toContain(`value-${index + 1}`);
     }
   });
 
-  it("are left alone when removed pages do not share them", async () => {
-    const objects = threePages(
-      { 1: "/Resources << /XObject << /Im1 81 0 R /Unused 83 0 R >> >>" },
-      { 21: ["", "/Im1 Do"], 81: picture(1), 83: picture(3) },
+  it("are left out when each page has a copy of the list", async () => {
+    // The entries differ, but what they refer to is shared.
+    const list = resourceList(
+      ...[1, 2, 3].flatMap((page) => [
+        ["XObject", `/Im${page} ${80 + page} 0 R`] as const,
+        [
+          "ExtGState",
+          `/G${page} << /SMask << /S /Alpha /G ${90 + page} 0 R >> >>`,
+        ] as const,
+        ["Properties", `/L${page} << /ActualText (value-${page}) >>`] as const,
+      ]),
     );
-    const [first] = await splitPages(objects);
+    const outputs = await splitPages(
+      threePages(
+        {
+          1: `/Resources ${list}`,
+          2: `/Resources ${list}`,
+          3: `/Resources ${list}`,
+        },
+        {
+          21: ["", "/Im1 Do /G1 gs /Span /L1 BDC EMC"],
+          22: ["", "/Im2 Do /G2 gs /Span /L2 BDC EMC"],
+          23: ["", "/Im3 Do /G3 gs /Span /L3 BDC EMC"],
+          81: picture(1),
+          82: picture(2),
+          83: picture(3),
+          91: form("(body-1) Tj"),
+          92: form("(body-2) Tj"),
+          93: form("(body-3) Tj"),
+        },
+      ),
+    );
 
-    expect(findPagesWithContent(first)).toEqual([1, 3]);
+    expect(outputs.map(findContent)).toEqual([
+      ["body-1", "picture-1", "value-1"],
+      ["body-2", "picture-2", "value-2"],
+      ["body-3", "picture-3", "value-3"],
+    ]);
+  });
+});
+
+/** A resource dictionary with the given entries, such as `["Font", "/F1 3 0 R"]`. */
+function resourceList(
+  ...entries: readonly (readonly [category: string, entry: string])[]
+): string {
+  const categories = [...new Set(entries.map(([category]) => category))];
+
+  return `<< ${categories
+    .map(
+      (category) =>
+        `/${category} << ${entries
+          .filter(([other]) => other === category)
+          .map(([, entry]) => entry)
+          .join(" ")} >>`,
+    )
+    .join(" ")} >>`;
+}
+
+type Drawing = Readonly<{
+  /** Its entry in a resource dictionary. */
+  entry: readonly [category: string, entry: string];
+  draw: string;
+  objects: PdfObjects;
+}>;
+
+/** Everything other than a page that has content of its own. */
+const drawings: Record<
+  string,
+  (number: number, content: string, resources: string) => Drawing
+> = {
+  "a form": (number, content, resources) => ({
+    draw: `/D${number} Do`,
+    entry: ["XObject", `/D${number} ${number} 0 R`],
+    objects: { [number]: form(content, resources) },
+  }),
+  "a pattern": (number, content, resources) => ({
+    draw: `/Pattern cs /D${number} scn 0 0 9 9 re f`,
+    entry: ["Pattern", `/D${number} ${number} 0 R`],
+    objects: { [number]: [`/PatternType 1 ${resources}`, content] },
+  }),
+  "a font that draws its characters": (number, content, resources) => ({
+    draw: `BT /D${number} -12.5 Tf (a) Tj ET`,
+    entry: ["Font", `/D${number} ${number} 0 R`],
+    objects: {
+      [number]: `<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] ${resources}
+        /FontMatrix [1 0 0 1 0 0] /CharProcs << /a ${number + 100} 0 R >> >>`,
+      [number + 100]: ["", content],
+    },
+  }),
+  "a mask": (number, content, resources) => ({
+    draw: `/D${number} gs 0 0 9 9 re f`,
+    entry: [
+      "ExtGState",
+      `/D${number} << /SMask << /S /Alpha /G ${number} 0 R >> >>`,
+    ],
+    objects: { [number]: form(content, resources) },
+  }),
+};
+
+const stamp = (appearance: string) =>
+  `<< /Type /Annot /Subtype /Stamp /Rect [0 0 99 99] /AP << /N ${appearance} >> >>`;
+
+describe("resources shared below the pages", () => {
+  /** One list that has a picture and a form with text for every page. */
+  const sharedList: PdfObjects = {
+    4: resourceList(
+      ...[1, 2, 3].flatMap((page) => [
+        ["XObject", `/Im${page} ${80 + page} 0 R`] as const,
+        ["XObject", `/Tx${page} ${83 + page} 0 R`] as const,
+      ]),
+    ),
+    81: picture(1),
+    82: picture(2),
+    83: picture(3),
+    84: form("(value-1) Tj"),
+    85: form("(value-2) Tj"),
+    86: form("(value-3) Tj"),
+  };
+
+  async function expectOnlyOwnContent(objects: PdfObjects) {
+    const deleted = await deletePage(objects, 2);
+    const split = await splitPages(objects);
+
+    expect(findContent(deleted)).toEqual([
+      "picture-1",
+      "picture-3",
+      "value-1",
+      "value-3",
+    ]);
+    expect(split.map(findContent)).toEqual([
+      ["picture-1", "value-1"],
+      ["picture-2", "value-2"],
+      ["picture-3", "value-3"],
+    ]);
+    await Promise.all([deleted, ...split].map(load));
+  }
+
+  for (const [kind, create] of Object.entries(drawings)) {
+    it(`leave out what other pages draw with ${kind}`, async () => {
+      const [first, second, third] = [1, 2, 3].map((page) =>
+        create(90 + page, `/Im${page} Do /Tx${page} Do`, "/Resources 4 0 R"),
+      );
+
+      await expectOnlyOwnContent(
+        threePages(
+          {
+            1: `/Resources ${resourceList(first.entry)}`,
+            2: `/Resources ${resourceList(second.entry)}`,
+            3: `/Resources ${resourceList(third.entry)}`,
+          },
+          {
+            ...sharedList,
+            ...first.objects,
+            ...second.objects,
+            ...third.objects,
+            21: ["", first.draw],
+            22: ["", second.draw],
+            23: ["", third.draw],
+          },
+        ),
+      );
+    });
+  }
+
+  it("leave out what annotations of other pages draw", async () => {
+    await expectOnlyOwnContent(
+      threePages(
+        {
+          1: "/Annots [31 0 R]",
+          2: "/Annots [32 0 R]",
+          3: `/Annots [${stamp("93 0 R")}]`,
+        },
+        {
+          ...sharedList,
+          21: ["", ""],
+          22: ["", ""],
+          23: ["", ""],
+          31: stamp("91 0 R"),
+          32: stamp("<< /On 92 0 R /Off 94 0 R >>"),
+          91: form("/Im1 Do /Tx1 Do", "/Resources 4 0 R"),
+          92: form("/Im2 Do /Tx2 Do", "/Resources 4 0 R"),
+          93: form("/Im3 Do /Tx3 Do", "/Resources 4 0 R"),
+          94: form("", "/Resources 4 0 R"),
+        },
+      ),
+    );
+  });
+
+  it("leave out a font that draws what only another page shows", async () => {
+    const font = drawings["a font that draws its characters"](
+      5,
+      "/Im2 Do (value-2) Tj",
+      "/Resources 4 0 R",
+    );
+    const outputs = await splitPages(
+      sharedResources(
+        ["/Im1 Do", "/F2 9 Tf (a) Tj", "/Im3 Do"],
+        "",
+        font.objects,
+      ),
+    );
+
+    expect(outputs.map(findPagesWithContent)).toEqual([[1], [2], [3]]);
+  });
+
+  it("are found by what uses a name and where it is looked up", async () => {
+    // Page 1 uses the names Im2 and Im3 as well, but not for the pictures of
+    // pages 2 and 3: one is a comment, one a font, one is in a list of its own.
+    const [first] = await splitPages(
+      sharedResources(
+        ["/Im1 % (/Im2\nDo /Im3 9 Tf (a) Tj /Fm1 Do", "/Im2 Do", "/Im3 Do"],
+        "/Fm1 91 0 R",
+        {
+          91: form("/Im2 Do", "/Resources << /XObject << /Im2 84 0 R >> >>"),
+          84: picture(4),
+        },
+      ),
+    );
+
+    expect(findPagesWithContent(first)).toEqual([1, 4]);
+  });
+
+  it("are found when operators are not separated", async () => {
+    // This is invalid, but some viewers accept it.
+    const [first] = await splitPages(
+      sharedResources(["q/Im1 DoQ", "/Im2 Do", "/Im3 Do"]),
+    );
+
+    expect(findPagesWithContent(first)).toEqual([1]);
+  });
+
+  it("are left out when a list or a drawing contains itself", async () => {
+    const objects = sharedResources(
+      ["/Fm1 Do", "/Im2 Do", "/Im3 Do"],
+      "/Fm1 91 0 R",
+      { 91: form("/Im1 Do /Fm1 Do", "/Resources 4 0 R") },
+    );
+    const outputs = await splitPages({
+      ...objects,
+      4: String(objects[4]).replace(/>>$/, "/ColorSpace 7 0 R /Self 4 0 R >>"),
+      7: "<< /C1 [/Pattern /DeviceRGB] >>",
+    });
+
+    expect(outputs.map(findPagesWithContent)).toEqual([[1], [2], [3]]);
+    expect(readRawContent(outputs[0])).toContain("/C1");
+  });
+
+  it("are found when a page's content is in parts", async () => {
+    const [first] = await splitPages(
+      sharedResources(["q /Im1", "/Im2 Do", "/Im3 Do"], "", {
+        11: `<< /Type /Page /Parent 2 0 R /Resources 4 0 R
+                /Contents [21 0 R 24 0 R] >>`,
+        24: ["", "Do Q"],
+      }),
+    );
+
+    expect(findPagesWithContent(first)).toEqual([1]);
+  });
+});
+
+describe("what a kept page draws indirectly", () => {
+  /** Page 1 has only what `drawing` needs from the list that pages share. */
+  async function expectPictureOfPage1(
+    drawing: Drawing,
+    objects: PdfObjects = {},
+  ) {
+    const [first] = await splitPages({
+      ...sharedResources([drawing.draw, "/Im2 Do", "/Im3 Do"]),
+      ...drawing.objects,
+      ...objects,
+      4: resourceList(
+        drawing.entry,
+        ["XObject", "/Im1 81 0 R /Im2 82 0 R /Im3 83 0 R"],
+        ["Font", "/F1 3 0 R"],
+      ),
+    });
+
+    expect(findContent(first)).toEqual(["picture-1"]);
+    await load(first);
+  }
+
+  // What is missing here, viewers look up in the resources of the page.
+  for (const [completeness, resources] of [
+    ["no resources", ""],
+    ["empty resources", "/Resources << >>"],
+    ["incomplete resources", "/Resources << /Font << /F1 3 0 R >> >>"],
+  ]) {
+    for (const [kind, create] of Object.entries(drawings)) {
+      it(`stays when ${kind} has ${completeness}`, async () => {
+        await expectPictureOfPage1(create(91, "/Im1 Do", resources));
+      });
+
+      it(`stays when a form in ${kind} has ${completeness}`, async () => {
+        await expectPictureOfPage1(
+          create(91, "/Fm1 Do", "/Resources << /XObject << /Fm1 95 0 R >> >>"),
+          { 95: form("/Im1 Do", resources) },
+        );
+      });
+    }
+
+    it(`stays when an annotation has ${completeness}`, async () => {
+      const outputs = await splitPages(
+        sharedResources(["", "", "/Im3 Do"], "", {
+          11: "<< /Type /Page /Parent 2 0 R /Resources 4 0 R /Annots [31 0 R] >>",
+          12: `<< /Type /Page /Parent 2 0 R /Resources 4 0 R
+                  /Annots [${stamp("<< /On 92 0 R >>")}] >>`,
+          31: stamp("91 0 R"),
+          91: form("/Im1 Do", resources),
+          92: form("/Im2 Do", resources),
+        }),
+      );
+
+      expect(outputs.map(findPagesWithContent)).toEqual([[1], [2], [3]]);
+    });
+  }
+});
+
+describe("what a drawing looks up in the drawing around it", () => {
+  // The font is in the list of the page, and its picture in that of a stamp.
+  for (const [order, stamps] of [
+    ["first", stamp("91 0 R")],
+    ["later", `${stamp("91 0 R")} ${stamp("92 0 R")}`],
+  ]) {
+    it(`stays when it is found ${order}`, async () => {
+      const [first] = await splitPages(
+        threePages(
+          { 1: `/Resources << /Font << /F2 5 0 R >> >> /Annots [${stamps}]` },
+          {
+            ...drawings["a font that draws its characters"](5, "/Im1 Do", "")
+              .objects,
+            21: ["", ""],
+            81: picture(1),
+            82: picture(2),
+            91: form(
+              "/F2 9 Tf (a) Tj",
+              "/Resources << /XObject << /Im1 81 0 R /Im2 82 0 R >> >>",
+            ),
+            92: form("/F2 9 Tf (a) Tj"),
+          },
+        ),
+      );
+
+      expect(findContent(first)).toEqual(["picture-1"]);
+    });
+  }
+});
+
+describe("drawings outside the content of a kept page", () => {
+  const drawPicture1 = form("/Im1 Do", "/Resources 4 0 R");
+
+  it("keep only their own pictures as the icon of a button", async () => {
+    const [first] = await splitPages(
+      sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
+        11: `<< /Type /Page /Parent 2 0 R /Contents 21 0 R /Resources 4 0 R
+                /Annots [${widget(1, "/MK << /I 91 0 R >>")}] >>`,
+        91: drawPicture1,
+      }),
+    );
+
+    expect(findPagesWithContent(first)).toEqual([1]);
+  });
+
+  it("keep only their own pictures in the data of another program", async () => {
+    const font = drawings["a font that draws its characters"](
+      92,
+      "/Im1 Do",
+      "/Resources 4 0 R",
+    );
+
+    for (const objects of [{ 92: drawPicture1 }, font.objects]) {
+      const [first] = await splitPages(
+        sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
+          11: `<< /Type /Page /Parent 2 0 R /Contents 21 0 R /Resources << >>
+                  /PieceInfo << /App << /Private 92 0 R >> >> >>`,
+          ...objects,
+        }),
+      );
+
+      expect(findPagesWithContent(first)).toEqual([1]);
+    }
+  });
+});
+
+describe("form fields written inside a page", () => {
+  it("keep their value, but not that of removed fields", async () => {
+    const objects = threePages(
+      {
+        1: `/Annots [${widget(1, "/Parent 41 0 R")}]`,
+        2: `/Annots [${widget(2, "/Parent 42 0 R")}]`,
+      },
+      {
+        40: `<< /T (both) /Kids [41 0 R 42 0 R
+                << /Parent 40 0 R /FT /Tx /T (c) /V (value-2) >>] >>`,
+        41: "<< /Parent 40 0 R /FT /Tx /T (a) /V (value-1) >>",
+        42: "<< /Parent 40 0 R /FT /Tx /T (b) /V (value-2) >>",
+      },
+      "/AcroForm << /Fields [40 0 R] >>",
+    );
+    const output = await deletePage(objects, 2);
+    const [field] = getAnnotations(await load(output), 0);
+
+    expect(findContent(output)).toEqual(["body-1", "body-3", "value-1"]);
+
+    const parent = field.lookup(PDFName.of("Parent"), PDFDict);
+
+    expect(String(parent)).toContain("(value-1)");
+    expect(String(parent.lookup(PDFName.of("Parent")))).toContain("(both)");
+  });
+});
+
+describe("pages that cannot be separated safely", () => {
+  const refusal = { code: "inseparable-pages", name: "PdfProcessingError" };
+  /** Encodings that the content below does not have or that are not supported. */
+  const unreadable = [
+    "/Filter /Unknown",
+    "/Filter /FlateDecode",
+    "/DecodeParms << /Predictor 12 >>",
+    "/DecodeParms [null << /Predictor 15 >>]",
+  ];
+  const splitFirstPage = (objects: PdfObjects) =>
+    adapter.split({
+      document: createPdf(objects),
+      ranges: [{ end: 1, start: 1 }],
+    });
+
+  it("are refused when a kept page cannot be read", async () => {
+    for (const encoding of unreadable) {
+      const objects = sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
+        21: [encoding, "/Im1 Do"],
+      });
+
+      await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+      await expect(splitPages(objects)).rejects.toMatchObject(refusal);
+    }
+  });
+
+  it("are refused when a removed page cannot be read either", async () => {
+    const objects = sharedResources(["", "", "/Im3 Do"], "", {
+      21: ["/Filter /Unknown", "/Im1 Do"],
+      22: ["/Filter /Unknown", "/Im2 Do"],
+    });
+
+    await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+  });
+
+  it("are refused when each page has a copy of a font they share", async () => {
+    const font = `<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1]
+      /FontMatrix [1 0 0 1 0 0] /CharProcs << /a 6 0 R >> >>`;
+    const resources = `/Resources ${resourceList(["Font", `/F2 ${font}`])}`;
+
+    await expect(
+      splitFirstPage(
+        threePages(
+          { 1: resources, 2: resources },
+          {
+            6: ["", "(value-2) Tj"],
+            21: ["/Filter /Unknown", "/F1 9 Tf (a) Tj"],
+            22: ["", "/F2 9 Tf (a) Tj"],
+          },
+        ),
+      ),
+    ).rejects.toMatchObject(refusal);
+  });
+
+  for (const [kind, create] of Object.entries(drawings)) {
+    it(`are refused when ${kind} on a kept page cannot be read`, async () => {
+      const drawing = create(91, "/Im1 Do", "/Resources 4 0 R");
+      const contentNumber =
+        91 in drawing.objects && 191 in drawing.objects ? 191 : 91;
+      const [dictionary, content] = drawing.objects[contentNumber];
+
+      await expect(
+        splitFirstPage(
+          sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
+            ...drawing.objects,
+            11: `<< /Type /Page /Parent 2 0 R /Contents 21 0 R
+                    /Resources ${resourceList(drawing.entry)} >>`,
+            21: ["", drawing.draw],
+            [contentNumber]: [`${dictionary} /Filter /Unknown`, content],
+          }),
+        ),
+      ).rejects.toMatchObject(refusal);
+    });
+  }
+
+  it("are refused when an annotation on a kept page cannot be read", async () => {
+    await expect(
+      splitFirstPage(
+        sharedResources(["/Im1 Do", "/Im2 Do", "/Im3 Do"], "", {
+          11: `<< /Type /Page /Parent 2 0 R /Contents 21 0 R /Resources 4 0 R
+                  /Annots [${stamp("91 0 R")}] >>`,
+          91: form("/Im1 Do", "/Filter /Unknown"),
+        }),
+      ),
+    ).rejects.toMatchObject(refusal);
+  });
+
+  describe("are not refused", () => {
+    const unread: PdfObjects = { 21: ["/Filter /Unknown", "/Im1 Do"] };
+
+    it("when the page that cannot be read is removed", async () => {
+      const output = await deletePage(
+        sharedResources(["", "/Im2 Do", "/Im3 Do"], "", unread),
+        1,
+      );
+
+      expect(findPagesWithContent(output)).toEqual([2, 3]);
+    });
+
+    it("when every page is kept", async () => {
+      const [output] = await adapter.split({
+        document: createPdf(
+          sharedResources(["", "/Im2 Do", "/Im3 Do"], "", unread),
+        ),
+        ranges: [{ end: 3, start: 1 }],
+      });
+
+      expect(findPagesWithContent(output)).toEqual([1, 2, 3]);
+    });
+
+    it("when only kept pages share content", async () => {
+      const output = await deletePage(
+        sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
+          ...unread,
+          12: "<< /Type /Page /Parent 2 0 R /Contents 22 0 R /Resources << >> >>",
+        }),
+        2,
+      );
+
+      expect(findPagesWithContent(output)).toEqual([1, 2, 3]);
+    });
+
+    it("when another kept page uses the content that it shares", async () => {
+      const output = await deletePage(
+        sharedResources(["", "/Im2 Do", "/Im1 Do /Im2 Do"], "", unread),
+        2,
+      );
+
+      expect(findPagesWithContent(output)).toEqual([1, 2, 3]);
+    });
+
+    it("when what the page can draw has readable content", async () => {
+      // Page 1 draws a form and a stamp, which draw pictures of the shared list.
+      const output = await deletePage(
+        sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
+          11: `<< /Type /Page /Parent 2 0 R /Contents 21 0 R
+                  /Resources << /XObject << /Fm1 91 0 R >> >>
+                  /Annots [${stamp("92 0 R")}] >>`,
+          21: ["/Filter /Unknown", "/Fm1 Do"],
+          84: picture(4),
+          91: form("/Im1 Do", "/Resources 4 0 R"),
+          92: form(
+            "/Im4 Do",
+            "/Resources << /XObject << /Im4 84 0 R /Im2 82 0 R >> >>",
+          ),
+        }),
+        2,
+      );
+
+      expect(findPagesWithContent(output)).toEqual([1, 3, 4]);
+    });
+
+    it("when pages share only fonts, settings, and layers", async () => {
+      const objects = threePages(
+        {},
+        {
+          ...unread,
+          22: ["", "/F1 9 Tf /G1 gs /OC /L1 BDC EMC /OC /L2 BDC EMC"],
+          2: `<< /Type /Pages /Count 3 /Kids [11 0 R 12 0 R 13 0 R]
+                /MediaBox [0 0 300 300] /Resources << /Font << /F1 3 0 R >>
+                /ExtGState << /G1 << /ca 0.5 /SMask /None >> >>
+                /Properties << /L1 6 0 R /L2 << /Type /OCMD /OCGs 6 0 R >> >>
+                /ColorSpace << /C1 [/Pattern /DeviceRGB] >> >> >>`,
+          6: "<< /Type /OCG /Name (Layer) >>",
+        },
+      );
+      const [output] = await splitFirstPage(objects);
+
+      expect(readRawContent(output)).toContain("/Im1 Do");
+      expect((await load(output)).getPageCount()).toBe(1);
+    });
   });
 });
 
