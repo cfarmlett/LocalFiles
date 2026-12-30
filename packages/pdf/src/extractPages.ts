@@ -357,9 +357,10 @@ class PageCopier {
   }
 
   /**
-   * If a kept page cannot be read, it might use what only removed pages are known
-   * to use. Then there is no safe result: the file could keep content of removed
-   * pages, or the kept page could lose some of its own.
+   * If a kept page cannot be read, or viewers differ in what a name stands for, it
+   * might use what only removed pages are known to use. Then there is no safe
+   * result: the file could keep content of removed pages, or the kept page could
+   * lose some of its own.
    */
   private assertSeparable(uncertainContent: ReadonlySet<PDFObject>): void {
     const { pages, resourceUse } = this.source;
@@ -384,7 +385,7 @@ class PageCopier {
     ) {
       throw new PdfProcessingError(
         "inseparable-pages",
-        "A kept page is unreadable and shares content with removed pages.",
+        "It is unclear which content of removed pages the kept pages use.",
       );
     }
   }

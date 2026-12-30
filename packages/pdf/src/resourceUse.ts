@@ -2,6 +2,7 @@ import {
   PDFArray,
   PDFDict,
   PDFName,
+  PDFNull,
   PDFNumber,
   PDFRawStream,
   PDFStream,
@@ -18,12 +19,26 @@ export type ResourceUse = Readonly<{
   lists: ReadonlyMap<PDFDict, ReadonlySet<PDFObject>>;
   /** The objects that hold the text and pictures it uses. */
   content: ReadonlySet<PDFObject>;
-  /** Those that it only might use, because it could not be read completely. */
+  /**
+   * Those that it only might use, because some of it is unreadable or a name can
+   * stand for several of them.
+   */
   uncertainContent: ReadonlySet<PDFObject>;
 }>;
 
 /** The name of a resource, such as a picture or a font, and its kind. */
-type ResourceName = Readonly<{ category: PDFName; key: PDFName }>;
+type ResourceName = Readonly<{
+  category: PDFName;
+  /** All ways in which the name can be written in a list. */
+  keys: ReadonlySet<PDFName>;
+}>;
+
+/** What a list of resources has under a name. */
+type ResourceEntry = Readonly<{
+  list: PDFDict;
+  category: PDFName;
+  resource: PDFObject;
+}>;
 
 /** A form, a pattern, or a font that draws its characters like small pages. */
 type Drawing = PDFDict | PDFStream;
@@ -106,83 +121,172 @@ export class ResourceUseReader {
   }
 }
 
+/** Drawings, each with the lists of what is around it. */
+class DrawingMap {
+  private readonly outerLists = new Map<Drawing, ReadonlySet<PDFDict>>();
+  private hasGrown = false;
+
+  add(drawing: Drawing, outerLists: ReadonlySet<PDFDict>): void {
+    const knownLists = this.getOuterLists(drawing);
+    const lists = new Set([...knownLists, ...outerLists]);
+
+    if (!this.outerLists.has(drawing) || lists.size > knownLists.size) {
+      this.outerLists.set(drawing, lists);
+      this.hasGrown = true;
+    }
+  }
+
+  getOuterLists(drawing: Drawing): ReadonlySet<PDFDict> {
+    return this.outerLists.get(drawing) ?? new Set();
+  }
+
+  /**
+   * Visits all drawings, also those added meanwhile. A list that is found late can
+   * be around a drawing visited before, so this repeats until nothing is added.
+   */
+  visit(
+    visitDrawing: (drawing: Drawing, outerLists: ReadonlySet<PDFDict>) => void,
+  ): void {
+    do {
+      this.hasGrown = false;
+      this.outerLists.forEach((lists, drawing) => visitDrawing(drawing, lists));
+    } while (this.hasGrown);
+  }
+}
+
 /** Follows everything that is drawn on one page, however deep. */
 class ResourceTrace implements ResourceUse {
   readonly lists = new Map<PDFDict, Set<PDFObject>>();
   readonly content = new Set<PDFObject>();
   readonly uncertainContent = new Set<PDFObject>();
-  private readonly missingNames = new Map<string, ResourceName>();
-  private readonly drawings = new Set<Drawing>();
-  private readonly pendingDrawings: Drawing[] = [];
-  private isDrawingUnreadable = false;
+  private readonly possibleDrawings = new DrawingMap();
+  private readonly certainDrawings = new DrawingMap();
+  /**
+   * Stands for all lists on the page. It is around patterns, because some viewers
+   * look up their names where they are painted, which can be in any drawing.
+   */
+  private readonly anyList: PDFDict;
 
   constructor(
     private readonly context: PDFContext,
     private readonly reader: ResourceUseReader,
-  ) {}
+  ) {
+    this.anyList = PDFDict.withContext(context);
+  }
 
   follow(
     names: readonly ResourceName[] | undefined,
     pageList: PDFDict | undefined,
     drawings: readonly Drawing[],
   ): this {
-    this.addNames(names ?? [], pageList);
-    drawings.forEach((drawing) => this.addDrawing(drawing));
-    this.followDrawings();
+    const pageLists = new Set(pageList === undefined ? [] : [pageList]);
 
-    // What cannot be read might use anything in the lists where it would look.
-    // The list of the page comes first. A map also visits what is added to it.
-    for (const list of this.lists.keys()) {
-      if (
-        this.isDrawingUnreadable ||
-        (names === undefined && list === pageList)
-      ) {
-        this.addWholeList(list);
-        this.followDrawings();
-      }
-    }
+    this.addPossibleUse(names, pageList, new Set());
+    drawings.forEach((drawing) =>
+      this.possibleDrawings.add(drawing, pageLists),
+    );
+
+    let listCount: number;
+
+    // A pattern might use a list that is found after it.
+    do {
+      listCount = this.lists.size;
+      this.possibleDrawings.visit((drawing, outerLists) =>
+        this.addPossibleUse(
+          this.readNames(drawing),
+          getResources(this.context, drawing),
+          outerLists,
+        ),
+      );
+    } while (this.lists.size > listCount);
+
+    this.addCertainUse(names, pageList, new Set(), new Set());
+    drawings.forEach((drawing) => this.certainDrawings.add(drawing, pageLists));
+    this.certainDrawings.visit((drawing, outerLists) => {
+      this.addContent(getDrawingStreams(this.context, drawing));
+      this.addCertainUse(
+        this.readNames(drawing),
+        getResources(this.context, drawing),
+        outerLists,
+        this.possibleDrawings.getOuterLists(drawing),
+      );
+    });
 
     return this;
   }
 
-  private followDrawings(): void {
-    for (
-      let drawing = this.pendingDrawings.pop();
-      drawing !== undefined;
-      drawing = this.pendingDrawings.pop()
-    ) {
-      const names = this.reader.readNames(
-        drawing,
-        drawing instanceof PDFStream ? drawing : drawing.get(name("CharProcs")),
-      );
-
-      this.isDrawingUnreadable ||= names === undefined;
-      this.addNames(names ?? [], getResources(this.context, drawing));
-    }
+  private readNames(drawing: Drawing): readonly ResourceName[] | undefined {
+    return this.reader.readNames(
+      drawing,
+      drawing instanceof PDFStream ? drawing : drawing.get(name("CharProcs")),
+    );
   }
 
-  /**
-   * Adds the names that some content uses. Those that its own list lacks, viewers
-   * look up in a list around it. They differ in which, so all lists count.
-   */
-  private addNames(
-    names: readonly ResourceName[],
+  /** Adds all that some content might use. If unreadable, that is everything. */
+  private addPossibleUse(
+    names: readonly ResourceName[] | undefined,
     ownList: PDFDict | undefined,
+    outerLists: ReadonlySet<PDFDict>,
   ): void {
     if (ownList !== undefined) {
       this.addList(ownList);
     }
 
-    for (const item of names) {
-      const id = item.category.asString() + item.key.asString();
+    const innerLists = withList(outerLists, ownList);
+    const lists = innerLists.has(this.anyList)
+      ? [...this.lists.keys()]
+      : [...innerLists];
+    const entries =
+      names?.flatMap((item) => this.findEntries(item, ownList, lists)) ??
+      lists.flatMap((list) => this.getEntries(list));
 
-      if (
-        (ownList === undefined || !this.useName(ownList, item)) &&
-        !this.missingNames.has(id)
-      ) {
-        this.missingNames.set(id, item);
-        [...this.lists.keys()].forEach((list) => this.useName(list, item));
+    for (const { category, list, resource } of entries) {
+      this.lists.get(list)?.add(resource);
+      getContent(this.context, category, resource).forEach((object) =>
+        this.uncertainContent.add(object),
+      );
+      getDrawings(this.context, resource).forEach((drawing) =>
+        this.possibleDrawings.add(
+          drawing,
+          isPattern(drawing) ? withList(innerLists, this.anyList) : innerLists,
+        ),
+      );
+    }
+  }
+
+  /** Adds what some content uses, whichever entry a viewer finds for a name. */
+  private addCertainUse(
+    names: readonly ResourceName[] | undefined,
+    ownList: PDFDict | undefined,
+    outerLists: ReadonlySet<PDFDict>,
+    possibleLists: ReadonlySet<PDFDict>,
+  ): void {
+    for (const item of names ?? []) {
+      if (this.findEntries(item, ownList, [...outerLists]).length === 0) {
+        continue;
       }
+
+      const entries = this.findEntries(item, ownList, [...possibleLists]);
+
+      this.addContent(
+        getShared(
+          entries.map(({ category, resource }) =>
+            getContent(this.context, category, resource),
+          ),
+        ),
+      );
+      getShared(
+        entries.map(({ resource }) => getDrawings(this.context, resource)),
+      ).forEach((drawing) =>
+        this.certainDrawings.add(drawing, withList(outerLists, ownList)),
+      );
+    }
+  }
+
+  private addContent(objects: readonly PDFObject[]): void {
+    for (const object of objects) {
+      this.uncertainContent.delete(object);
+      this.content.add(object);
     }
   }
 
@@ -197,58 +301,62 @@ class ResourceTrace implements ResourceUse {
     this.lists.set(
       list,
       new Set(
-        fonts.filter((font) => getDrawing(this.context, font) === undefined),
+        fonts.filter((font) => getDrawings(this.context, font).length === 0),
       ),
     );
-    this.missingNames.forEach((item) => this.useName(list, item));
   }
 
-  private addWholeList(list: PDFDict): void {
-    for (const category of contentCategories) {
-      const resources = toDict(this.context, list.get(category))?.values();
+  /**
+   * What a name can stand for. If the list of a drawing lacks it, viewers look in
+   * the lists around the drawing. They differ in which, so all of those count.
+   */
+  private findEntries(
+    { category, keys }: ResourceName,
+    ownList: PDFDict | undefined,
+    outerLists: readonly PDFDict[],
+  ): ResourceEntry[] {
+    const findIn = (list: PDFDict): ResourceEntry[] => {
+      const resources = toDict(this.context, list.get(category));
 
-      for (const resource of resources ?? []) {
-        if (this.lists.get(list)?.has(resource) === false) {
-          this.useResource(list, category, resource, this.uncertainContent);
-        }
-      }
-    }
+      return (
+        [...keys]
+          .map((key) => resources?.get(key))
+          .filter((resource) => resource !== undefined)
+          // An entry without a value counts as missing.
+          .filter((resource) => !isNull(this.context.lookup(resource)))
+          .map((resource) => ({ category, list, resource }))
+      );
+    };
+    const ownEntries = ownList === undefined ? [] : findIn(ownList);
+
+    return ownEntries.length > 0 ? ownEntries : outerLists.flatMap(findIn);
   }
 
-  private useName(list: PDFDict, { category, key }: ResourceName): boolean {
-    const resource = toDict(this.context, list.get(category))?.get(key);
-
-    if (resource !== undefined) {
-      this.useResource(list, category, resource, this.content);
-    }
-
-    return resource !== undefined;
-  }
-
-  private useResource(
-    list: PDFDict,
-    category: PDFName,
-    resource: PDFObject,
-    content: Set<PDFObject>,
-  ): void {
-    const drawing = getDrawing(this.context, resource);
-
-    this.lists.get(list)?.add(resource);
-    getContent(this.context, category, resource).forEach((object) =>
-      content.add(object),
+  private getEntries(list: PDFDict): ResourceEntry[] {
+    return [...contentCategories].flatMap((category) =>
+      (toDict(this.context, list.get(category))?.values() ?? []).map(
+        (resource) => ({ category, list, resource }),
+      ),
     );
-
-    if (drawing !== undefined) {
-      this.addDrawing(drawing);
-    }
   }
+}
 
-  private addDrawing(drawing: Drawing): void {
-    if (!this.drawings.has(drawing)) {
-      this.drawings.add(drawing);
-      this.pendingDrawings.push(drawing);
-    }
-  }
+function withList(
+  lists: ReadonlySet<PDFDict>,
+  list: PDFDict | undefined,
+): ReadonlySet<PDFDict> {
+  return list === undefined ? lists : new Set([...lists, list]);
+}
+
+/** The items that are in every group. */
+function getShared<Item>(groups: readonly (readonly Item[])[]): Item[] {
+  const [first = [], ...others] = groups;
+
+  return first.filter((item) => others.every((group) => group.includes(item)));
+}
+
+function isNull(object: PDFObject | undefined): boolean {
+  return object === undefined || object === PDFNull;
 }
 
 function toDict(
@@ -270,32 +378,54 @@ export function getResources(
   return toDict(context, dict.get(PDFName.Resources));
 }
 
-/** The part of a resource that draws something, possibly with other resources. */
-function getDrawing(
+function isPattern(drawing: Drawing): boolean {
+  return drawing instanceof PDFStream && drawing.dict.has(name("PatternType"));
+}
+
+/** The parts of a resource that draw something, possibly with other resources. */
+function getDrawings(
   context: PDFContext,
   object: PDFObject,
-): Drawing | undefined {
+): readonly Drawing[] {
   const resource = context.lookup(object);
 
   if (resource instanceof PDFStream) {
     return resource.dict.lookup(name("Subtype")) === name("Form") ||
-      resource.dict.has(name("PatternType"))
-      ? resource
-      : undefined;
+      isPattern(resource)
+      ? [resource]
+      : [];
   }
 
   if (!(resource instanceof PDFDict)) {
-    return undefined;
+    return [];
   }
 
   if (resource.has(name("CharProcs"))) {
-    return resource;
+    return [resource];
   }
 
+  // A graphics state can set a mask and, with its size, a font.
   const mask = toDict(context, resource.get(name("SMask")));
   const group = context.lookup(mask?.get(name("G")));
+  const fontAndSize = context.lookup(resource.get(PDFName.Font));
+  const font =
+    fontAndSize instanceof PDFArray
+      ? toDict(context, fontAndSize.asArray()[0])
+      : undefined;
 
-  return group instanceof PDFStream ? group : undefined;
+  return [
+    ...(group instanceof PDFStream ? [group] : []),
+    ...(font?.has(name("CharProcs")) ? [font] : []),
+  ];
+}
+
+function getDrawingStreams(
+  context: PDFContext,
+  drawing: Drawing,
+): readonly PDFStream[] {
+  return drawing instanceof PDFStream
+    ? [drawing]
+    : getStreams(context, drawing.get(name("CharProcs")));
 }
 
 /** The objects of a resource that hold text or pictures, unlike settings. */
@@ -304,21 +434,18 @@ function getContent(
   category: PDFName,
   object: PDFObject,
 ): readonly PDFObject[] {
-  const resource = context.lookup(object);
-  const drawing = getDrawing(context, object);
-
-  if (drawing instanceof PDFDict) {
-    return getStreams(context, drawing.get(name("CharProcs")));
+  if (category === PDFName.Font || category === name("ExtGState")) {
+    return getDrawings(context, object).flatMap((drawing) =>
+      getDrawingStreams(context, drawing),
+    );
   }
 
-  const isSetting =
-    category === PDFName.Font ||
-    category === name("ExtGState") ||
-    (resource instanceof PDFDict &&
-      layerTypes.has(resource.lookup(name("Type"))));
-  const content = isSetting ? drawing : resource;
+  const resource = context.lookup(object);
+  const isLayer =
+    resource instanceof PDFDict &&
+    layerTypes.has(resource.lookup(name("Type")));
 
-  return content === undefined ? [] : [content];
+  return resource === undefined || isLayer ? [] : [resource];
 }
 
 /** The forms that show the annotations of a page in all their states. */
@@ -366,23 +493,26 @@ function findNames(
     return undefined;
   }
 
+  const names = new Map<string, ResourceName>();
+
   // A name and its operator may be in different parts of a page's content.
-  return [...contents.join("\n").matchAll(usedName)].flatMap(
-    ([, text, operator]) => {
-      const category = operatorCategories.get(operator);
+  for (const [, text, operator] of contents.join("\n").matchAll(usedName)) {
+    const category = operatorCategories.get(operator);
+
+    if (category !== undefined) {
       // pdf-lib does not recognize characters written in lower case, as in "#6a".
       const normalized = text.replace(/#[\da-f]{2}/gi, (code) =>
         code.toUpperCase(),
       );
 
-      return category === undefined
-        ? []
-        : [
-            { category, key: name(text) },
-            { category, key: name(normalized) },
-          ];
-    },
-  );
+      names.set(`${category.asString()}/${text}`, {
+        category,
+        keys: new Set([name(text), name(normalized)]),
+      });
+    }
+  }
+
+  return [...names.values()];
 }
 
 function decodeContent(stream: PDFStream): string | undefined {
