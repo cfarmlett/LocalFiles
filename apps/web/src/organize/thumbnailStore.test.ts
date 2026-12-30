@@ -15,8 +15,12 @@ function setUp(options: { capacity?: number } = {}) {
   const canvases = new Map<number, { height: number; width: number }>();
   const preview: PdfPreview = {
     destroy: vi.fn(async () => {}),
-    isSigned: false,
-    isTagged: false,
+    features: {
+      hasFiles: false,
+      hasScripts: false,
+      isSigned: false,
+      isTagged: false,
+    },
     pageCount: 100,
     renderPage: (pageNumber, { signal }) =>
       new Promise((resolve, reject) => {

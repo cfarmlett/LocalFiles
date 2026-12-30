@@ -4,11 +4,7 @@ import {
   PDFHexString,
   PDFName,
   PDFNumber,
-  PDFPageLeaf,
-  PDFPageTree,
-  PDFCatalog,
   PDFRef,
-  PDFStream,
   PDFString,
   type PDFContext,
   type PDFDocument,
@@ -25,6 +21,14 @@ export interface CopiedPages {
   hasCopied(ref: PDFRef): boolean;
 }
 
+/** What the source has as a whole, and the new document deliberately not. */
+export type DocumentLosses = Readonly<{
+  /** Attached files, other than those behind a comment on a page. */
+  hasLostFiles: boolean;
+  /** Scripts, other than those of a page or of something on it. */
+  hasLostScripts: boolean;
+}>;
+
 type NameTreeEntry = Readonly<{ key: PDFObject; value: PDFObject }>;
 
 type Bookmark = Readonly<{
@@ -35,10 +39,8 @@ type Bookmark = Readonly<{
 
 const name = (text: string) => PDFName.of(text);
 
-/** Settings and files of the document as a whole, which are copied as they are. */
+/** Settings of the document as a whole, which are copied as they are. */
 const documentEntries = [
-  "AA",
-  "Collection",
   "Lang",
   "OutputIntents",
   "PageLayout",
@@ -46,6 +48,8 @@ const documentEntries = [
   "URI",
   "ViewerPreferences",
 ].map(name);
+/** Actions that run a script, or that play or open a file in the document. */
+const omittedActions = new Set(["GoToE", "JavaScript", "Rendition"].map(name));
 const formEntries = ["DA", "NeedAppearances", "Q", "SigFlags"].map(name);
 
 /**
@@ -55,13 +59,17 @@ const formEntries = ["DA", "NeedAppearances", "Q", "SigFlags"].map(name);
  * Only what is named here is copied. Everything else is left out, because it can
  * repeat or describe content of the removed pages: accessibility tags, XMP
  * metadata, XFA forms, article threads, page labels, and data of other programs.
+ *
+ * Attached files and scripts of the document are left out as well. Nothing shows
+ * which pages they are about. Those that belong to something on a copied page, such
+ * as a comment or a form field, are part of that page and come with it.
  */
 export function copyDocumentFeatures(
   source: PDFDocument,
   output: PDFDocument,
   pages: CopiedPages,
-): void {
-  new FeatureCopier(source, output, pages).copyAll();
+): DocumentLosses {
+  return new FeatureCopier(source, output, pages).copyAll();
 }
 
 class FeatureCopier {
@@ -71,10 +79,10 @@ class FeatureCopier {
   /** The page that each named destination leads to, by name. */
   private readonly namedTargets = new Map<string, PDFRef | undefined>();
   private readonly layers: ReadonlySet<PDFObject>;
-  private removedRefs: ReadonlySet<PDFRef> | undefined;
+  private hasLostScripts = false;
 
   constructor(
-    private readonly source: PDFDocument,
+    source: PDFDocument,
     private readonly output: PDFDocument,
     private readonly pages: CopiedPages,
   ) {
@@ -91,7 +99,7 @@ class FeatureCopier {
     this.layers = new Set(layers instanceof PDFArray ? layers.asArray() : []);
   }
 
-  copyAll(): void {
+  copyAll(): DocumentLosses {
     const { Info } = this.context.trailerInfo;
 
     this.output.context.trailerInfo.Info =
@@ -100,6 +108,12 @@ class FeatureCopier {
     documentEntries.forEach((key) =>
       this.setEntry(key, this.copyOptional(this.catalog.get(key))),
     );
+
+    // Opening a list of attached files that is empty would not help.
+    if (this.output.catalog.get(name("PageMode")) === name("UseAttachments")) {
+      this.output.catalog.delete(name("PageMode"));
+    }
+
     // Bookmarks and links need to know where names lead.
     this.copyNames();
     this.setEntry(
@@ -109,6 +123,27 @@ class FeatureCopier {
     this.setEntry(name("Outlines"), this.copyBookmarks());
     this.setEntry(name("AcroForm"), this.copyForm());
     this.setEntry(name("OCProperties"), this.copyLayerSettings());
+
+    return {
+      hasLostFiles: this.hasFiles(),
+      hasLostScripts: this.hasLostScripts || this.hasScripts(),
+    };
+  }
+
+  private hasFiles(): boolean {
+    const files = this.context.lookup(this.catalog.get(name("AF")));
+
+    return (
+      this.readNames("EmbeddedFiles").length > 0 ||
+      (files instanceof PDFArray && files.size() > 0)
+    );
+  }
+
+  private hasScripts(): boolean {
+    return (
+      this.readNames("JavaScript").length > 0 ||
+      toDict(this.context, this.catalog.get(name("AA"))) !== undefined
+    );
   }
 
   private setEntry(key: PDFName, value: PDFObject | undefined): void {
@@ -123,13 +158,18 @@ class FeatureCopier {
 
   // Names
 
-  private copyNames(): void {
+  private readNames(key: string): NameTreeEntry[] {
     const names = toDict(this.context, this.catalog.get(name("Names")));
+
+    return readNameTree(this.context, names?.get(name(key)));
+  }
+
+  private copyNames(): void {
     // Before PDF 1.2, destinations had a list of their own.
     const oldDestinations = (
       toDict(this.context, this.catalog.get(name("Dests")))?.entries() ?? []
     ).map(([key, value]) => ({ key, value }));
-    const destinations = readNameTree(this.context, names?.get(name("Dests")));
+    const destinations = this.readNames("Dests");
 
     for (const { key, value } of [...oldDestinations, ...destinations]) {
       this.namedTargets.set(toText(key), this.getDestinationPage(value));
@@ -139,7 +179,6 @@ class FeatureCopier {
       this.isKeptPage(this.namedTargets.get(toText(key)))
         ? this.copyDestination(value)
         : undefined;
-    const copyValue = ({ value }: NameTreeEntry) => this.pages.copy(value);
     const list = PDFDict.withContext(this.output.context);
     const trees = PDFDict.withContext(this.output.context);
 
@@ -151,25 +190,14 @@ class FeatureCopier {
       }
     }
 
-    for (const [key, tree] of [
-      ["Dests", this.copyNameTree(destinations, copyDestination)],
-      ["EmbeddedFiles", this.copyNameTree(this.getKeptFiles(names), copyValue)],
-      [
-        "JavaScript",
-        this.copyNameTree(
-          readNameTree(this.context, names?.get(name("JavaScript"))),
-          copyValue,
-        ),
-      ],
-    ] as const) {
-      if (tree !== undefined) {
-        trees.set(name(key), tree);
-      }
+    const tree = this.copyNameTree(destinations, copyDestination);
+
+    if (tree !== undefined) {
+      trees.set(name("Dests"), tree);
     }
 
     this.setEntry(name("Dests"), list.keys().length > 0 ? list : undefined);
     this.setEntry(name("Names"), trees.keys().length > 0 ? trees : undefined);
-    this.setEntry(name("AF"), this.copyAssociatedFiles());
   }
 
   private copyNameTree(
@@ -199,56 +227,6 @@ class FeatureCopier {
     copy.set(name("Names"), names);
 
     return this.output.context.register(copy);
-  }
-
-  // Attached files
-
-  /**
-   * Files attached to the document stay. A file that removed pages refer to, such
-   * as one behind a paper clip on them, goes with these pages.
-   */
-  private getKeptFiles(names: PDFDict | undefined): readonly NameTreeEntry[] {
-    const files = readNameTree(this.context, names?.get(name("EmbeddedFiles")));
-
-    return files.filter(({ value }) => !this.belongsToRemovedPages(value));
-  }
-
-  private copyAssociatedFiles(): PDFObject | undefined {
-    const files = this.context.lookup(this.catalog.get(name("AF")));
-    const kept = PDFArray.withContext(this.context);
-
-    (files instanceof PDFArray ? files.asArray() : [])
-      .filter((file) => !this.belongsToRemovedPages(file))
-      .forEach((file) => kept.push(file));
-
-    return kept.size() > 0 ? this.pages.copy(kept) : undefined;
-  }
-
-  private belongsToRemovedPages(file: PDFObject): boolean {
-    // The same data can be described twice, for the page and for the document.
-    const embedded = toDict(this.context, file)?.get(name("EF"));
-    const refs = [
-      file,
-      ...(toDict(this.context, embedded)?.values() ?? []),
-    ].filter((object) => object instanceof PDFRef);
-
-    return (
-      refs.some((ref) => this.getRemovedRefs().has(ref)) &&
-      !refs.some((ref) => this.pages.hasCopied(ref))
-    );
-  }
-
-  /** Everything that removed pages refer to, directly or not. */
-  private getRemovedRefs(): ReadonlySet<PDFRef> {
-    this.removedRefs ??= findReferences(
-      this.context,
-      this.source
-        .getPages()
-        .filter(({ ref }) => !this.pages.hasPage(ref))
-        .map(({ node }) => node),
-    );
-
-    return this.removedRefs;
   }
 
   // Destinations
@@ -284,9 +262,16 @@ class FeatureCopier {
     return isText(value) ? this.namedTargets.get(toText(value)) : undefined;
   }
 
-  /** Copies a destination or an action, unless it leads to a removed page. */
+  /**
+   * Copies a destination or an action, unless it leads to a removed page or is
+   * one of those that are left out.
+   */
   private copyTarget(target: PDFObject | undefined): PDFObject | undefined {
-    const value = this.context.lookup(target);
+    const object = this.context.lookup(target);
+    const value =
+      object instanceof PDFDict && object.has(name("S"))
+        ? this.withoutOmittedActions(object)
+        : object;
 
     if (value === undefined) {
       return undefined;
@@ -301,6 +286,58 @@ class FeatureCopier {
     return this.isKeptPage(this.getDestinationPage(destination))
       ? this.copyDestination(value)
       : undefined;
+  }
+
+  /**
+   * An action can be followed by others, which are filtered in the same way. Each
+   * is visited once, because a damaged document can repeat them without end.
+   */
+  private withoutOmittedActions(
+    action: PDFDict,
+    visited = new Set<PDFDict>(),
+  ): PDFDict | undefined {
+    if (isScript(action)) {
+      this.hasLostScripts = true;
+    }
+
+    if (isOmittedAction(action) || visited.has(action)) {
+      return undefined;
+    }
+
+    visited.add(action);
+
+    const next = this.context.lookup(action.get(name("Next")));
+
+    if (next === undefined) {
+      return action;
+    }
+
+    const copy = PDFDict.withContext(this.context);
+    const following = PDFArray.withContext(this.context);
+
+    for (const item of next instanceof PDFArray ? next.asArray() : [next]) {
+      const dict = toDict(this.context, item);
+      const kept =
+        dict === undefined
+          ? undefined
+          : this.withoutOmittedActions(dict, visited);
+
+      if (kept !== undefined) {
+        following.push(kept);
+      }
+    }
+
+    for (const [key, value] of action.entries()) {
+      if (key !== name("Next")) {
+        copy.set(key, value);
+      }
+    }
+
+    if (following.size() > 0) {
+      copy.set(name("Next"), following);
+    }
+
+    return copy;
   }
 
   /**
@@ -343,7 +380,8 @@ class FeatureCopier {
 
   /**
    * A bookmark can repeat a heading of the page it leads to, so it goes with that
-   * page. Those below it that stay move up to its place.
+   * page. If it runs a script instead, nothing shows which page it is about, so it
+   * goes too. Those below it that stay move up to its place.
    */
   private copyBookmarks(): PDFRef | undefined {
     const root = toDict(this.context, this.catalog.get(name("Outlines")));
@@ -400,10 +438,11 @@ class FeatureCopier {
     const action = toDict(this.context, bookmark.get(name("A")));
 
     if (destination === undefined && action !== undefined) {
-      return (
-        !isGoToAction(action) ||
-        this.isKeptPage(this.getDestinationPage(action.get(name("D"))))
-      );
+      this.hasLostScripts ||= isScript(action);
+
+      return isGoToAction(action)
+        ? this.isKeptPage(this.getDestinationPage(action.get(name("D"))))
+        : !isOmittedAction(action);
     }
 
     // A heading that leads nowhere is only as useful as what is below it.
@@ -695,6 +734,22 @@ function isGoToAction(action: PDFDict): boolean {
   return action.context.lookup(action.get(name("S"))) === name("GoTo");
 }
 
+function isScript(action: PDFDict): boolean {
+  // Actions that play media can have a script instead.
+  return (
+    action.context.lookup(action.get(name("S"))) === name("JavaScript") ||
+    action.has(name("JS"))
+  );
+}
+
+function isOmittedAction(action: PDFDict): boolean {
+  const type = action.context.lookup(action.get(name("S")));
+
+  return (
+    isScript(action) || (type instanceof PDFName && omittedActions.has(type))
+  );
+}
+
 /** The entries of a name tree, in any order. */
 function readNameTree(
   context: PDFContext,
@@ -732,45 +787,4 @@ function readNameTree(
   }
 
   return entries;
-}
-
-/** All references inside some pages, without going on to other pages. */
-function findReferences(
-  context: PDFContext,
-  pages: readonly PDFPageLeaf[],
-): Set<PDFRef> {
-  const refs = new Set<PDFRef>();
-  const pending: PDFObject[] = pages.flatMap((page) =>
-    page
-      .entries()
-      .filter(([key]) => key !== PDFName.Parent)
-      .map(([, value]) => value),
-  );
-
-  while (pending.length > 0) {
-    const object = pending.pop();
-
-    if (object instanceof PDFRef) {
-      const value = context.lookup(object);
-
-      if (
-        !refs.has(object) &&
-        value !== undefined &&
-        !(value instanceof PDFPageLeaf) &&
-        !(value instanceof PDFPageTree) &&
-        !(value instanceof PDFCatalog)
-      ) {
-        refs.add(object);
-        pending.push(value);
-      }
-    } else if (object instanceof PDFDict) {
-      object.values().forEach((value) => pending.push(value));
-    } else if (object instanceof PDFArray) {
-      object.asArray().forEach((value) => pending.push(value));
-    } else if (object instanceof PDFStream) {
-      pending.push(object.dict);
-    }
-  }
-
-  return refs;
 }

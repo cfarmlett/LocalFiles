@@ -480,51 +480,251 @@ describe("attached files after pages are deleted", () => {
     `<< /Type /Filespec /F (${title}) /EF << /F ${data} 0 R >> >>`;
   const clip = (specification: number) =>
     `<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS ${specification} 0 R >>`;
+  const files = {
+    61: file("whole document", 71),
+    62: file("value-2", 72),
+    63: file("page 1", 73),
+    71: ["/Type /EmbeddedFile", "document-file"],
+    72: ["/Type /EmbeddedFile", "value-2"],
+    73: ["/Type /EmbeddedFile", "page-file"],
+  } as const;
+  const clips = { 1: `/Annots [${clip(63)}]`, 2: `/Annots [${clip(62)}]` };
 
-  it("stay, unless only deleted pages refer to them", async () => {
-    const { document, pdf } = await withoutPage2(
+  it("go, except those behind a comment on a kept page", async () => {
+    const source = threePages(
+      clips,
+      files,
+      `/Names << /EmbeddedFiles << /Kids [<< /Names
+         [(a) 61 0 R (b value-2) 62 0 R (c) 63 0 R] >>] >> >>
+       /AF [61 0 R] /Collection << /View /D >> /PageMode /UseAttachments`,
+    );
+    const { document, hasLostFiles } = await organize(source, [1, 3]);
+    const pdf = await load(document);
+
+    expect(hasLostFiles).toBe(true);
+    expect(findPagesWithContent(document)).toEqual([1, 3]);
+    expect(readRawContent(document)).not.toMatch(
+      /document-file|whole document/,
+    );
+    expect(pdf.catalog.keys().map(String).sort()).toEqual(["/Pages", "/Type"]);
+
+    // The paper clip still works.
+    expect(readRawContent(document)).toContain("page-file");
+    expect(pdf.getPage(0).node.Annots()?.size()).toBe(1);
+
+    // Moving pages changes a copy of the whole document, which keeps them.
+    const moved = await organize(source, [3, 2, 1]);
+
+    expect(moved.hasLostFiles).toBe(false);
+    expect(readRawContent(moved.document)).toContain("document-file");
+  });
+
+  it("are reported only if the document has some", async () => {
+    for (const [catalog, expected] of [
+      ["/Names << /EmbeddedFiles << /Names [(a) 61 0 R] >> >>", true],
+      ["/AF [61 0 R]", true],
+      ["/Names << /EmbeddedFiles << /Names [] >> >> /AF []", false],
+      ["", false],
+    ] as const) {
+      expect(
+        (await organize(threePages(clips, files, catalog), [1, 3]))
+          .hasLostFiles,
+      ).toBe(expected);
+    }
+  });
+});
+
+describe("scripts after pages are deleted", () => {
+  const script = (text: string) => `<< /S /JavaScript /JS (${text}) >>`;
+  const goTo = (page: number, next = "") =>
+    `<< /S /GoTo /D [1${page} 0 R /Fit] ${next} >>`;
+  const bookmark = (action: string) => ({
+    6: "<< /First 61 0 R /Last 61 0 R >>",
+    61: `<< /Title (Contents) /Parent 6 0 R /A ${action} >>`,
+  });
+  const web = "<< /S /URI /URI (https://example.test/) >>";
+
+  it("go if they belong to the document", async () => {
+    const sources = [
       threePages(
-        {
-          1: `/Annots [${clip(63)}]`,
-          2: `/Annots [${clip(62)} ${clip(63)}] /AF [64 0 R]`,
-        },
-        {
-          61: file("whole document", 71),
-          62: file("value-2", 72),
-          63: file("both pages", 73),
-          64: file("value-2", 74),
-          // The same data as on page 2, described again.
-          65: file("value-2", 72),
-          71: ["/Type /EmbeddedFile", "attached-a"],
-          72: ["/Type /EmbeddedFile", "value-2"],
-          73: ["/Type /EmbeddedFile", "attached-c"],
-          74: ["/Type /EmbeddedFile", "value-2"],
-        },
-        `/Names << /EmbeddedFiles << /Names
-           [(a) 61 0 R (b value-2) 65 0 R (c) 63 0 R (d value-2) 64 0 R] >> >>
-         /AF [61 0 R 64 0 R]`,
+        {},
+        { 60: script("document-script") },
+        "/Names << /JavaScript << /Names [(init) 60 0 R] >> >>",
+      ),
+      threePages({}, {}, `/AA << /WC ${script("document-script")} >>`),
+      threePages({}, {}, `/OpenAction ${script("document-script")}`),
+      // Also if they run after something else, however deep.
+      threePages(
+        {},
+        { 60: script("document-script") },
+        `/OpenAction ${goTo(3, `/Next << /S /Named /N /Print /Next [60 0 R ${web}] >>`)}`,
+      ),
+      threePages({}, bookmark(script("document-script")), "/Outlines 6 0 R"),
+      threePages(
+        {},
+        bookmark("<< /S /Rendition /OP 0 /JS (document-script) >>"),
+        "/Outlines 6 0 R",
+      ),
+      threePages(
+        {},
+        bookmark(goTo(3, `/Next ${script("document-script")}`)),
+        "/Outlines 6 0 R",
+      ),
+    ];
+
+    for (const source of sources) {
+      const { document, hasLostScripts } = await organize(source, [1, 3]);
+
+      expect(hasLostScripts).toBe(true);
+      expect(readRawContent(document)).not.toMatch(
+        /JavaScript|document-script/,
+      );
+
+      const moved = await organize(source, [3, 2, 1]);
+
+      expect(moved.hasLostScripts).toBe(false);
+      expect(readRawContent(moved.document)).toContain("document-script");
+    }
+  });
+
+  it("do not take the action before them, or others after it, along", async () => {
+    const chain = goTo(3, `/Next [${script("document-script")} ${web}]`);
+    const { pdf } = await withoutPage2(
+      threePages(
+        {},
+        bookmark(chain),
+        `/Outlines 6 0 R /OpenAction ${goTo(3, `/Next ${script("x")}`)}`,
       ),
     );
-    const files = get(pdf, "Names", "EmbeddedFiles", "Names") as PDFArray;
+    const next = get(pdf, "Outlines", "First", "A", "Next");
 
+    expect(readBookmarks(pdf)).toEqual([{ page: 2, title: "(Contents)" }]);
+    expect(String(next)).toContain("https://example.test/");
+    expect(getPageNumber(pdf, pdf.catalog.get(PDFName.of("OpenAction")))).toBe(
+      2,
+    );
+    expect(get(pdf, "OpenAction", "Next")).toBeUndefined();
+  });
+
+  it("are found in actions that repeat each other", async () => {
+    // Followed along every path, these would take longer than anyone can wait.
+    const chain = Object.fromEntries(
+      Array.from({ length: 60 }, (_, index) => [
+        100 + index,
+        `<< /S /Named /N /NextPage /Next [${101 + index} 0 R ${101 + index} 0 R 100 0 R] >>`,
+      ]),
+    );
+    const { document, hasLostScripts } = await organize(
+      threePages(
+        {},
+        { ...chain, 160: script("document-script") },
+        "/OpenAction 100 0 R",
+      ),
+      [1, 3],
+    );
+
+    expect(hasLostScripts).toBe(true);
+    expect(readRawContent(document)).not.toContain("document-script");
+  });
+
+  it("stay if they belong to a kept page or to something on it", async () => {
+    const calculate = (text: string) => `/AA << /C ${script(text)} >>`;
+    const { document, hasLostScripts } = await organize(
+      threePages(
+        {
+          1: `/Annots [41 0 R 42 0 R] /AA << /O ${script("opened")} >>`,
+          2: "/Annots [43 0 R]",
+        },
+        {
+          41: widget(1, `/FT /Tx /T (one) ${calculate("calculated")}`),
+          42: link(`/A ${script("clicked")}`),
+          43: widget(2, `/FT /Tx /T (two) ${calculate("value-2")}`),
+        },
+        "/AcroForm << /Fields [41 0 R 43 0 R] /CO [43 0 R 41 0 R] >>",
+      ),
+      [1, 3],
+    );
+
+    expect(hasLostScripts).toBe(false);
     expect(findPagesWithContent(document)).toEqual([1, 3]);
-    expect(
-      files
-        .asArray()
-        .filter((_, index) => index % 2 === 0)
-        .map(String),
-    ).toEqual(["(a)", "(c)"]);
-    expect(get(pdf, "AF")).toMatchObject({ array: [files.get(1)] });
-    expect(readRawContent(document)).toContain("attached-a");
-    expect(readRawContent(document)).toContain("attached-c");
+
+    for (const text of ["opened", "calculated", "clicked"]) {
+      expect(readRawContent(document)).toContain(`/JS (${text})`);
+    }
+  });
+});
+
+describe("features of kept pages", () => {
+  it("survive without the files and scripts of the document", async () => {
+    const { document, ...losses } = await organize(
+      threePages(
+        {
+          1: `/Annots [41 0 R 42 0 R 43 0 R]
+              /Resources << /Font << /F1 3 0 R >> /Properties << /L 51 0 R >> >>`,
+          2: "/Annots [44 0 R]",
+        },
+        {
+          6: "<< /First 63 0 R /Last 63 0 R /Count 1 >>",
+          41: widget(1, "/FT /Tx /T (one) /V (value-1)"),
+          42: link("/A << /S /GoTo /D [13 0 R /Fit] >>"),
+          43: "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (a comment) >>",
+          44: widget(2, "/FT /Tx /T (two) /V (value-2)"),
+          50: "<< /OCGs [51 0 R] /D << /OFF [51 0 R] >> >>",
+          51: "<< /Type /OCG /Name (hidden) >>",
+          60: "<< /Type /Filespec /F (a.txt) /EF << /F 62 0 R >> >>",
+          62: ["/Type /EmbeddedFile", "document-file"],
+          63: "<< /Title (third) /Parent 6 0 R /Dest [13 0 R /Fit] >>",
+        },
+        `/AcroForm << /Fields [41 0 R 44 0 R] >> /OCProperties 50 0 R /Outlines 6 0 R
+         /AA << /WS << /S /JavaScript /JS (document-script) >> >>
+         /Names << /EmbeddedFiles << /Names [(a) 60 0 R] >>
+                   /JavaScript << /Names [(b) << /S /JavaScript /JS (document-script) >>] >>
+                   /Dests << /Names [(c) [13 0 R /Fit]] >> >>`,
+      ),
+      [1, 3],
+    );
+    const pdf = await load(document);
+    const annotations = pdf.getPage(0).node.Annots();
+    const target = annotations
+      ?.lookup(1, PDFDict)
+      .lookup(PDFName.of("A"), PDFDict)
+      .get(PDFName.of("D"));
+
+    expect(losses).toEqual({
+      hasBrokenSignature: false,
+      hasLostFiles: true,
+      hasLostScripts: true,
+      hasLostTags: false,
+    });
+    expect(findPagesWithContent(document)).toEqual([1, 3]);
+    expect(readRawContent(document)).not.toMatch(/document-(file|script)/);
+    expect(annotations?.size()).toBe(3);
+    expect(pdf.getForm().getTextField("one").getText()).toBe("value-1");
+    expect(getPageNumber(pdf, target)).toBe(2);
+    expect(readRawContent(document)).toContain("(a comment)");
+    expect(readBookmarks(pdf)).toEqual([{ page: 2, title: "(third)" }]);
+    expect(readDestinations(pdf)).toEqual({ "(c)": 2 });
+    expect(String(get(pdf, "OCProperties", "D", "OFF"))).toBe(
+      String(get(pdf, "OCProperties", "OCGs")),
+    );
   });
 });
 
 describe("other information about the document", () => {
+  const information = [
+    "/Title (Report)",
+    "/Author (A. Writer)",
+    "/Subject (Results)",
+    "/Keywords (one, two)",
+    "/Creator (Word processor)",
+    "/Producer (PDF library)",
+    "/CreationDate (D:20200102030405Z)",
+    "/ModDate (D:20210102030405Z)",
+    "/Company (Example)",
+  ];
   const catalog = `/Lang (de) /ViewerPreferences << /DisplayDocTitle true >>
     /PageLayout /TwoColumnLeft
-    /Names << /JavaScript << /Names [(init) << /S /JavaScript /JS (kept) >>] >>
-              /Pages << /Names [(value-2) 12 0 R] >>
+    /Names << /Pages << /Names [(value-2) 12 0 R] >>
               /AP << /Names [(value-2) 82 0 R] >> >>
     /Metadata 83 0 R /PieceInfo << /App << /Private (value-2) >> >>
     /PageLabels << /Nums [0 << /P (value-2) >>] >>
@@ -536,7 +736,7 @@ describe("other information about the document", () => {
       60: "<< /Type /StructTreeRoot /K << /S /P /P 60 0 R /Pg 12 0 R /K 0 /Alt (value-2) >> >>",
       82: picture(2),
       83: ["/Type /Metadata /Subtype /XML", "<x>value-2</x>"],
-      90: "<< /Title (Report) /Company (Example) >>",
+      90: `<< ${information.join(" ")} >>`,
     },
     catalog,
   );
@@ -549,6 +749,10 @@ describe("other information about the document", () => {
         "latin1",
       ),
     );
+  const readInformation = (pdf: PDFDocument) =>
+    (pdf.context.lookup(pdf.context.trailerInfo.Info) as PDFDict)
+      .entries()
+      .map(([key, value]) => `${key} ${value}`);
   const run = (pageNumbers: readonly number[]) =>
     organizePages({
       document: withInfo(objects),
@@ -562,19 +766,14 @@ describe("other information about the document", () => {
 
     expect(findPagesWithContent(document)).toEqual([1, 3]);
     expect(hasLostTags).toBe(true);
-    expect(pdf.getTitle()).toBe("Report");
-    expect(String(pdf.context.lookup(pdf.context.trailerInfo.Info))).toContain(
-      "/Company (Example)",
-    );
+    expect(readInformation(pdf)).toEqual(information);
     expect(pdf.catalog.keys().map(String).sort()).toEqual([
       "/Lang",
-      "/Names",
       "/PageLayout",
       "/Pages",
       "/Type",
       "/ViewerPreferences",
     ]);
-    expect(readRawContent(document)).toContain("/JS (kept)");
   });
 
   it("all stays if every page does, except labels of positions", async () => {
@@ -591,7 +790,7 @@ describe("other information about the document", () => {
       expect(keys).toContain("/Metadata");
       expect(keys).toContain("/Unknown");
       expect(keys.includes("/PageLabels")).toBe(hasLabels);
-      expect(pdf.getTitle()).toBe("Report");
+      expect(readInformation(pdf)).toEqual(information);
     }
   });
 });
