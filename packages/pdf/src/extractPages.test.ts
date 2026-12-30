@@ -930,6 +930,133 @@ describe("what a drawing looks up in the drawing around it", () => {
   }
 });
 
+describe("names that the list of a drawing lacks", () => {
+  it("are found in a list around it that is followed later", async () => {
+    // Only the last form has a list with the picture. It draws the second form,
+    // which draws the first. Page 1 also draws those two by themselves.
+    const [first] = await splitPages(
+      threePages(
+        {
+          1: "/Resources << /XObject << /Fm1 91 0 R /Fm2 92 0 R /Fm3 93 0 R >> >>",
+        },
+        {
+          21: ["", "/Fm1 Do /Fm2 Do /Fm3 Do"],
+          81: picture(1),
+          91: form("/Im1 Do"),
+          92: form("/Fm1 Do"),
+          93: form(
+            "/Fm2 Do",
+            "/Resources << /XObject << /Fm2 92 0 R /Im1 81 0 R >> >>",
+          ),
+        },
+      ),
+    );
+
+    expect(findContent(first)).toEqual(["picture-1"]);
+  });
+
+  it("include those that it has without a value", async () => {
+    // Object 80 is missing.
+    const [first] = await splitPages(
+      sharedResources(["/Fm1 Do", "/Im2 Do", "/Im3 Do"], "/Fm1 91 0 R", {
+        91: form("/Im1 Do", "/Resources << /XObject << /Im1 80 0 R >> >>"),
+      }),
+    );
+
+    expect(findContent(first)).toEqual(["picture-1"]);
+  });
+});
+
+describe("a pattern that relies on the lists of the page", () => {
+  /** Page 1 paints a form with a pattern whose list lacks the names it uses. */
+  const paintedForm = (formPictures: string, page2 = "/Im3 Do") =>
+    threePages(
+      {
+        1: `/Resources << /Pattern << /P1 92 0 R >>
+              /XObject << /Fm1 91 0 R /Im4 84 0 R >> >>`,
+        2: "/Resources 4 0 R",
+      },
+      {
+        4: `<< /XObject << /Im3 83 0 R ${formPictures} >> >>`,
+        21: ["", "/P1 scn /Fm1 Do"],
+        22: ["", page2],
+        81: picture(1),
+        82: picture(2),
+        83: picture(3),
+        84: picture(4),
+        91: form("0 0 9 9 re f", "/Resources 4 0 R"),
+        92: ["/PatternType 1 /Resources << >>", "/Im4 Do /Im1 Do /Im2 Do"],
+      },
+    );
+
+  it("keeps all it might show, wherever it is painted", async () => {
+    const objects = paintedForm("/Im1 81 0 R /Im2 82 0 R");
+    // The same, but the pattern shows a form that uses the names.
+    const objectsWithForm = {
+      ...objects,
+      92: [
+        "/PatternType 1 /Resources << /XObject << /Fm3 93 0 R >> >>",
+        "/Fm3 Do",
+      ] as const,
+      93: form("/Im4 Do /Im1 Do /Im2 Do"),
+    };
+
+    for (const document of [objects, objectsWithForm]) {
+      const [first] = await splitPages(document);
+
+      expect(findContent(first)).toEqual([
+        "picture-1",
+        "picture-2",
+        "picture-4",
+      ]);
+    }
+  });
+
+  it("is refused if a removed page has what it might show", async () => {
+    const objects = paintedForm("/Im1 81 0 R /Im2 82 0 R", "/Im2 Do");
+
+    await expect(deletePage(objects, 2)).rejects.toMatchObject({
+      code: "inseparable-pages",
+    });
+  });
+});
+
+describe("a font that a graphics state sets", () => {
+  it("keeps the pictures it draws, but not those of removed pages", async () => {
+    const font = drawings["a font that draws its characters"](
+      5,
+      "/Im1 Do",
+      "/Resources 4 0 R",
+    );
+    const mask = "/SMask << /S /Alpha /G 91 0 R >>";
+    const outputs = await splitPages(
+      threePages(
+        Object.fromEntries([1, 2, 3].map((page) => [page, "/Resources 4 0 R"])),
+        {
+          ...font.objects,
+          4: resourceList(
+            ["ExtGState", `/G1 << /Font [5 0 R 9] ${mask} >>`],
+            ["XObject", "/Im1 81 0 R /Im2 82 0 R /Im3 83 0 R"],
+          ),
+          21: ["", "/G1 gs (a) Tj"],
+          22: ["", "/Im2 Do"],
+          23: ["", "/Im3 Do"],
+          81: picture(1),
+          82: picture(2),
+          83: picture(3),
+          91: form("(value-1) Tj"),
+        },
+      ),
+    );
+
+    expect(outputs.map(findContent)).toEqual([
+      ["picture-1", "value-1"],
+      ["picture-2"],
+      ["picture-3"],
+    ]);
+  });
+});
+
 describe("drawings outside the content of a kept page", () => {
   const drawPicture1 = form("/Im1 Do", "/Resources 4 0 R");
 
@@ -1080,7 +1207,235 @@ describe("pages that cannot be separated safely", () => {
     ).rejects.toMatchObject(refusal);
   });
 
+  it("are refused when a page that cannot be read might draw a form", async () => {
+    // No page is known to use the form, which shows the picture of page 2.
+    const objects = sharedResources(["", "/Im2 Do", "/Im3 Do"], "/Fm1 91 0 R", {
+      21: ["/Filter /Unknown", "/Im1 Do"],
+      91: form("/Im2 Do", "/Resources 4 0 R"),
+    });
+
+    await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+  });
+
+  it("are refused when a page that cannot be read might draw an annotation", async () => {
+    const objects = threePages(
+      {
+        1: "/Resources << /XObject << /Fm1 91 0 R >> >>",
+        2: `/Annots [${stamp("91 0 R")}]`,
+      },
+      { 21: ["/Filter /Unknown", "/F1 9 Tf"], 91: form("(value-2) Tj") },
+    );
+
+    await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+  });
+
+  /**
+   * Page 1 shows a form whose list has picture 1 as `Im0`. In the list of all
+   * pages, `Im0` is picture 2. Below the form, viewers differ in which they show.
+   */
+  const ambiguousName = (
+    content: string,
+    resources: string,
+    objects: PdfObjects,
+    page1 = "/Fm1 Do",
+  ) =>
+    sharedResources([page1, "/Im0 Do", "/Im3 Do"], `/Im0 82 0 R /Fm1 91 0 R`, {
+      91: form(
+        content,
+        `/Resources << /XObject << /Im0 81 0 R /Fm2 92 0 R >> ${resources} >>`,
+      ),
+      ...objects,
+    });
+  const mask = "<< /SMask << /S /Alpha /G 92 0 R >> >>";
+  const pattern: readonly [string, string] = ["/PatternType 1", "/Im0 Do"];
+  const ambiguousNames: Record<string, PdfObjects> = {
+    "a form in a form": ambiguousName("/Fm2 Do", "", {
+      92: form("/Im0 Do", "/Resources << >>"),
+    }),
+    "a mask in a form": ambiguousName(
+      "/G1 gs",
+      `/ExtGState << /G1 ${mask} >>`,
+      {
+        92: form("/Im0 Do"),
+      },
+    ),
+    "a pattern in a form": ambiguousName(
+      "/P1 scn",
+      "/Pattern << /P1 92 0 R >>",
+      { 92: pattern },
+    ),
+    "a font used in two places": ambiguousName(
+      "/F2 9 Tf (a) Tj",
+      "/Font << /F2 5 0 R >>",
+      drawings["a font that draws its characters"](5, "/Im0 Do", "").objects,
+      "/Fm1 Do /F2 9 Tf (a) Tj",
+    ),
+  };
+
+  for (const [kind, objects] of Object.entries(ambiguousNames)) {
+    it(`are refused when viewers differ in what ${kind} shows`, async () => {
+      await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+    });
+  }
+
+  it("are refused when a pattern shows what a form around it has", async () => {
+    // Some viewers look in the list of the form that is painted with the pattern.
+    const list = "/Resources << /Pattern << /P1 92 0 R >> >>";
+    const objects = threePages(
+      {
+        1: "/Resources << /Pattern << /P1 92 0 R >> /XObject << /Fm1 91 0 R /Im0 81 0 R >> >>",
+        2: "/Resources 4 0 R",
+        3: list,
+      },
+      {
+        4: "<< /XObject << /Im0 82 0 R >> >>",
+        21: ["", "/P1 scn /Fm1 Do"],
+        22: ["", "/Im0 Do"],
+        81: picture(1),
+        82: picture(2),
+        91: form("0 0 9 9 re f", "/Resources 4 0 R"),
+        92: pattern,
+      },
+    );
+
+    await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+  });
+
+  /**
+   * Page 1 shows text in a font that shows `Im0`. A form that cannot be read might
+   * use the font as well, and its list has picture 1 as `Im0`.
+   */
+  const fontInUnreadableForm = (pagePictures: string, page2: string) =>
+    threePages(
+      {
+        1: `/Resources << /Font << /F2 5 0 R >>
+              /XObject << /Fm1 91 0 R ${pagePictures} >> >>`,
+        2: "/Resources << /XObject << /Im1 81 0 R /Im2 82 0 R >> >>",
+      },
+      {
+        ...drawings["a font that draws its characters"](5, "/Im0 Do", "")
+          .objects,
+        21: ["", "/Fm1 Do /F2 9 Tf (a) Tj"],
+        22: ["", page2],
+        81: picture(1),
+        82: picture(2),
+        91: form(
+          "/F2 9 Tf (a) Tj",
+          `/Filter /Unknown /Resources <<
+             /Font << /F2 5 0 R >> /XObject << /Im0 81 0 R >> >>`,
+        ),
+      },
+    );
+
+  it("are refused when only a use that is uncertain defines a name", async () => {
+    await expect(
+      deletePage(fontInUnreadableForm("", "/Im1 Do"), 2),
+    ).rejects.toMatchObject(refusal);
+  });
+
+  it("are refused when a use that is uncertain changes what a name shows", async () => {
+    await expect(
+      deletePage(fontInUnreadableForm("/Im0 82 0 R", "/Im2 Do"), 2),
+    ).rejects.toMatchObject(refusal);
+  });
+
   describe("are not refused", () => {
+    it("when an ambiguous name is only on removed pages", async () => {
+      const output = await deletePage(ambiguousNames["a form in a form"], 1);
+
+      expect(findContent(output)).toEqual(["picture-2", "picture-3"]);
+    });
+
+    it("when kept pages use everything that a name can stand for", async () => {
+      const objects = ambiguousName("/Im0 Do /Fm2 Do", "", {
+        92: form("/Im0 Do", "/Resources << >>"),
+      });
+
+      expect(findContent(await deletePage(objects, 3))).toEqual([
+        "picture-1",
+        "picture-2",
+      ]);
+    });
+
+    it("when a name stands for the same content in every list", async () => {
+      const objects = ambiguousName("/Fm2 Do", "", {
+        81: "null",
+        91: form(
+          "/Fm2 Do",
+          "/Resources << /XObject << /Im0 82 0 R /Fm2 92 0 R >> >>",
+        ),
+        92: form("/Im0 Do", "/Resources << >>"),
+      });
+
+      expect(findContent(await deletePage(objects, 2))).toEqual([
+        "picture-2",
+        "picture-3",
+      ]);
+    });
+
+    it("when a name can only stand for different settings", async () => {
+      const states = (opacity: number) =>
+        `/ExtGState << /G1 << /ca ${opacity} >> >>`;
+      const objects = threePages(
+        {
+          1: `/Resources << ${states(0.5)} /XObject << /Fm1 91 0 R >> >>`,
+        },
+        {
+          21: ["", "/Fm1 Do"],
+          91: form(
+            "/Fm2 Do",
+            `/Resources << ${states(0.3)} /XObject << /Fm2 92 0 R >> >>`,
+          ),
+          92: form("/G1 gs (value-1) Tj"),
+        },
+      );
+
+      expect(findContent(await deletePage(objects, 2))).toEqual([
+        "body-3",
+        "value-1",
+      ]);
+    });
+
+    it("when only a drawing next to it has the name as well", async () => {
+      // No viewer looks there, so the first form shows the picture of the page.
+      const objects = sharedResources(
+        ["/Fm1 Do /Fm2 Do", "/Fm2 Do /Im2 Do", "/Im3 Do"],
+        "/Im0 81 0 R /Fm1 91 0 R /Fm2 92 0 R",
+        {
+          91: form("/Im0 Do"),
+          92: form(
+            "(value-1) Tj",
+            "/Resources << /XObject << /Im0 82 0 R >> >>",
+          ),
+        },
+      );
+
+      expect(findContent(await deletePage(objects, 2))).toEqual([
+        "picture-1",
+        "picture-3",
+        "value-1",
+      ]);
+    });
+
+    it("when a name is unusual or written in different ways", async () => {
+      // "#6b" is "k". The list of the form has the name, so no other list counts.
+      const objects = sharedResources(
+        ["/Fm1 Do", "/Imk Do", "/Im3 Do"],
+        "/Imk 82 0 R /Fm1 91 0 R",
+        {
+          91: form(
+            "/Im#6b Do /~!@ Do",
+            "/Resources << /XObject << /Im#6b 81 0 R >> >>",
+          ),
+        },
+      );
+
+      expect(findContent(await deletePage(objects, 2))).toEqual([
+        "picture-1",
+        "picture-3",
+      ]);
+    });
+
     const unread: PdfObjects = { 21: ["/Filter /Unknown", "/Im1 Do"] };
 
     it("when the page that cannot be read is removed", async () => {
