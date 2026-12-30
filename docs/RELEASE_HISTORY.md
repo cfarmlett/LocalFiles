@@ -27,11 +27,14 @@ follow what the kept pages draw, and leave out what only other pages use. Merge
 PDF, Reorder Pages, Rotate Pages, and Metadata Removal keep every page, so they
 were not affected.
 
-If part of a kept page cannot be read, it may be impossible to tell whether it uses
-content that a removed page also uses. Split PDF and Delete Pages then stop with an
-explanation and create no file, because the result could either keep content of a
-removed page or lose content of a kept one. Split PDF creates none of its files if
-one of them is affected. The same PDF saved again by another program often works.
+Sometimes it is impossible to tell whether a kept page uses content that a removed
+page also uses. This happens if part of the kept page cannot be read, or if
+something drawn on it uses a name that it does not define and that PDF viewers look
+up in different places. Split PDF and Delete Pages then stop with an explanation and
+create no file, because the result could either keep content of a removed page or
+lose content of a kept one. Split PDF creates none of its files if one of them is
+affected. Saving the PDF again with another program may help, but only if that
+program rewrites the content of the pages.
 
 Generated files, including those in ZIP downloads, were checked by searching all of
 their decompressed content for text, pictures, comments, and form values of removed
@@ -52,13 +55,23 @@ Known limitations:
   including hidden or cropped content, whole fonts that were shared with removed
   pages, and data that other software stored with the page. Such data may describe
   the whole original document.
-- Content that the original already held without showing it, such as a page that is
-  no longer in its list of pages, stays if a kept page refers to it.
+- A page that the original holds but no longer lists is left out. Parts of it, such
+  as its text or a comment, stay if a kept page refers to them directly.
+- If a kept page cannot be read and nothing shows that it shares content with a
+  removed page, everything it refers to stays. That can include its own copy of
+  something that a removed page has as well.
 - As before, content on a layer that the original hides can become visible in files
   made with Split PDF, Delete Pages, Merge PDF, and Reorder Pages. Which layers are
   hidden is a setting of the document, and these tools do not copy it. The feature
   backlog records this as PDF-LAYERS-001.
-- Some PDFs are refused, as described above, although other viewers can show them.
+- Some PDFs are refused, as described above, although viewers can show them.
+- As before, pictures and other resources can disappear in files made with any of
+  the tools if their names contain character codes written in lower case, such as
+  `#6b`.
+- Split PDF and Delete Pages now read what each kept page draws, so pages with very
+  much content need more time and memory. In a test, a page with 30 MB of drawing
+  commands took about 2 seconds and 1.2 GB of memory, compared with 0.1 seconds and
+  0.2 GB in 1.5.0. With 120 MB, it took about 14 seconds and 4.4 GB.
 - Files made with earlier versions are not corrected by the update or by the other
   tools. They have to be made again from the original.
 - As before, files from Split PDF and Delete Pages have no bookmarks or
