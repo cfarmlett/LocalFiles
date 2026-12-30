@@ -145,8 +145,12 @@ scrolling. Real documents with complex pages will be slower than these files.
 
 ## Known Limitations
 
-- Not tested on a real phone, in Safari itself, or with a screen reader. Phones
-  were emulated, and large files may exceed a phone's memory.
+- Not tested on an iPhone, in Safari itself, or with a screen reader. Large files may
+  exceed a phone's memory.
+- A page can be dragged by touch only once the view is at rest. A touch that lands
+  while it still glides after a swipe belongs to the scrolling, and the browser does
+  not let the site block it. This was found in emulation, where hiding the overflow of
+  the page during the drag did not help.
 - Some Chinese, Japanese, and Korean text may be missing from thumbnails, because
   the character maps for fonts that are not embedded are not bundled. The new PDF
   is not affected.
@@ -165,10 +169,16 @@ tested complex sequences of reordering, deleting, reordering again, and restorin
 single pages. Page identity, position, and restoration stayed accurate throughout,
 and the owner found the interaction intuitive and satisfying.
 
+The owner also tested the production version on a desktop computer and on a real
+Android phone in Chrome, and approved it for release. One minor problem was found:
+after the phone was turned from landscape back to portrait, the page sometimes filled
+only part of the width until further swiping. It is recorded as UX-008 in the
+[feature backlog](../FEATURE_BACKLOG.md).
+
 ## Open Questions
 
 - Is a way to hide placeholders needed for long documents?
-- How well does the tool work on real phones, in Safari, and with a screen reader?
+- How well does the tool work on an iPhone, in Safari, and with a screen reader?
 - How do thumbnails of real Asian-language PDFs look?
 
 Deferred by the owner: a larger view of a page, and creating and downloading in

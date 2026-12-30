@@ -38,10 +38,19 @@ a form field, or a link. Document properties can mention deleted pages.
 Merge PDF, Split PDF, and Metadata Removal are unchanged. For the same documents, their
 files were identical to those of 1.5.1 when the time and random values were fixed.
 
+An independent review of the application found it ready for release and reported two
+minor limitations, which are listed below. The owner then tested the same build on a
+desktop computer and on a real Android phone in Chrome, and approved it for release.
+
 Known limitations:
 
-- Organize Pages was not tested on a real phone, in Safari itself, or with a screen
-  reader. Large PDFs may need more memory than a phone has.
+- Organize Pages was not tested on an iPhone, in Safari itself, or with a screen reader.
+  Large PDFs may need more memory than a phone has.
+- On an Android phone, after turning it from landscape back to portrait, the page
+  sometimes fills only part of the width of the screen until the next swipes.
+- A page can be held and dragged by touch only once the view is at rest. If it still
+  glides after a swipe, the browser goes on scrolling and the page stays in its place.
+  This was found in an emulated phone.
 - When pages are deleted, the new PDF has no accessibility tags, attached files, or
   scripts of the document. The tool says so if the PDF has any. Forms that rely on these
   scripts may stop calculating or checking values.

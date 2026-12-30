@@ -38,6 +38,15 @@ keyboard-accessible controls.
 Make processing, success feedback, and download actions consistent across tools
 so users do not have to learn a different completion flow for each workflow.
 
+### UX-008: Full Width After Turning a Phone
+
+**Status:** Candidate
+
+After a phone is turned from landscape back to portrait, let the page fill the width
+of the screen at once. During the acceptance test of 1.6.0 in Chrome on Android, it
+sometimes filled only part of the width until further swiping. The cause has not been
+investigated.
+
 ### FN-001: Consistent Output Filenames
 
 **Status:** Candidate
