@@ -31,11 +31,7 @@ type Bookmark = Readonly<{
   children: readonly Bookmark[];
   isOpen: boolean;
   source: PDFDict;
-  target: BookmarkTarget;
 }>;
-
-/** "none" is a heading that was never meant to lead anywhere. */
-type BookmarkTarget = "kept" | "removed" | "none";
 
 const name = (text: string) => PDFName.of(text);
 
@@ -346,8 +342,8 @@ class FeatureCopier {
   // Bookmarks
 
   /**
-   * A bookmark can repeat a heading of the page it leads to. So it stays only if
-   * it, or one below it, leads to a page that is kept or to no page at all.
+   * A bookmark can repeat a heading of the page it leads to, so it goes with that
+   * page. Those below it that stay move up to its place.
    */
   private copyBookmarks(): PDFRef | undefined {
     const root = toDict(this.context, this.catalog.get(name("Outlines")));
@@ -378,20 +374,16 @@ class FeatureCopier {
       visited.add(source);
 
       const children = this.readBookmarks(source, visited);
-      const target = this.getBookmarkTarget(source);
       const count = this.context.lookup(source.get(name("Count")));
 
-      if (
-        children.length > 0 ||
-        target === "kept" ||
-        (target === "none" && !source.has(name("First")))
-      ) {
+      if (this.isKeptBookmark(source, children)) {
         bookmarks.push({
           children,
           isOpen: count instanceof PDFNumber && count.asNumber() > 0,
           source,
-          target,
         });
+      } else {
+        bookmarks.push(...children);
       }
 
       source = toDict(this.context, source.get(name("Next")));
@@ -400,24 +392,26 @@ class FeatureCopier {
     return bookmarks;
   }
 
-  private getBookmarkTarget(bookmark: PDFDict): BookmarkTarget {
+  private isKeptBookmark(
+    bookmark: PDFDict,
+    keptChildren: readonly Bookmark[],
+  ): boolean {
     const destination = bookmark.get(name("Dest"));
     const action = toDict(this.context, bookmark.get(name("A")));
 
     if (destination === undefined && action !== undefined) {
-      return !isGoToAction(action) ||
+      return (
+        !isGoToAction(action) ||
         this.isKeptPage(this.getDestinationPage(action.get(name("D"))))
-        ? "kept"
-        : "removed";
+      );
     }
 
+    // A heading that leads nowhere is only as useful as what is below it.
     if (destination === undefined && !bookmark.has(name("SE"))) {
-      return "none";
+      return keptChildren.length > 0 || !bookmark.has(name("First"));
     }
 
-    return this.isKeptPage(this.getDestinationPage(destination))
-      ? "kept"
-      : "removed";
+    return this.isKeptPage(this.getDestinationPage(destination));
   }
 
   /** Returns how many bookmarks are in view while the parent is open. */
@@ -430,14 +424,12 @@ class FeatureCopier {
     const refs = bookmarks.map(() => context.nextRef());
     let visibleCount = 0;
 
-    bookmarks.forEach(({ children, isOpen, source, target }, index) => {
+    bookmarks.forEach(({ children, isOpen, source }, index) => {
       const copy = PDFDict.withContext(context);
-      const copyIfKept = (key: string) =>
-        target === "kept" ? this.copyTarget(source.get(name(key))) : undefined;
       const entries = Object.entries({
-        A: copyIfKept("A"),
+        A: this.copyTarget(source.get(name("A"))),
         C: this.copyOptional(source.get(name("C"))),
-        Dest: copyIfKept("Dest"),
+        Dest: this.copyTarget(source.get(name("Dest"))),
         F: this.copyOptional(source.get(name("F"))),
         Next: refs[index + 1],
         Parent: parentRef,

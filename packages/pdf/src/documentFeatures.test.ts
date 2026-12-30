@@ -154,40 +154,44 @@ describe("bookmarks after pages are deleted", () => {
     expect(String(get(pdf, "PageMode"))).toBe("/UseOutlines");
   });
 
-  it("stay as headings if only those below them lead to kept pages", async () => {
+  it("move up if the bookmark above them leads to a deleted page", async () => {
     const { document, pdf } = await withoutPage2(
       threePages(
         {},
         {
-          6: "<< /First 61 0 R /Last 65 0 R /Count 6 >>",
-          61: "<< /Title (opens on 2) /Parent 6 0 R /Next 64 0 R /Dest [12 0 R /Fit] /First 62 0 R /Last 63 0 R /Count 2 >>",
+          6: "<< /First 61 0 R /Last 68 0 R /Count 7 >>",
+          61: "<< /Title (value-2) /Parent 6 0 R /Next 64 0 R /Dest [12 0 R /Fit] /First 62 0 R /Last 63 0 R /Count 2 >>",
           62: "<< /Title (value-2) /Parent 61 0 R /Next 63 0 R /Dest [12 0 R /Fit] >>",
-          63: "<< /Title (below) /Parent 61 0 R /Prev 62 0 R /Dest [13 0 R /Fit] >>",
-          64: "<< /Title (value-2) /Parent 6 0 R /Prev 61 0 R /Next 65 0 R /First 66 0 R /Last 66 0 R /Count -1 >>",
-          65: "<< /Title (closed) /Parent 6 0 R /Prev 64 0 R /First 67 0 R /Last 67 0 R /Count -1 >>",
+          63: "<< /Title (below) /Parent 61 0 R /Prev 62 0 R /Dest [13 0 R /Fit] /First 69 0 R /Last 69 0 R /Count 1 >>",
+          64: "<< /Title (heading of nothing) /Parent 6 0 R /Prev 61 0 R /Next 65 0 R /First 66 0 R /Last 66 0 R /Count -1 >>",
+          65: "<< /Title (heading) /Parent 6 0 R /Prev 64 0 R /Next 68 0 R /First 67 0 R /Last 67 0 R /Count -1 >>",
           66: "<< /Title (value-2) /Parent 64 0 R /Dest [12 0 R /Fit] >>",
           67: "<< /Title (inside) /Parent 65 0 R /Dest [11 0 R /Fit] >>",
+          68: "<< /Title (note) /Parent 6 0 R /Prev 65 0 R >>",
+          69: "<< /Title (deeper) /Parent 63 0 R /Dest [11 0 R /Fit] >>",
         },
         "/Outlines 6 0 R",
       ),
     );
 
     expect(findPagesWithContent(document)).toEqual([1, 3]);
+    expect(readRawContent(document)).not.toContain("heading of nothing");
     expect(readBookmarks(pdf)).toEqual([
       {
-        below: [{ page: 2, title: "(below)" }],
+        below: [{ page: 1, title: "(deeper)" }],
         count: 1,
-        page: 0,
-        title: "(opens on 2)",
+        page: 2,
+        title: "(below)",
       },
       {
         below: [{ page: 1, title: "(inside)" }],
         count: -1,
         page: 0,
-        title: "(closed)",
+        title: "(heading)",
       },
+      { page: 0, title: "(note)" },
     ]);
-    expect(String(get(pdf, "Outlines", "Count"))).toBe("3");
+    expect(String(get(pdf, "Outlines", "Count"))).toBe("4");
   });
 
   it("follow named and numbered pages", async () => {
