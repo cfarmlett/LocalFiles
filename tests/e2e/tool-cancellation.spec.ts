@@ -81,6 +81,8 @@ async function mountTool(
             split: ({ ranges }: { ranges: readonly unknown[] }) =>
               operate().then((bytes) => ranges.map(() => bytes)),
           },
+          // Its files are not real PDFs, so Split is used by numbers alone.
+          openPreview: () => Promise.reject(new Error("No pages to show.")),
         }),
       );
     },

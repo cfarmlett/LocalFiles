@@ -167,6 +167,7 @@ test("Split PDF puts only its own pages in each file and in the ZIP", async ({
   const tool = page.locator("#split");
 
   await tool.locator("#split-file-input").setInputFiles(linkedPdf);
+  await tool.getByRole("radio", { name: "Split every 1 page" }).check();
   await tool.getByRole("button", { exact: true, name: "Split PDF" }).click();
 
   const zip = await download(page, () =>

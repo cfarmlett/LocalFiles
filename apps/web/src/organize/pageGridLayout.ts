@@ -13,12 +13,22 @@ export type GridPlace = Readonly<{ column: number; row: number }>;
 const columnGap = 16;
 const rowGap = 14;
 const captionHeight = 26;
-const minimumTileSize = 148;
-const minimumColumns = 2;
+
+export type PageGridOptions = Readonly<{
+  /** Room above each page. */
+  headerHeight?: number;
+  minimumColumns?: number;
+  minimumTileSize?: number;
+}>;
 
 export function getPageGridLayout(
   width: number,
   pageCount: number,
+  {
+    headerHeight = 0,
+    minimumColumns = 2,
+    minimumTileSize = 148,
+  }: PageGridOptions = {},
 ): PageGridLayout {
   const columns = Math.max(
     minimumColumns,
@@ -26,7 +36,7 @@ export function getPageGridLayout(
   );
   const tileSize = Math.floor((width - columnGap * (columns - 1)) / columns);
   const rows = Math.ceil(pageCount / columns);
-  const rowStep = tileSize + captionHeight + rowGap;
+  const rowStep = headerHeight + tileSize + captionHeight + rowGap;
 
   return {
     columns,

@@ -1,13 +1,9 @@
 import {
-  memo,
-  useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type RefObject,
 } from "react";
@@ -20,9 +16,15 @@ import {
   type PageSet,
 } from "./arrangement";
 import { Icon } from "./icons";
-import { clamp, getPageGridLayout } from "./pageGridLayout";
+import { PagePicture } from "./PagePicture";
+import { clamp } from "./pageGridLayout";
 import type { ThumbnailStore } from "./thumbnailStore";
 import { usePageDrag } from "./usePageDrag";
+import {
+  getPagesInView,
+  getShownIndexes,
+  useVisibleRows,
+} from "./useVisibleRows";
 
 export type PageGridProps = Readonly<{
   /** Each new number moves the focus to the pages. */
@@ -38,10 +40,6 @@ export type PageGridProps = Readonly<{
   onSelect: (selected: PageSet) => void;
   onTurn: (selected: PageSet, direction: "left" | "right") => void;
 }>;
-
-type RowWindow = Readonly<{ first: number; last: number }>;
-
-const rowsBeyondView = 1;
 
 /**
  * The pages of the new document, in order, with placeholders for deleted ones.
@@ -61,16 +59,11 @@ export function PageGrid({
 }: PageGridProps) {
   const gridRef = useRef<HTMLUListElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const [visibleRows, setVisibleRows] = useState<RowWindow>({
-    first: 0,
-    last: 0,
-  });
   /** The one page that Tab reaches; the arrow keys move it. */
   const [activePage, setActivePage] = useState(pages[0].pageNumber);
   const [anchorPage, setAnchorPage] = useState<number>();
   const mustFocusActivePage = useRef(false);
-  const layout = getPageGridLayout(width, pages.length);
+  const { layout, visibleRows, width } = useVisibleRows(gridRef, pages.length);
   const { drag, dragProps } = usePageDrag({
     ghostRef,
     gridRef,
@@ -85,73 +78,13 @@ export function PageGrid({
   const draggedPages =
     drag === undefined ? undefined : getDraggedPages(drag.pageNumber);
 
-  const measure = useEffectEvent(() => {
-    const bounds = gridRef.current?.getBoundingClientRect();
-
-    // A hidden tool has no size. Its last layout is kept for its return.
-    if (bounds === undefined || bounds.width === 0) {
-      return;
-    }
-
-    const { rows, rowStep } = getPageGridLayout(bounds.width, pages.length);
-    const first = clamp(Math.floor(-bounds.top / rowStep), 0, rows);
-    const last = clamp(
-      Math.floor((window.innerHeight - bounds.top) / rowStep),
-      0,
-      rows,
-    );
-
-    setWidth(bounds.width);
-    setVisibleRows((previous) =>
-      previous.first === first && previous.last === last
-        ? previous
-        : { first, last },
-    );
-  });
-
-  useLayoutEffect(() => {
-    let frame = 0;
-    const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => measure());
-    };
-    const observer = new ResizeObserver(schedule);
-
-    measure();
-    observer.observe(document.body);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-    };
-  }, []);
-
-  useLayoutEffect(() => measure(), [pages.length]);
-
   const { columns } = layout;
 
   useEffect(() => {
-    const onScreen = pages.slice(
-      visibleRows.first * columns,
-      (visibleRows.last + 1) * columns,
-    );
-    const nearby = [
-      ...pages.slice(
-        (visibleRows.last + 1) * columns,
-        (visibleRows.last + 1 + rowsBeyondView) * columns,
-      ),
-      ...pages.slice(
-        Math.max(0, visibleRows.first - rowsBeyondView) * columns,
-        visibleRows.first * columns,
-      ),
-    ];
-
     thumbnails?.show(
-      [...onScreen, ...nearby].map(({ pageNumber }) => pageNumber),
+      getPagesInView(pages, visibleRows, columns).map(
+        ({ pageNumber }) => pageNumber,
+      ),
     );
   }, [columns, pages, thumbnails, visibleRows]);
 
@@ -263,21 +196,12 @@ export function PageGrid({
 
   // Outside the visible rows, a page still exists while it has the focus or is
   // being dragged. Removing it would drop the focus or end the touch.
-  const shownIndexes = new Set<number>([activeIndex]);
-
-  for (
-    let index = Math.max(0, visibleRows.first - rowsBeyondView) * columns;
-    index < (visibleRows.last + 1 + rowsBeyondView) * columns;
-    index += 1
-  ) {
-    shownIndexes.add(index);
-  }
-
-  if (drag !== undefined) {
-    shownIndexes.add(
-      pages.findIndex(({ pageNumber }) => pageNumber === drag.pageNumber),
-    );
-  }
+  const shownIndexes = getShownIndexes(visibleRows, columns, pages.length, [
+    activeIndex,
+    ...(drag === undefined
+      ? []
+      : [pages.findIndex(({ pageNumber }) => pageNumber === drag.pageNumber)]),
+  ]);
 
   return (
     <>
@@ -291,32 +215,27 @@ export function PageGrid({
       >
         {width === 0
           ? null
-          : [...shownIndexes]
-              .filter((index) => index >= 0 && index < pages.length)
-              .sort((left, right) => left - right)
-              .map((index) => (
-                <PageTile
-                  isActive={index === activeIndex}
-                  isDragged={
-                    draggedPages?.has(pages[index].pageNumber) === true
-                  }
-                  isSelected={selected.has(pages[index].pageNumber)}
-                  key={pages[index].pageNumber}
-                  onClick={clickPage}
-                  onDelete={onDelete}
-                  onFocus={setActivePage}
-                  onRestore={onRestore}
-                  onTurn={onTurn}
-                  page={pages[index]}
-                  place={index + 1}
-                  placeCount={pages.length}
-                  position={positions[index]}
-                  size={layout.tileSize}
-                  thumbnails={thumbnails}
-                  x={(index % columns) * layout.columnStep}
-                  y={Math.floor(index / columns) * layout.rowStep}
-                />
-              ))}
+          : shownIndexes.map((index) => (
+              <PageTile
+                isActive={index === activeIndex}
+                isDragged={draggedPages?.has(pages[index].pageNumber) === true}
+                isSelected={selected.has(pages[index].pageNumber)}
+                key={pages[index].pageNumber}
+                onClick={clickPage}
+                onDelete={onDelete}
+                onFocus={setActivePage}
+                onRestore={onRestore}
+                onTurn={onTurn}
+                page={pages[index]}
+                place={index + 1}
+                placeCount={pages.length}
+                position={positions[index]}
+                size={layout.tileSize}
+                thumbnails={thumbnails}
+                x={(index % columns) * layout.columnStep}
+                y={Math.floor(index / columns) * layout.rowStep}
+              />
+            ))}
         {drag === undefined ? null : (
           <li
             aria-hidden="true"
@@ -487,57 +406,6 @@ function PageTile({
       </p>
     </li>
   );
-}
-
-type PagePictureProps = Readonly<{
-  pageNumber: number;
-  thumbnails: ThumbnailStore | undefined;
-  turn: number;
-}>;
-
-const PagePicture = memo(function PagePicture({
-  pageNumber,
-  thumbnails,
-  turn,
-}: PagePictureProps) {
-  const holderRef = useRef<HTMLSpanElement>(null);
-  const thumbnail = useThumbnail(thumbnails, pageNumber);
-  const canvas = thumbnail?.status === "ready" ? thumbnail.canvas : undefined;
-
-  useLayoutEffect(() => {
-    holderRef.current?.replaceChildren(
-      ...(canvas === undefined ? [] : [canvas]),
-    );
-  }, [canvas]);
-
-  // The tile is square, so a page that fits it fits it at every quarter turn.
-  return (
-    <span className="page-picture" style={{ transform: `rotate(${turn}deg)` }}>
-      <span
-        className="page-picture__canvas"
-        hidden={canvas === undefined}
-        ref={holderRef}
-      />
-      {canvas !== undefined ? null : (
-        <span className="page-picture__blank">
-          {thumbnail?.status === "failed" ? "No preview" : ""}
-        </span>
-      )}
-    </span>
-  );
-});
-
-function useThumbnail(
-  thumbnails: ThumbnailStore | undefined,
-  pageNumber: number,
-) {
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      thumbnails?.subscribe(pageNumber, listener) ?? (() => {}),
-    [pageNumber, thumbnails],
-  );
-
-  return useSyncExternalStore(subscribe, () => thumbnails?.get(pageNumber));
 }
 
 type DragGhostProps = Readonly<{

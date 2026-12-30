@@ -77,7 +77,13 @@ async function mountDeferredSplitHarness(page: Page): Promise<void> {
       resolve();
     };
     document.body.replaceChildren(harnessRoot);
-    createRoot(harnessRoot).render(createElement(SplitPdfPage, { adapter }));
+    createRoot(harnessRoot).render(
+      createElement(SplitPdfPage, {
+        adapter,
+        // Its files are not real PDFs, so it is used by numbers alone.
+        openPreview: () => Promise.reject(new Error("No pages to show.")),
+      }),
+    );
   });
 
   await expect(page.getByText("No PDF selected yet.")).toBeVisible();
@@ -877,7 +883,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     splitIntervalOption.getByText("page", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("radio", { name: "Split every 1 page" }),
+    page.getByRole("radio", { name: "Choose on the pages" }),
   ).toBeChecked();
   await expect(splitIntervalInput).toHaveValue("1");
   await expect(page.getByText("Pages per file", { exact: true })).toHaveCount(
@@ -892,6 +898,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     });
 
     await expect(page.getByText("split-source.pdf, 2 pages.")).toBeVisible();
+    await page.getByRole("radio", { name: "Split every 1 page" }).check();
     await page.getByRole("button", { name: "Split PDF", exact: true }).click();
     await expect(page.getByText("page-1.pdf")).toBeVisible();
     await expect(page.getByText("page-2.pdf")).toBeVisible();
@@ -999,6 +1006,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     mimeType: "application/pdf",
     buffer: pdfBuffer(twoPagePdf),
   });
+  await page.getByRole("radio", { name: "Split every 1 page" }).check();
   await page.getByRole("button", { name: "Split PDF", exact: true }).click();
   await expect(page.locator("#split").getByText("page-1.pdf")).toBeVisible();
 
@@ -1062,7 +1070,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
       .getByText("Enter a positive whole number of pages per file."),
   ).toHaveCount(0);
   await expect(
-    page.locator("#split").getByRole("radio", { name: "Split every 1 page" }),
+    page.locator("#split").getByRole("radio", { name: "Choose on the pages" }),
   ).toBeChecked();
   await expect(splitIntervalInput).toHaveValue("1");
   await clearFiles(page, "split");

@@ -38,18 +38,16 @@ import {
   type PageSet,
 } from "./arrangement";
 import { createOrganizedPdf, type OrganizedPdf } from "./createOrganizedPdf";
-import { loadPdfEngine } from "./loadPdfEngine";
+import {
+  getPictureSize,
+  openLocalPreview,
+  type OpenPreview,
+} from "./openLocalPreview";
 import "./organize.css";
 import { OrganizeBar } from "./OrganizeBar";
 import { organizeSessionReducer } from "./organizeSession";
 import { PageGrid } from "./PageGrid";
-import { readSourceFile } from "./readSourceFile";
 import { ThumbnailStore } from "./thumbnailStore";
-
-export type OpenPreview = (
-  file: File,
-  signal: AbortSignal,
-) => Promise<PdfPreview>;
 
 export type OrganizePagesPageProps = Readonly<{
   carried?: CarriedFiles;
@@ -68,15 +66,6 @@ const noPages: PageSet = new Set();
 
 const signatureNote =
   "This PDF is digitally signed. The new PDF will not have a valid signature.";
-
-const openLocalPreview: OpenPreview = async (file, signal) => {
-  const [{ openPdfPreview }, bytes] = await Promise.all([
-    loadPdfEngine(),
-    readSourceFile(file),
-  ]);
-
-  return openPdfPreview(bytes, signal);
-};
 
 export function OrganizePagesPage({
   carried,
@@ -129,9 +118,7 @@ export function OrganizePagesPage({
       }
 
       const store = new ThumbnailStore(preview, {
-        maxSide: Math.round(
-          longestTileSide * Math.min(Math.max(window.devicePixelRatio, 1.5), 2),
-        ),
+        maxSide: getPictureSize(longestTileSide),
       });
 
       setThumbnails(store);

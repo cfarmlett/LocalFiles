@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
@@ -14,13 +21,29 @@ import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { validatePdfFile } from "./mergeWorkflow";
 import { createItemId } from "./itemId";
+import {
+  openLocalPreview,
+  type OpenPreview,
+} from "./organize/openLocalPreview";
 import { PdfFilePicker } from "./PdfFilePicker";
+import { SplitBar } from "./split/SplitBar";
+import { SplitGrid, describePages, type ActivePage } from "./split/SplitGrid";
+import type { SplitGroup } from "./split/splitGroups";
+import {
+  getSplitPreview,
+  getSplitRequest,
+  newSplitSession,
+  nothingChosen,
+  splitSessionReducer,
+  type SplitAction,
+  type SplitChoice,
+} from "./split/splitSession";
+import { usePagePreview } from "./split/usePagePreview";
 import {
   buildSplitFileItem,
   getSplitErrorMessage,
   splitFile,
   type SplitFileItem,
-  type SplitMode,
   type SplitOutput,
 } from "./splitWorkflow";
 import {
@@ -34,21 +57,29 @@ export type SplitPdfPageProps = Readonly<{
   carried?: CarriedFiles;
   onClearFiles?: () => void;
   onFilesPicked?: FilesPickedHandler;
+  openPreview?: OpenPreview;
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
+const firstPage: ActivePage = { focusRequest: 0, isJump: false, pageNumber: 1 };
+const smallTileSize = 180;
+const largeTileSize = 300;
 
 export function SplitPdfPage({
   adapter = defaultAdapter,
   carried,
   onClearFiles,
   onFilesPicked,
+  openPreview = openLocalPreview,
 }: SplitPdfPageProps) {
   const [file, setFile] = useState<SplitFileItem>();
-  const [mode, setMode] = useState<SplitMode>("interval");
-  const [interval, setInterval] = useState("1");
-  const [customRanges, setCustomRanges] = useState("");
+  const [session, dispatch] = useReducer(splitSessionReducer, newSplitSession);
+  const [activePage, setActivePage] = useState(firstPage);
+  const [isLarge, setIsLarge] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
+  /** Why there are no files, as opposed to why there is no PDF. */
+  const [problem, setProblem] = useState<string>();
   const [readingFile, setReadingFile] = useState<File>();
   const [isSplitting, setIsSplitting] = useState(false);
   const [isCreatingZip, setIsCreatingZip] = useState(false);
@@ -60,6 +91,17 @@ export function SplitPdfPage({
   const isCarried = carried !== undefined;
   const isReading = readingFile !== undefined;
   const toolFiles = useSingleToolFile(file, readingFile);
+  const { choice, hasPages, interval, pageCount, ranges } = session;
+  const { groups, plan, problem: planProblem } = getSplitPreview(session);
+  const showsPages = file !== undefined && hasPages;
+  const thumbnails = usePagePreview({
+    file: file?.file,
+    isOpen: showsPages && (carried?.isOpen ?? true),
+    onUnavailable: () => dispatch({ type: "lose-pages" }),
+    openPreview,
+    pageCount: file?.metadata.pageCount ?? 0,
+    tileSize: isLarge ? largeTileSize : smallTileSize,
+  });
 
   useCarriedFiles({
     carried,
@@ -86,10 +128,10 @@ export function SplitPdfPage({
   const canSplit = file !== undefined && !isReading && !isSplitting;
   const canReset =
     file !== undefined ||
-    mode !== "interval" ||
     interval !== "1" ||
-    customRanges !== "" ||
+    ((choice !== "pages" || ranges !== "") && !session.isFallback) ||
     errors.length > 0 ||
+    problem !== undefined ||
     isReading ||
     isSplitting ||
     outputs.length > 0;
@@ -121,8 +163,10 @@ export function SplitPdfPage({
     const operationToken = fileOperations.current.begin();
     const selected = Array.from(selectedFiles);
 
-    invalidateSplitOperation();
-    clearOutputs();
+    discardResults();
+    dispatch({ pageCount: 0, type: "open" });
+    setActivePage(firstPage);
+    setAnnouncement("");
     setReadingFile(undefined);
 
     if (selected.length === 0) {
@@ -159,6 +203,7 @@ export function SplitPdfPage({
       );
 
       if (fileOperations.current.isCurrent(operationToken)) {
+        dispatch({ pageCount: nextFile.metadata.pageCount, type: "open" });
         setFile(nextFile);
       }
     } catch (error) {
@@ -175,9 +220,7 @@ export function SplitPdfPage({
   }
 
   async function splitSelectedFile() {
-    const operationToken = splitOperations.current.begin();
-
-    clearOutputs();
+    discardResults();
     setErrors([]);
 
     if (file === undefined) {
@@ -185,20 +228,25 @@ export function SplitPdfPage({
       return;
     }
 
+    if (plan === undefined) {
+      setProblem(planProblem);
+      return;
+    }
+
+    const operationToken = splitOperations.current.begin();
+    const { mode, options } = getSplitRequest(session);
+
     setIsSplitting(true);
 
     try {
-      const nextOutputs = await splitFile(file, adapter, mode, {
-        interval: Number(interval),
-        customRanges,
-      });
+      const nextOutputs = await splitFile(file, adapter, mode, options);
 
       if (splitOperations.current.isCurrent(operationToken)) {
         setOutputs(nextOutputs);
       }
     } catch (error) {
       if (splitOperations.current.isCurrent(operationToken)) {
-        setErrors([getSplitErrorMessage(error)]);
+        setProblem(getSplitErrorMessage(error));
       }
     } finally {
       if (splitOperations.current.isCurrent(operationToken)) {
@@ -207,18 +255,73 @@ export function SplitPdfPage({
     }
   }
 
-  function changeMode(nextMode: SplitMode) {
-    invalidateSplitOperation();
-    zipOperations.current.invalidate();
-    setMode(nextMode);
+  // Any change makes files that exist, or are being created, out of date.
+  function update(action: SplitAction, message = "") {
+    discardResults();
     setErrors([]);
-    clearOutputs();
+    dispatch(action);
+    setAnnouncement(message);
   }
 
-  function activateIntervalMode() {
-    if (mode !== "interval") {
-      changeMode("interval");
+  function choose(nextChoice: SplitChoice) {
+    if (choice !== nextChoice) {
+      update({ choice: nextChoice, type: "choose" });
     }
+  }
+
+  function toggleStart(pageNumber: number) {
+    const isStart = groups?.some(({ start }) => start === pageNumber);
+
+    update(
+      { pageNumber, type: "toggle-start" },
+      isStart
+        ? `Page ${pageNumber} joined to the page before.`
+        : `A new file starts at page ${pageNumber}.`,
+    );
+  }
+
+  function toggleLeftOut(group: SplitGroup) {
+    const pages = describePages(group);
+
+    update(
+      { start: group.start, type: "toggle-left-out" },
+      `${pages[0].toUpperCase()}${pages.slice(1)} ${
+        group.isLeftOut ? "included" : "left out"
+      }.`,
+    );
+  }
+
+  function undo() {
+    update({ type: "undo" }, "Undone.");
+  }
+
+  function goTo(pageNumber: number) {
+    setActivePage(({ focusRequest }) => ({
+      focusRequest: focusRequest + 1,
+      isJump: true,
+      pageNumber,
+    }));
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (
+      event.key.toLowerCase() === "z" &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      session.past.length > 0 &&
+      !(event.target instanceof HTMLInputElement) &&
+      !(event.target instanceof HTMLTextAreaElement)
+    ) {
+      event.preventDefault();
+      undo();
+    }
+  }
+
+  function discardResults() {
+    invalidateSplitOperation();
+    clearOutputs();
+    setProblem(undefined);
   }
 
   function invalidateSplitOperation() {
@@ -234,16 +337,13 @@ export function SplitPdfPage({
 
   function clearWorkflow() {
     fileOperations.current.invalidate();
-    invalidateSplitOperation();
-    zipOperations.current.invalidate();
+    discardResults();
     setFile(undefined);
-    setMode("interval");
-    setInterval("1");
-    setCustomRanges("");
+    dispatch({ type: "reset" });
+    setActivePage(firstPage);
+    setAnnouncement("");
     setErrors([]);
     setReadingFile(undefined);
-    setIsCreatingZip(false);
-    clearOutputs();
     resetInput();
   }
 
@@ -255,7 +355,7 @@ export function SplitPdfPage({
     const operationToken = zipOperations.current.begin();
     let objectUrl: string | undefined;
     setIsCreatingZip(true);
-    setErrors([]);
+    setProblem(undefined);
 
     try {
       await new Promise<void>((resolve) => {
@@ -283,11 +383,11 @@ export function SplitPdfPage({
       link.click();
     } catch (error) {
       if (zipOperations.current.isCurrent(operationToken)) {
-        setErrors([
+        setProblem(
           error instanceof Error
             ? error.message
             : "The ZIP file could not be prepared.",
-        ]);
+        );
       }
     } finally {
       if (objectUrl !== undefined) {
@@ -319,7 +419,7 @@ export function SplitPdfPage({
   }
 
   return (
-    <div className="merge-tool">
+    <div className="merge-tool split-tool" onKeyDown={onKeyDown}>
       {isCarried || onClearFiles === undefined ? null : (
         <ClearFilesButton
           disabled={toolFiles.length === 0}
@@ -352,102 +452,196 @@ export function SplitPdfPage({
         }
       />
 
-      <fieldset className="split-options">
-        <legend>Split mode</legend>
-        <div className="split-interval-option">
-          <input
-            aria-label={intervalModeLabel}
-            checked={mode === "interval"}
-            id="split-mode-interval"
-            name="split-mode"
-            onChange={() => changeMode("interval")}
-            type="radio"
-          />
-          <label htmlFor="split-mode-interval">Split every</label>
-          <input
-            aria-describedby="split-interval-unit"
-            aria-label="Pages per split PDF"
-            id="split-interval"
-            min="1"
-            onChange={(event) => {
-              invalidateSplitOperation();
-              setInterval(event.currentTarget.value);
-              setErrors([]);
-              clearOutputs();
-            }}
-            onFocus={activateIntervalMode}
-            step="1"
-            tabIndex={mode === "interval" ? 0 : -1}
-            type="number"
-            value={interval}
-          />
-          <span aria-live="polite" id="split-interval-unit">
-            {Number(interval) === 1 ? "page" : "pages"}
-          </span>
-        </div>
-        <label>
-          <input
-            checked={mode === "custom-ranges"}
-            name="split-mode"
-            onChange={() => changeMode("custom-ranges")}
-            type="radio"
-          />
-          Custom Ranges
-        </label>
-      </fieldset>
-
-      {mode === "custom-ranges" ? (
-        <label className="field-row">
-          Page ranges
-          <textarea
-            aria-describedby="split-ranges-help"
-            onChange={(event) => {
-              invalidateSplitOperation();
-              setCustomRanges(event.currentTarget.value);
-              setErrors([]);
-              clearOutputs();
-            }}
-            rows={4}
-            value={customRanges}
-          />
-          <span className="field-help" id="split-ranges-help">
-            Enter one range per output PDF, separated by commas or new lines.
-          </span>
-        </label>
-      ) : null}
-
-      <div className="merge-actions">
-        <button disabled={!canSplit} onClick={splitSelectedFile} type="button">
-          {isSplitting ? "Splitting..." : "Split PDF"}
-        </button>
-        <button disabled={!canReset} onClick={resetTool} type="button">
-          Reset tool
-        </button>
-      </div>
-
-      <ExportResultPanel
-        primaryAction={
-          outputs.length > 1
-            ? {
-                busyLabel: "Preparing ZIP...",
-                description:
-                  "Download all generated split PDFs together as one ZIP file.",
-                isBusy: isCreatingZip,
-                label: "Download ZIP",
-                onClick: () => {
-                  void downloadZip();
-                },
-              }
-            : undefined
-        }
-        results={downloadableResults}
-      />
-
       {isReading ? (
         <p aria-live="polite" className="loading-note">
           Reading PDF locally...
         </p>
       ) : null}
+
+      <div className="split-workspace">
+        <fieldset className="split-options">
+          <legend>Where to split</legend>
+          {hasPages ? (
+            <label>
+              <input
+                checked={choice === "pages"}
+                name="split-mode"
+                onChange={() => choose("pages")}
+                type="radio"
+              />
+              Choose on the pages
+            </label>
+          ) : null}
+          <div className="split-interval-option">
+            <input
+              aria-label={intervalModeLabel}
+              checked={choice === "interval"}
+              id="split-mode-interval"
+              name="split-mode"
+              onChange={() => choose("interval")}
+              type="radio"
+            />
+            <label htmlFor="split-mode-interval">Split every</label>
+            <input
+              aria-describedby="split-interval-unit"
+              aria-label="Pages per split PDF"
+              id="split-interval"
+              min="1"
+              onChange={(event) =>
+                update({
+                  interval: event.currentTarget.value,
+                  type: "set-interval",
+                })
+              }
+              onFocus={() => choose("interval")}
+              step="1"
+              tabIndex={choice === "interval" ? 0 : -1}
+              type="number"
+              value={interval}
+            />
+            <span aria-live="polite" id="split-interval-unit">
+              {Number(interval) === 1 ? "page" : "pages"}
+            </span>
+          </div>
+          <label>
+            <input
+              checked={choice === "custom-ranges"}
+              name="split-mode"
+              onChange={() => choose("custom-ranges")}
+              type="radio"
+            />
+            Custom Ranges
+          </label>
+        </fieldset>
+
+        {choice === "custom-ranges" ? (
+          <label className="field-row">
+            Page ranges
+            <textarea
+              aria-describedby="split-ranges-help"
+              onChange={(event) =>
+                update({
+                  ranges: event.currentTarget.value,
+                  type: "set-ranges",
+                })
+              }
+              rows={showsPages ? 2 : 4}
+              value={ranges}
+            />
+            <span className="field-help" id="split-ranges-help">
+              Enter one range per output PDF, separated by commas or new lines.
+              {showsPages && plan !== undefined && groups === undefined
+                ? " These ranges overlap or are not in page order, so they can be changed only here, not on the pages."
+                : ""}
+            </span>
+          </label>
+        ) : null}
+
+        {file !== undefined && !hasPages ? (
+          <p className="organize-note">
+            The pages of this PDF cannot be shown. You can still split it by
+            page numbers.
+          </p>
+        ) : null}
+
+        {showsPages ? (
+          <>
+            <div className="split-view">
+              <p>
+                {groups === undefined ? null : (
+                  <>
+                    <span className="organize-bar__mouse-hint">
+                      Click a page to start a new file there. Click it again to
+                      join it to the page before.
+                    </span>
+                    <span className="organize-bar__touch-hint">
+                      Tap a page to start a new file there. Tap it again to join
+                      it to the page before.
+                    </span>
+                  </>
+                )}
+              </p>
+              <button
+                aria-pressed={isLarge}
+                className="button-secondary"
+                onClick={() => setIsLarge(!isLarge)}
+                type="button"
+              >
+                Larger pages
+              </button>
+            </div>
+            <SplitGrid
+              activePage={activePage}
+              groups={groups}
+              isLarge={isLarge}
+              onActivate={(pageNumber, options) =>
+                setActivePage(({ focusRequest }) => ({
+                  focusRequest:
+                    options?.mustFocus === true
+                      ? focusRequest + 1
+                      : focusRequest,
+                  isJump: false,
+                  pageNumber,
+                }))
+              }
+              onToggleLeftOut={toggleLeftOut}
+              onToggleStart={toggleStart}
+              pageCount={pageCount}
+              ranges={plan?.ranges}
+              thumbnails={thumbnails}
+            />
+          </>
+        ) : null}
+
+        <SplitBar
+          canReset={canReset}
+          canSplit={canSplit}
+          canUndo={session.past.length > 0}
+          groups={file === undefined ? undefined : groups}
+          hasPages={showsPages}
+          hint={
+            file === undefined
+              ? "Choose a PDF to split."
+              : choice === "pages" && planProblem === nothingChosen
+                ? "Nothing is split yet."
+                : planProblem
+          }
+          isSplitting={isSplitting}
+          onGoTo={goTo}
+          onReset={resetTool}
+          onSplit={() => void splitSelectedFile()}
+          onToggleLeftOut={toggleLeftOut}
+          onUndo={undo}
+          pageCount={pageCount}
+          plan={file === undefined ? undefined : plan}
+          problem={problem}
+          results={
+            downloadableResults.length === 0 ? undefined : (
+              <ExportResultPanel
+                primaryAction={
+                  outputs.length > 1
+                    ? {
+                        busyLabel: "Preparing ZIP...",
+                        description:
+                          "Download all generated split PDFs together as one ZIP file.",
+                        isBusy: isCreatingZip,
+                        label: "Download ZIP",
+                        onClick: () => {
+                          void downloadZip();
+                        },
+                      }
+                    : undefined
+                }
+                results={downloadableResults}
+              />
+            )
+          }
+        />
+      </div>
+
+      <p className="visually-hidden" role="status">
+        {announcement}
+      </p>
     </div>
   );
 }

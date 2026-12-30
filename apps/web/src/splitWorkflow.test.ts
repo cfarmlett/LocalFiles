@@ -209,7 +209,15 @@ describe("createSplitPlan", () => {
   it("rejects invalid custom ranges", () => {
     expect(() =>
       createSplitPlan("custom-ranges", 5, { customRanges: "4-2" }),
-    ).toThrow("Range 1: Page range start must be less than or equal to end.");
+    ).toThrow('"4-2" is the wrong way round. Enter 2-4 instead.');
+
+    expect(() =>
+      createSplitPlan("custom-ranges", 5, { customRanges: "1, 0-3" }),
+    ).toThrow('Page numbers start at 1, so "0-3" is not a page range.');
+
+    expect(() =>
+      createSplitPlan("custom-ranges", 5, { customRanges: "," }),
+    ).toThrow("Enter at least one page range.");
 
     expect(() =>
       createSplitPlan("custom-ranges", 5, { customRanges: "6" }),
@@ -271,6 +279,17 @@ describe("splitFile", () => {
       "Page range exceeds document length. This PDF contains 5 pages, but the range includes page 8.",
     );
     expect(adapter.split).not.toHaveBeenCalled();
+  });
+
+  it("shows the user what is wrong with their ranges", () => {
+    for (const customRanges of ["4-2", "0", "6", "one", ""]) {
+      try {
+        createSplitPlan("custom-ranges", 5, { customRanges });
+        expect.unreachable();
+      } catch (error) {
+        expect(getSplitErrorMessage(error)).toBe((error as Error).message);
+      }
+    }
   });
 
   it("maps adapter split errors to safe user-facing messages", () => {
