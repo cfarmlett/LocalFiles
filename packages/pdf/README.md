@@ -17,9 +17,10 @@ remove standard document metadata in memory.
 `organizePages` reorders, rotates, and deletes pages in one step. If every page
 stays, it changes a copy of the document in place, so nothing gets lost. If pages are
 deleted, it copies the kept pages into a new document, and `documentFeatures.ts` adds
-back the features that are known to be safe, such as bookmarks and form fields. That
-is a fixed list: anything unknown is left out, because it could hold content of
-deleted pages.
+back features of the kept pages, such as bookmarks and form fields, and the document
+properties. That is a fixed list. Attached files and scripts of the document are not on
+it, and anything unknown is left out, because it could hold content of deleted pages.
+The result says whether files, scripts, tags, or a valid signature were lost.
 
 `openPdfPreview` draws pages with PDF.js. The PDF.js workers, fonts, and decoders are
 part of the bundle, so a document cannot cause a request.

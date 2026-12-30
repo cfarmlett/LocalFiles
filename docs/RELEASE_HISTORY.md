@@ -27,8 +27,13 @@ How the new PDF is made depends on whether pages are deleted:
 - If pages are deleted, the kept pages go into a new document, as in 1.5.1, with the
   same refusal when shared content cannot be told apart. Document features are then
   added back from a fixed list: bookmarks, form fields, layers, named destinations,
-  attached files, properties, and viewer settings. Anything not on the list is left
-  out.
+  properties such as title and author, and viewer settings. Anything not on the list is
+  left out. That includes attached files and scripts of the document, because nothing
+  shows which pages they are about.
+
+Organize Pages is not a redaction, metadata removal, or sanitization tool. The kept
+pages stay as they are, including files attached to a comment and scripts of the page,
+a form field, or a link. Document properties can mention deleted pages.
 
 Merge PDF, Split PDF, and Metadata Removal are unchanged. For the same documents, their
 files were identical to those of 1.5.1 when the time and random values were fixed.
@@ -37,10 +42,14 @@ Known limitations:
 
 - Organize Pages was not tested on a real phone, in Safari itself, or with a screen
   reader. Large PDFs may need more memory than a phone has.
-- When pages are deleted, the new PDF has no accessibility tags, custom page labels,
-  article threads, XMP metadata, or XFA form data. The tool says so only for the tags.
+- When pages are deleted, the new PDF has no accessibility tags, attached files, or
+  scripts of the document. The tool says so if the PDF has any. Forms that rely on these
+  scripts may stop calculating or checking values. Bookmarks that run a script are
+  removed.
+- When pages are deleted, the new PDF also has no custom page labels, article threads,
+  XMP metadata, or XFA form data. The tool does not say so. If the title and author are
+  only in the XMP metadata, and not in the usual document properties, they are lost.
 - A digital signature is no longer valid in any new PDF. The signature field stays.
-- Attached files, scripts, and form settings belong to the whole document and are kept. They can mention deleted pages.
 - Links that give their target as a page number instead of a page keep that number, so
   they can lead to the wrong page after pages are moved or deleted.
 - Thumbnails can miss Chinese, Japanese, and Korean text whose font is not embedded.

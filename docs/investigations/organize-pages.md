@@ -59,7 +59,8 @@ later work or restoring every other deleted page.
   its result is no longer wanted. If every page stays, a copy of the document is
   edited in place, so everything survives. If pages are deleted, the kept pages are
   copied into a new document with the code that 1.5.1 introduced for Split PDF.
-  Bookmarks, form fields, and other features are added back from a fixed list.
+  Bookmarks, form fields, and other features are added back from a fixed list, which
+  by decision of the owner does not include attached files or scripts of the document.
   The prototype edited in place in both cases. That failed 47 of the 124 checks for
   content of deleted pages from 1.5.1, which is why production does not.
 

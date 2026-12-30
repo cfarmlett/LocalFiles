@@ -79,9 +79,12 @@ become visible. What stays can include traces of other pages, such as the fonts 
 shared or editing data that another program stored with the page. Do not rely on
 these tools to remove hidden information from a sensitive document.
 
-Organize Pages also keeps what belongs to the document as a whole, such as its title
-and author, attached files, and scripts. These can mention pages you deleted. If you
-only move or rotate pages, all content of the PDF stays.
+When you delete pages, Organize Pages also leaves out files attached to the document
+and scripts of the document. This does not clean the pages you keep: files attached to
+a comment on them stay, and so do scripts of the pages, their form fields, and their
+links. The title, author, and other document properties stay too, and can mention pages
+you deleted. If you only move or rotate pages, all content of the PDF stays, including
+attached files and scripts.
 
 Files made with Split PDF or the former Delete Pages tool before version 1.5.1 can
 contain more of the pages you left out; make them again from the original.

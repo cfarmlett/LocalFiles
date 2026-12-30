@@ -27,7 +27,8 @@ Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages.
 - A deleted page leaves a placeholder in its place and can be restored on its own,
   whatever else changed since. Undo and redo cover every step.
 - Organize Pages warns if a PDF is digitally signed, because the new PDF will not have
-  a valid signature, and if deleting pages removes its accessibility tags.
+  a valid signature. If deleting pages removes accessibility tags, attached files, or
+  scripts that the PDF has, it says so before and after creating the new one.
 - The site now lists the licenses of the software it includes.
 
 ### Changed
@@ -37,9 +38,11 @@ Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages.
 - The new PDF is named `-organized` instead of `-reordered`, `-rotated`, or
   `-pages-deleted`.
 - After pages are moved or deleted, the new PDF now keeps bookmarks, fillable form
-  fields, layers that are hidden, attached files, and document properties such as the
-  title and author. Bookmarks of deleted pages are removed. Metadata Removal can clear
-  the title and author.
+  fields, layers that are hidden, and document properties such as the title and author.
+  Bookmarks of deleted pages are removed.
+- After pages are moved, the new PDF now also keeps accessibility tags, files attached
+  to the document, and its scripts. If pages are deleted, these are left out, as
+  before. Forms that rely on such scripts may then stop calculating or checking values.
 
 ### Fixed
 
@@ -49,7 +52,8 @@ Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages.
 
 - Deleting pages in Organize Pages has the protection introduced in 1.5.1: content
   that only deleted pages use is left out, and if that cannot be established, no file
-  is created.
+  is created. It is not a redaction, metadata removal, or sanitization tool.
+  `PRIVACY.md` describes what stays.
 - Organize Pages uses PDF.js, a second PDF library, to draw pages in the browser. It is
   served with the site and downloaded when Organize Pages first opens a PDF.
   `PRIVACY.md` describes that request.
