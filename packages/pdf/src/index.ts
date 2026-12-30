@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFName, ParseSpeeds, degrees } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, ParseSpeeds } from "pdf-lib";
 
 import { PdfProcessingError } from "./errors";
 import { createPageExtractor } from "./extractPages";
@@ -7,7 +7,6 @@ export { PdfProcessingError, type PdfProcessingErrorCode } from "./errors";
 
 export type PdfDocumentMetadata = Readonly<{
   pageCount: number;
-  pageRotations?: readonly number[];
   title?: string;
   author?: string;
   subject?: string;
@@ -32,26 +31,6 @@ export type PdfMergeRequest = Readonly<{
   documents: readonly Uint8Array[];
 }>;
 
-export type PdfReorderRequest = Readonly<{
-  document: Uint8Array;
-  pageOrder: readonly number[];
-}>;
-
-export type PdfPageRotation = Readonly<{
-  pageNumber: number;
-  rotation: number;
-}>;
-
-export type PdfRotateRequest = Readonly<{
-  document: Uint8Array;
-  rotations: readonly PdfPageRotation[];
-}>;
-
-export type PdfDeletePagesRequest = Readonly<{
-  document: Uint8Array;
-  pageNumbers: readonly number[];
-}>;
-
 export type PdfRemoveMetadataRequest = Readonly<{
   document: Uint8Array;
 }>;
@@ -62,9 +41,6 @@ export interface PdfAdapter {
   readMetadata(document: Uint8Array): Promise<PdfDocumentMetadata>;
   split(request: PdfSplitRequest): Promise<readonly Uint8Array[]>;
   merge(request: PdfMergeRequest): Promise<Uint8Array>;
-  reorder(request: PdfReorderRequest): Promise<Uint8Array>;
-  rotate(request: PdfRotateRequest): Promise<Uint8Array>;
-  deletePages(request: PdfDeletePagesRequest): Promise<Uint8Array>;
   removeMetadata(request: PdfRemoveMetadataRequest): Promise<Uint8Array>;
 }
 
@@ -77,9 +53,6 @@ export class LocalPdfAdapter implements PdfAdapter {
 
     return {
       pageCount: pdfDocument.getPageCount(),
-      pageRotations: pdfDocument
-        .getPages()
-        .map((page) => normalizeRotation(page.getRotation().angle)),
       title: pdfDocument.getTitle() ?? undefined,
       author: pdfDocument.getAuthor() ?? undefined,
       subject: pdfDocument.getSubject() ?? undefined,
@@ -136,59 +109,6 @@ export class LocalPdfAdapter implements PdfAdapter {
     return mergedDocument.save();
   }
 
-  async reorder(request: PdfReorderRequest): Promise<Uint8Array> {
-    assertReorderRequest(request);
-    assertDocumentBytes(request.document);
-
-    const sourceDocument = await loadPdfDocument(request.document);
-    const pageCount = sourceDocument.getPageCount();
-    assertPageOrder(request.pageOrder, pageCount);
-
-    const reorderedDocument = await PDFDocument.create();
-    const copiedPages = await reorderedDocument.copyPages(
-      sourceDocument,
-      request.pageOrder.map((pageNumber) => pageNumber - 1),
-    );
-
-    copiedPages.forEach((page) => reorderedDocument.addPage(page));
-
-    return reorderedDocument.save();
-  }
-
-  async rotate(request: PdfRotateRequest): Promise<Uint8Array> {
-    assertRotateRequest(request);
-    assertDocumentBytes(request.document);
-
-    const pdfDocument = await loadPdfDocument(request.document);
-    assertPageRotations(request.rotations, pdfDocument.getPageCount());
-
-    request.rotations.forEach((rotation) => {
-      pdfDocument
-        .getPage(rotation.pageNumber - 1)
-        .setRotation(degrees(normalizeRotation(rotation.rotation)));
-    });
-
-    return pdfDocument.save();
-  }
-
-  async deletePages(request: PdfDeletePagesRequest): Promise<Uint8Array> {
-    assertDeletePagesRequest(request);
-    assertDocumentBytes(request.document);
-
-    const sourceDocument = await loadPdfDocument(request.document);
-    const pageCount = sourceDocument.getPageCount();
-    assertPagesToDelete(request.pageNumbers, pageCount);
-
-    const pagesToDelete = new Set(request.pageNumbers);
-    const keptPageIndexes = sourceDocument
-      .getPageIndices()
-      .filter((pageIndex) => !pagesToDelete.has(pageIndex + 1));
-    const extractPages = createPageExtractor(sourceDocument);
-    const outputDocument = await extractPages(keptPageIndexes);
-
-    return outputDocument.save();
-  }
-
   async removeMetadata(request: PdfRemoveMetadataRequest): Promise<Uint8Array> {
     assertRemoveMetadataRequest(request);
     assertDocumentBytes(request.document);
@@ -219,24 +139,6 @@ export class StubLocalPdfAdapter implements PdfAdapter {
     assertMergeRequest(request);
     request.documents.forEach((document) => assertDocumentBytes(document));
     throw this.unsupported("Merging PDFs is not implemented yet.");
-  }
-
-  async reorder(request: PdfReorderRequest): Promise<Uint8Array> {
-    assertReorderRequest(request);
-    assertDocumentBytes(request.document);
-    throw this.unsupported("Reordering PDF pages is not implemented yet.");
-  }
-
-  async rotate(request: PdfRotateRequest): Promise<Uint8Array> {
-    assertRotateRequest(request);
-    assertDocumentBytes(request.document);
-    throw this.unsupported("Rotating PDF pages is not implemented yet.");
-  }
-
-  async deletePages(request: PdfDeletePagesRequest): Promise<Uint8Array> {
-    assertDeletePagesRequest(request);
-    assertDocumentBytes(request.document);
-    throw this.unsupported("Deleting PDF pages is not implemented yet.");
   }
 
   async removeMetadata(request: PdfRemoveMetadataRequest): Promise<Uint8Array> {
@@ -302,33 +204,6 @@ function assertMergeRequest(request: PdfMergeRequest): void {
   }
 }
 
-function assertReorderRequest(request: PdfReorderRequest): void {
-  if (!isRecord(request)) {
-    throw new PdfProcessingError(
-      "invalid-document",
-      "PDF reorder request must be an object.",
-    );
-  }
-}
-
-function assertRotateRequest(request: PdfRotateRequest): void {
-  if (!isRecord(request)) {
-    throw new PdfProcessingError(
-      "invalid-document",
-      "PDF rotate request must be an object.",
-    );
-  }
-}
-
-function assertDeletePagesRequest(request: PdfDeletePagesRequest): void {
-  if (!isRecord(request)) {
-    throw new PdfProcessingError(
-      "invalid-document",
-      "PDF delete pages request must be an object.",
-    );
-  }
-}
-
 function assertRemoveMetadataRequest(request: PdfRemoveMetadataRequest): void {
   if (!isRecord(request)) {
     throw new PdfProcessingError(
@@ -361,118 +236,6 @@ function removeStandardInfoMetadata(pdfDocument: PDFDocument): void {
     "CreationDate",
     "ModDate",
   ].forEach((key) => info.delete(PDFName.of(key)));
-}
-
-function assertPagesToDelete(
-  pageNumbers: readonly number[],
-  pageCount: number,
-): void {
-  if (!Array.isArray(pageNumbers) || pageNumbers.length === 0) {
-    throw new PdfProcessingError(
-      "invalid-page-range",
-      "At least one page must be selected for deletion.",
-    );
-  }
-
-  const seen = new Set<number>();
-
-  for (const pageNumber of pageNumbers) {
-    if (
-      !Number.isInteger(pageNumber) ||
-      pageNumber < 1 ||
-      pageNumber > pageCount ||
-      seen.has(pageNumber)
-    ) {
-      throw new PdfProcessingError(
-        "invalid-page-range",
-        "Pages selected for deletion must be unique valid page numbers.",
-      );
-    }
-
-    seen.add(pageNumber);
-  }
-
-  if (seen.size >= pageCount) {
-    throw new PdfProcessingError(
-      "invalid-page-range",
-      "At least one page must remain in the output PDF.",
-    );
-  }
-}
-
-function assertPageRotations(
-  rotations: readonly PdfPageRotation[],
-  pageCount: number,
-): void {
-  if (!Array.isArray(rotations)) {
-    throw new PdfProcessingError(
-      "invalid-page-range",
-      "Page rotations must be an array.",
-    );
-  }
-
-  const seen = new Set<number>();
-
-  for (const rotation of rotations) {
-    const pageNumber = isRecord(rotation) ? rotation.pageNumber : undefined;
-    const degreesValue = isRecord(rotation) ? rotation.rotation : undefined;
-
-    if (
-      typeof pageNumber !== "number" ||
-      !Number.isInteger(pageNumber) ||
-      pageNumber < 1 ||
-      pageNumber > pageCount ||
-      typeof degreesValue !== "number" ||
-      !Number.isInteger(degreesValue) ||
-      !isQuarterTurnRotation(degreesValue) ||
-      seen.has(pageNumber)
-    ) {
-      throw new PdfProcessingError(
-        "invalid-page-range",
-        "Page rotations must use unique page numbers and quarter-turn rotations.",
-      );
-    }
-
-    seen.add(pageNumber);
-  }
-}
-
-function assertPageOrder(
-  pageOrder: readonly number[],
-  pageCount: number,
-): void {
-  if (!Array.isArray(pageOrder) || pageOrder.length !== pageCount) {
-    throw new PdfProcessingError(
-      "invalid-page-range",
-      "Page order must include every page exactly once.",
-    );
-  }
-
-  const seen = new Set<number>();
-
-  for (const pageNumber of pageOrder) {
-    if (
-      !Number.isInteger(pageNumber) ||
-      pageNumber < 1 ||
-      pageNumber > pageCount ||
-      seen.has(pageNumber)
-    ) {
-      throw new PdfProcessingError(
-        "invalid-page-range",
-        "Page order must include every page exactly once.",
-      );
-    }
-
-    seen.add(pageNumber);
-  }
-}
-
-function normalizeRotation(rotation: number): number {
-  return ((rotation % 360) + 360) % 360;
-}
-
-function isQuarterTurnRotation(rotation: number): boolean {
-  return rotation % 90 === 0;
 }
 
 function assertSplitRequest(request: PdfSplitRequest): void {
