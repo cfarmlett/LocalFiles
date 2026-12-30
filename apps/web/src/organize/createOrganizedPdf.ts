@@ -2,7 +2,10 @@ import {
   PdfProcessingError,
   type PdfProcessingErrorCode,
 } from "@localfiles/pdf";
-import type { PdfOrganizedPage } from "@localfiles/pdf/organize";
+import type {
+  PdfOrganizedPage,
+  PdfOrganizeResult,
+} from "@localfiles/pdf/organize";
 
 export type OrganizedPdfRequest = Readonly<{
   file: File;
@@ -10,9 +13,13 @@ export type OrganizedPdfRequest = Readonly<{
   sourcePageCount: number;
 }>;
 
-export type OrganizedPdfResponse = Readonly<
-  { pdf: Blob } | { code: PdfProcessingErrorCode; message: string }
->;
+/** The new PDF, and what it could not keep. */
+export type OrganizedPdf = Readonly<{ pdf: Blob }> &
+  Omit<PdfOrganizeResult, "document">;
+
+export type OrganizedPdfResponse =
+  | OrganizedPdf
+  | Readonly<{ code: PdfProcessingErrorCode; message: string }>;
 
 /**
  * Creates the new PDF away from the page, which stays usable meanwhile. Aborting
@@ -21,7 +28,7 @@ export type OrganizedPdfResponse = Readonly<
 export function createOrganizedPdf(
   request: OrganizedPdfRequest,
   signal: AbortSignal,
-): Promise<Blob> {
+): Promise<OrganizedPdf> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
 
@@ -42,7 +49,7 @@ export function createOrganizedPdf(
       finish();
 
       if ("pdf" in data) {
-        resolve(data.pdf);
+        resolve(data);
       } else {
         reject(new PdfProcessingError(data.code, data.message));
       }

@@ -305,14 +305,11 @@ class ResourceTrace implements ResourceUse {
       return;
     }
 
-    // Fonts that do not draw their characters are always kept.
     const fonts = toDict(this.context, list.get(PDFName.Font))?.values() ?? [];
 
     this.lists.set(
       list,
-      new Set(
-        fonts.filter((font) => getDrawings(this.context, font).length === 0),
-      ),
+      new Set(fonts.filter((font) => isPlainFont(this.context, font))),
     );
   }
 
@@ -363,6 +360,11 @@ function getShared<Item>(groups: readonly (readonly Item[])[]): Item[] {
   const [first = [], ...others] = groups;
 
   return first.filter((item) => others.every((group) => group.includes(item)));
+}
+
+/** Fonts that do not draw their characters are kept, whichever page uses them. */
+export function isPlainFont(context: PDFContext, font: PDFObject): boolean {
+  return getDrawings(context, font).length === 0;
 }
 
 function isNull(object: PDFObject | undefined): boolean {
