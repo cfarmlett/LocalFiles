@@ -50,6 +50,11 @@ Known limitations:
   Others are removed, for example those that run a script, send a form, or switch
   layers. A bookmark that opens an attached file can stay and still name that file, but
   the file is gone.
+- In a malformed PDF, the color or style entry of a bookmark can hold an attached file.
+  If that bookmark stays after pages are deleted, so does the file.
+- The message that attached files were not kept is about files attached to the document.
+  It does not say that the same file can stay in the new PDF because a comment, a link,
+  or a page that is kept also uses it.
 - When pages are deleted, the new PDF also has no custom page labels, article threads,
   XMP metadata, or XFA form data. The tool does not say so. If the title and author are
   only in the XMP metadata, and not in the usual document properties, they are lost.
