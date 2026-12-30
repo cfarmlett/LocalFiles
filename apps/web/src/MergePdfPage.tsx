@@ -90,8 +90,7 @@ export function MergePdfPage({
             {
               id: mergeResult.filename,
               filename: mergeResult.filename,
-              bytes: mergeResult.bytes,
-              mimeType: "application/pdf",
+              content: mergeResult.bytes,
             },
           ],
     [mergeResult],

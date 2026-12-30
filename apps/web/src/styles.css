@@ -940,16 +940,6 @@ h3 {
   align-items: center;
 }
 
-.merge-actions a {
-  background: #ffffff;
-  border: 1px solid #25313d;
-  border-radius: 4px;
-  color: #25313d;
-  font-weight: 700;
-  padding: 8px 12px;
-  text-decoration: none;
-}
-
 .export-result-panel {
   background: #ffffff;
   border: 1px solid #b7c8b9;
@@ -1014,20 +1004,61 @@ h3 {
   font-size: 0.9rem;
 }
 
-.export-result-actions {
+/* Every PDF that a tool creates: a link opens it, the button downloads it. */
+.pdf-output-actions {
+  align-items: center;
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  white-space: nowrap;
 }
 
-.export-result-actions a {
-  background: #ffffff;
-  border: 1px solid #25313d;
+.pdf-output-actions a {
+  align-items: center;
+  border: 1px solid transparent;
   border-radius: 4px;
+  display: inline-grid;
+  justify-items: center;
+  line-height: 1.25;
+  min-height: 44px;
+  padding: 7px 14px;
+}
+
+.pdf-output-actions a:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 2px;
+}
+
+.pdf-output-actions .pdf-output-actions__open {
   color: #25313d;
+  padding-inline: 8px;
+  text-underline-offset: 3px;
+}
+
+.pdf-output-actions__download {
+  background: #25313d;
+  border-color: #25313d;
+  color: #ffffff;
   font-weight: 700;
-  padding: 8px 12px;
   text-decoration: none;
+}
+
+.pdf-output-actions__download:hover {
+  background: #111820;
+}
+
+.pdf-output-actions__download span {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.pdf-output-actions--one-of-many .pdf-output-actions__download {
+  background: #ffffff;
+  border-color: #9aa8b6;
+  color: #25313d;
+}
+
+.pdf-output-actions--one-of-many .pdf-output-actions__download:hover {
+  background: #e8edf2;
 }
 
 @media (max-width: 1180px) {
@@ -1114,5 +1145,10 @@ h3 {
 
   .export-result-list__item {
     grid-template-columns: 1fr;
+  }
+
+  /* The text of the link lines up with the filename above it. */
+  .export-result-list__item .pdf-output-actions {
+    margin-left: -9px;
   }
 }

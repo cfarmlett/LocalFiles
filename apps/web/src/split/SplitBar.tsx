@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { PageRange } from "@localfiles/core";
 
+import { HistoryButtons } from "../BarButton";
 import { formatCount } from "../fileWorkspace";
-import { Icon } from "../organize/icons";
 import type { SplitPlan } from "../splitWorkflow";
 import { describePages, getFileNumbers } from "./SplitGrid";
 import {
@@ -14,6 +14,7 @@ import {
 } from "./splitGroups";
 
 export type SplitBarProps = Readonly<{
+  canRedo: boolean;
   canReset: boolean;
   canSplit: boolean;
   canUndo: boolean;
@@ -23,6 +24,7 @@ export type SplitBarProps = Readonly<{
   /** Whether pages are shown to go to. */
   hasPages: boolean;
   onGoTo: (pageNumber: number) => void;
+  onRedo: () => void;
   onReset: () => void;
   onSplit: () => void;
   onToggleLeftOut: (group: SplitGroup) => void;
@@ -41,6 +43,7 @@ const longDocument = 30;
 
 /** What will be created and the actions, in one place that stays in view. */
 export function SplitBar({
+  canRedo,
   canReset,
   canSplit,
   canUndo,
@@ -49,6 +52,7 @@ export function SplitBar({
   hint,
   isSplitting,
   onGoTo,
+  onRedo,
   onReset,
   onSplit,
   onToggleLeftOut,
@@ -59,11 +63,20 @@ export function SplitBar({
   results,
 }: SplitBarProps) {
   const [isListOpen, setIsListOpen] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const hasResults = results !== undefined;
   const hasList =
     plan !== undefined || (groups !== undefined && !isUnsplit(groups));
 
+  // As in Organize Pages, the new files are in view even if hardly any page is.
+  useEffect(() => {
+    if (hasResults) {
+      barRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [hasResults]);
+
   return (
-    <div className="organize-bar split-bar">
+    <div className="organize-bar split-bar" ref={barRef}>
       {results !== undefined ? (
         <div className="split-bar__panel">{results}</div>
       ) : isListOpen && hasList ? (
@@ -107,17 +120,12 @@ export function SplitBar({
       </div>
       <div className="organize-bar__session">
         {hasPages ? (
-          <button
-            aria-disabled={!canUndo}
-            aria-label="Undo"
-            className="bar-button"
-            onClick={canUndo ? onUndo : undefined}
-            title="Undo"
-            type="button"
-          >
-            <Icon name="undo" />
-            <span>Undo</span>
-          </button>
+          <HistoryButtons
+            canRedo={canRedo}
+            canUndo={canUndo}
+            onRedo={onRedo}
+            onUndo={onUndo}
+          />
         ) : null}
         <button
           className="button-secondary"

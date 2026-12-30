@@ -32,6 +32,8 @@ type SplitDefinition = Readonly<{
   groups: SplitGroups;
 }>;
 
+type TypedField = "interval" | "ranges";
+
 export type SplitSession = SplitDefinition &
   Readonly<{
     pageCount: number;
@@ -40,7 +42,10 @@ export type SplitSession = SplitDefinition &
     /** The choice was made for the user, because pages cannot be shown. */
     isFallback: boolean;
     past: readonly SplitDefinition[];
-    lastChange: string | undefined;
+    /** What was undone, the last of it first. */
+    future: readonly SplitDefinition[];
+    /** The field that is being typed in. All of the typing is one change. */
+    typingIn: TypedField | undefined;
   }>;
 
 export type SplitAction =
@@ -51,7 +56,9 @@ export type SplitAction =
   | Readonly<{ type: "set-ranges"; ranges: string }>
   | Readonly<{ type: "toggle-start"; pageNumber: number }>
   | Readonly<{ type: "toggle-left-out"; start: number }>
+  | Readonly<{ type: "stop-typing" }>
   | Readonly<{ type: "undo" }>
+  | Readonly<{ type: "redo" }>
   | Readonly<{ type: "reset" }>;
 
 /** What would be created now. */
@@ -67,14 +74,15 @@ const maximumUndoSteps = 100;
 
 export const newSplitSession: SplitSession = {
   choice: "pages",
+  future: [],
   groups: [],
   hasPages: true,
   interval: "1",
   isFallback: false,
-  lastChange: undefined,
   pageCount: 0,
   past: [],
   ranges: "",
+  typingIn: undefined,
 };
 
 export function splitSessionReducer(
@@ -90,18 +98,19 @@ export function splitSessionReducer(
         ...(session.choice === "pages" || session.isFallback
           ? newSplitSession
           : {}),
+        future: [],
         groups: createGroups(action.pageCount),
         hasPages: true,
-        lastChange: undefined,
         pageCount: action.pageCount,
         past: [],
+        typingIn: undefined,
       };
 
       return { ...opened, ...applyTypedNumbers(opened) };
     }
     case "lose-pages":
       if (session.choice !== "pages") {
-        return { ...session, hasPages: false, past: [] };
+        return { ...session, future: [], hasPages: false, past: [] };
       }
 
       return {
@@ -110,6 +119,7 @@ export function splitSessionReducer(
           ...session,
           choice: isUnsplit(session.groups) ? "interval" : "custom-ranges",
         }),
+        future: [],
         hasPages: false,
         isFallback: true,
         past: [],
@@ -118,6 +128,9 @@ export function splitSessionReducer(
       return change(
         session,
         applyTypedNumbers({ ...session, choice: action.choice }),
+        // Going to the number of pages splits the PDF already, and typing the
+        // number that is wanted then completes the same change.
+        action.choice === "interval" ? "interval" : undefined,
       );
     case "set-interval":
       return change(
@@ -127,7 +140,7 @@ export function splitSessionReducer(
           choice: "interval",
           interval: action.interval,
         }),
-        action.type,
+        "interval",
       );
     case "set-ranges":
       return change(
@@ -137,7 +150,7 @@ export function splitSessionReducer(
           choice: "custom-ranges",
           ranges: action.ranges,
         }),
-        action.type,
+        "ranges",
       );
     case "toggle-start":
       return change(
@@ -149,6 +162,10 @@ export function splitSessionReducer(
         session,
         withGroups(session, toggleLeftOut(session.groups, action.start)),
       );
+    case "stop-typing":
+      return session.typingIn === undefined
+        ? session
+        : { ...session, typingIn: undefined };
     case "undo": {
       const previous = session.past.at(-1);
 
@@ -157,8 +174,22 @@ export function splitSessionReducer(
         : {
             ...session,
             ...previous,
-            lastChange: undefined,
+            future: [getDefinition(session), ...session.future],
             past: session.past.slice(0, -1),
+            typingIn: undefined,
+          };
+    }
+    case "redo": {
+      const [next, ...future] = session.future;
+
+      return next === undefined
+        ? session
+        : {
+            ...session,
+            ...next,
+            future,
+            past: [...session.past, getDefinition(session)],
+            typingIn: undefined,
           };
     }
     case "reset":
@@ -166,39 +197,44 @@ export function splitSessionReducer(
   }
 }
 
-/** Can be undone if the pages look different. Typing on is one change. */
+/**
+ * Can be undone if the pages look different, and then takes the place of what was
+ * undone before. Only looking at another way to split changes nothing.
+ */
 function change(
   session: SplitSession,
   next: SplitDefinition,
-  kind?: string,
+  typingIn?: TypedField,
 ): SplitSession {
-  const { choice, groups, interval, ranges } = next;
-  const isTypingOn = kind !== undefined && kind === session.lastChange;
+  const isTypingOn = typingIn !== undefined && typingIn === session.typingIn;
   const isVisible =
-    !isSameGroups(session.groups, groups) ||
-    (choice === "custom-ranges" && ranges !== session.ranges);
+    !isSameGroups(session.groups, next.groups) ||
+    (next.choice === "custom-ranges" && next.ranges !== session.ranges);
+
+  if (!isVisible) {
+    return { ...session, ...getDefinition(next), isFallback: false };
+  }
 
   return {
     ...session,
-    choice,
-    groups,
-    interval,
+    ...getDefinition(next),
+    future: [],
     isFallback: false,
-    lastChange: isVisible ? kind : session.lastChange,
     past:
-      isVisible && !isTypingOn && session.hasPages
-        ? [
-            ...session.past,
-            {
-              choice: session.choice,
-              groups: session.groups,
-              interval: session.interval,
-              ranges: session.ranges,
-            },
-          ].slice(-maximumUndoSteps)
-        : session.past,
-    ranges,
+      isTypingOn || !session.hasPages
+        ? session.past
+        : [...session.past, getDefinition(session)].slice(-maximumUndoSteps),
+    typingIn,
   };
+}
+
+function getDefinition({
+  choice,
+  groups,
+  interval,
+  ranges,
+}: SplitDefinition): SplitDefinition {
+  return { choice, groups, interval, ranges };
 }
 
 /** A change on the pages is a choice on the pages, whatever was chosen before. */

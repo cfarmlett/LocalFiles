@@ -1,22 +1,25 @@
 import {
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 
 import type { PageRange } from "@localfiles/core";
 
 import "../organize/organize.css";
-import { PagePicture } from "../organize/PagePicture";
-import { clamp } from "../organize/pageGridLayout";
-import type { ThumbnailStore } from "../organize/thumbnailStore";
+import { PageGridFrame } from "../pageGrid/PageGridFrame";
+import { clamp, smallTileSize } from "../pageGrid/pageGridLayout";
 import {
-  getPagesInView,
-  getShownIndexes,
-  useVisibleRows,
-} from "../organize/useVisibleRows";
+  MagnifyButton,
+  usePageMagnifier,
+  type MagnifyPage,
+} from "../pageGrid/PageMagnifier";
+import { PagePicture } from "../pageGrid/PagePicture";
+import type { ThumbnailStore } from "../pageGrid/thumbnailStore";
+import { usePageGrid } from "../pageGrid/usePageGrid";
+import { Icon } from "../icons";
 import "./split.css";
 import {
   findGroup,
@@ -38,12 +41,14 @@ export type SplitGridProps = Readonly<{
   activePage: ActivePage;
   /** Undefined if the ranges can only be changed as text, or are wrong. */
   groups: SplitGroups | undefined;
-  isLarge: boolean;
+  hint: ReactNode;
   pageCount: number;
   /** The files, in order. Undefined as long as none can be created. */
   ranges: readonly PageRange[] | undefined;
+  sizeStep: number;
   thumbnails: ThumbnailStore | undefined;
   onActivate: (pageNumber: number, options?: { mustFocus: boolean }) => void;
+  onSizeStepChange: (step: number) => void;
   onToggleLeftOut: (group: SplitGroup) => void;
   onToggleStart: (pageNumber: number) => void;
 }>;
@@ -58,33 +63,24 @@ type PageUse = Readonly<{
 }>;
 
 const headerHeight = 34;
-/** The same objects each time, so that nothing is measured again for no reason. */
-const smallTiles = { headerHeight };
-const largeTiles = { headerHeight, minimumColumns: 1, minimumTileSize: 240 };
-const stickyHeaderHeight = 72;
 
 /**
  * The pages of the PDF, in order, with a band above those that go into one file.
- * As in Organize Pages, only the rows near the visible part of the page exist.
  */
 export function SplitGrid({
   activePage,
   groups,
-  isLarge,
+  hint,
   pageCount,
   ranges,
+  sizeStep,
   thumbnails,
   onActivate,
+  onSizeStepChange,
   onToggleLeftOut,
   onToggleStart,
 }: SplitGridProps) {
   const gridRef = useRef<HTMLUListElement>(null);
-  const { layout, visibleRows, width } = useVisibleRows(
-    gridRef,
-    pageCount,
-    isLarge ? largeTiles : smallTiles,
-  );
-  const { columns, columnStep, rowStep, tileSize } = layout;
   const pageNumbers = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index + 1),
     [pageCount],
@@ -92,10 +88,16 @@ export function SplitGrid({
   const fileNumbers = useMemo(() => getFileNumbers(groups ?? []), [groups]);
   const activeIndex = activePage.pageNumber - 1;
   const { focusRequest, isJump } = activePage;
-
-  useEffect(() => {
-    thumbnails?.show(getPagesInView(pageNumbers, visibleRows, columns));
-  }, [columns, pageNumbers, thumbnails, visibleRows]);
+  const { getShownIndexes, isMeasured, layout } = usePageGrid({
+    activeIndex,
+    gridRef,
+    headerHeight,
+    pageNumbers,
+    sizeStep,
+    thumbnails,
+  });
+  const { columns, columnStep, rowStep, tileSize } = layout;
+  const { magnifier, magnify } = usePageMagnifier(thumbnails);
 
   useLayoutEffect(() => {
     if (focusRequest > 0) {
@@ -110,36 +112,6 @@ export function SplitGrid({
       }
     }
   }, [focusRequest, isJump]);
-
-  // Pages of another size take other places. The view stays with the same ones.
-  const firstPage = useRef(0);
-  const wasLarge = useRef(isLarge);
-
-  useLayoutEffect(() => {
-    const grid = gridRef.current;
-
-    if (
-      grid !== null &&
-      wasLarge.current !== isLarge &&
-      firstPage.current > 0
-    ) {
-      window.scrollTo(
-        0,
-        window.scrollY +
-          grid.getBoundingClientRect().top +
-          Math.floor(firstPage.current / columns) * rowStep -
-          stickyHeaderHeight,
-      );
-    }
-
-    wasLarge.current = isLarge;
-  }, [columns, isLarge, rowStep]);
-
-  useEffect(() => {
-    // Of the first row, the header can hide all but the end.
-    firstPage.current =
-      visibleRows.first === 0 ? 0 : (visibleRows.first + 1) * columns;
-  }, [columns, visibleRows]);
 
   function getUse(pageNumber: number): PageUse | undefined {
     if (pageNumber < 1 || pageNumber > pageCount) {
@@ -195,17 +167,21 @@ export function SplitGrid({
   const canEdit = groups !== undefined;
 
   return (
-    <ul
-      aria-label="Pages of this PDF"
-      className="page-grid split-grid"
-      onKeyDown={onKeyDown}
-      ref={gridRef}
-      style={{ height: layout.height }}
+    <PageGridFrame
+      hint={hint}
+      layout={layout}
+      onSizeStepChange={onSizeStepChange}
     >
-      {width === 0
-        ? null
-        : getShownIndexes(visibleRows, columns, pageCount, [activeIndex]).map(
-            (index) => {
+      <ul
+        aria-label="Pages of this PDF"
+        className="page-grid split-grid"
+        onKeyDown={onKeyDown}
+        ref={gridRef}
+        style={{ height: layout.height }}
+      >
+        {!isMeasured
+          ? null
+          : getShownIndexes([activeIndex]).map((index) => {
               const pageNumber = index + 1;
               const use = getUse(pageNumber)!;
               const column = index % columns;
@@ -221,6 +197,7 @@ export function SplitGrid({
                   isStart={use.key !== getUse(pageNumber - 1)?.key}
                   key={pageNumber}
                   onActivate={onActivate}
+                  onMagnify={magnify}
                   onToggleLeftOut={onToggleLeftOut}
                   onToggleStart={onToggleStart}
                   pageCount={pageCount}
@@ -233,9 +210,10 @@ export function SplitGrid({
                   y={Math.floor(index / columns) * rowStep}
                 />
               );
-            },
-          )}
-    </ul>
+            })}
+      </ul>
+      {magnifier}
+    </PageGridFrame>
   );
 }
 
@@ -249,6 +227,7 @@ type SplitTileProps = Readonly<{
   isRowStart: boolean;
   isStart: boolean;
   onActivate: SplitGridProps["onActivate"];
+  onMagnify: MagnifyPage;
   onToggleLeftOut: SplitGridProps["onToggleLeftOut"];
   onToggleStart: SplitGridProps["onToggleStart"];
   pageCount: number;
@@ -270,6 +249,7 @@ function SplitTile({
   isRowStart,
   isStart,
   onActivate,
+  onMagnify,
   onToggleLeftOut,
   onToggleStart,
   pageCount,
@@ -283,6 +263,8 @@ function SplitTile({
 }: SplitTileProps) {
   const tabIndex = isActive ? 0 : -1;
   const isLeftOut = !isPlain && files.length === 0;
+  const isSmall = size < smallTileSize;
+  const toggleLabel = isLeftOut ? "Include" : "Leave out";
   const canToggle = canEdit && pageNumber > 1;
   const isGroupStart = isStart && pageNumber > 1 && canEdit;
   const place = isPlain ? "" : `, ${describeFiles(files).toLowerCase()}`;
@@ -293,7 +275,9 @@ function SplitTile({
       aria-setsize={pageCount}
       className={`page-tile split-tile${
         isGroupStart ? " split-tile--start" : ""
-      }${isLeftOut ? " split-tile--left-out" : ""}`}
+      }${isLeftOut ? " split-tile--left-out" : ""}${
+        isSmall ? " page-tile--small" : ""
+      }`}
       data-split-page={pageNumber}
       onFocus={() => {
         if (!isActive) {
@@ -320,13 +304,18 @@ function SplitTile({
             ) : null}
             {isStart && group !== undefined ? (
               <button
-                aria-label={`${isLeftOut ? "Include" : "Leave out"} ${describePages(group)}`}
+                aria-label={`${toggleLabel} ${describePages(group)}`}
                 className="split-band__button"
                 onClick={() => onToggleLeftOut(group)}
                 tabIndex={tabIndex}
+                title={isSmall ? toggleLabel : undefined}
                 type="button"
               >
-                {isLeftOut ? "Include" : "Leave out"}
+                {!isSmall ? (
+                  toggleLabel
+                ) : (
+                  <Icon name={isLeftOut ? "plus" : "close"} />
+                )}
               </button>
             ) : null}
           </div>
@@ -353,12 +342,17 @@ function SplitTile({
         type="button"
       >
         <PagePicture pageNumber={pageNumber} thumbnails={thumbnails} turn={0} />
-        {canToggle ? (
+        {canToggle && !isSmall ? (
           <span aria-hidden="true" className="split-tile__hint">
             {isGroupStart ? "Join to page before" : "Start a new file here"}
           </span>
         ) : null}
       </button>
+      <MagnifyButton
+        onMagnify={onMagnify}
+        page={{ label: `Page ${pageNumber}`, pageNumber }}
+        tabIndex={tabIndex}
+      />
       <p aria-hidden="true" className="page-tile__caption">
         <strong>{pageNumber}</strong>
       </p>

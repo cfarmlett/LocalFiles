@@ -1,7 +1,7 @@
 import type { PdfPreview } from "@localfiles/pdf/preview";
 
-import { loadPdfEngine } from "./loadPdfEngine";
-import { readSourceFile } from "./readSourceFile";
+import { loadPdfEngine } from "../organize/loadPdfEngine";
+import { readSourceFile } from "../organize/readSourceFile";
 
 export type OpenPreview = (
   file: File,
@@ -16,10 +16,3 @@ export const openLocalPreview: OpenPreview = async (file, signal) => {
 
   return openPdfPreview(bytes, signal);
 };
-
-/** The longer side of a picture, for a page tile of this size. */
-export function getPictureSize(tileSize: number): number {
-  return Math.round(
-    tileSize * Math.min(Math.max(window.devicePixelRatio, 1.5), 2),
-  );
-}

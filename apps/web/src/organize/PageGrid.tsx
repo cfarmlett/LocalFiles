@@ -8,6 +8,17 @@ import {
   type RefObject,
 } from "react";
 
+import { Icon } from "../icons";
+import { PageGridFrame } from "../pageGrid/PageGridFrame";
+import { clamp, smallTileSize } from "../pageGrid/pageGridLayout";
+import {
+  MagnifyButton,
+  usePageMagnifier,
+  type MagnifyPage,
+} from "../pageGrid/PageMagnifier";
+import { PagePicture } from "../pageGrid/PagePicture";
+import type { ThumbnailStore } from "../pageGrid/thumbnailStore";
+import { usePageGrid } from "../pageGrid/usePageGrid";
 import {
   getPositions,
   getQuarterTurn,
@@ -15,16 +26,7 @@ import {
   type Arrangement,
   type PageSet,
 } from "./arrangement";
-import { Icon } from "./icons";
-import { PagePicture } from "./PagePicture";
-import { clamp } from "./pageGridLayout";
-import type { ThumbnailStore } from "./thumbnailStore";
 import { usePageDrag } from "./usePageDrag";
-import {
-  getPagesInView,
-  getShownIndexes,
-  useVisibleRows,
-} from "./useVisibleRows";
 
 export type PageGridProps = Readonly<{
   /** Each new number moves the focus to the pages. */
@@ -32,19 +34,19 @@ export type PageGridProps = Readonly<{
   /** Deleted pages are shown too, in the places they are kept in. */
   pages: Arrangement;
   selected: PageSet;
+  sizeStep: number;
   thumbnails: ThumbnailStore | undefined;
   onDelete: (selected: PageSet) => void;
   /** Moves pages to the gap before the page that is now at this index. */
   onMove: (selected: PageSet, gap: number) => void;
   onRestore: (pageNumber: number) => void;
   onSelect: (selected: PageSet) => void;
+  onSizeStepChange: (step: number) => void;
   onTurn: (selected: PageSet, direction: "left" | "right") => void;
 }>;
 
 /**
  * The pages of the new document, in order, with placeholders for deleted ones.
- * Only the rows near the visible part of the page exist, so thousands of pages
- * cost no more than a few dozen.
  */
 export function PageGrid({
   focusRequest,
@@ -52,9 +54,11 @@ export function PageGrid({
   onMove,
   onRestore,
   onSelect,
+  onSizeStepChange,
   onTurn,
   pages,
   selected,
+  sizeStep,
   thumbnails,
 }: PageGridProps) {
   const gridRef = useRef<HTMLUListElement>(null);
@@ -63,7 +67,19 @@ export function PageGrid({
   const [activePage, setActivePage] = useState(pages[0].pageNumber);
   const [anchorPage, setAnchorPage] = useState<number>();
   const mustFocusActivePage = useRef(false);
-  const { layout, visibleRows, width } = useVisibleRows(gridRef, pages.length);
+  const pageNumbers = useMemo(
+    () => pages.map(({ pageNumber }) => pageNumber),
+    [pages],
+  );
+  const activeIndex = pageNumbers.indexOf(activePage);
+  const { getShownIndexes, isMeasured, layout } = usePageGrid({
+    activeIndex,
+    gridRef,
+    pageNumbers,
+    sizeStep,
+    thumbnails,
+  });
+  const { magnifier, magnify } = usePageMagnifier(thumbnails);
   const { drag, dragProps } = usePageDrag({
     ghostRef,
     gridRef,
@@ -72,21 +88,10 @@ export function PageGrid({
     pageCount: pages.length,
   });
   const positions = useMemo(() => getPositions(pages), [pages]);
-  const activeIndex = pages.findIndex(
-    ({ pageNumber }) => pageNumber === activePage,
-  );
   const draggedPages =
     drag === undefined ? undefined : getDraggedPages(drag.pageNumber);
 
   const { columns } = layout;
-
-  useEffect(() => {
-    thumbnails?.show(
-      getPagesInView(pages, visibleRows, columns).map(
-        ({ pageNumber }) => pageNumber,
-      ),
-    );
-  }, [columns, pages, thumbnails, visibleRows]);
 
   useLayoutEffect(() => {
     if (mustFocusActivePage.current) {
@@ -196,15 +201,13 @@ export function PageGrid({
 
   // Outside the visible rows, a page still exists while it has the focus or is
   // being dragged. Removing it would drop the focus or end the touch.
-  const shownIndexes = getShownIndexes(visibleRows, columns, pages.length, [
+  const shownIndexes = getShownIndexes([
     activeIndex,
-    ...(drag === undefined
-      ? []
-      : [pages.findIndex(({ pageNumber }) => pageNumber === drag.pageNumber)]),
+    ...(drag === undefined ? [] : [pageNumbers.indexOf(drag.pageNumber)]),
   ]);
 
   return (
-    <>
+    <PageGridFrame layout={layout} onSizeStepChange={onSizeStepChange}>
       <ul
         aria-label="Pages in the new PDF"
         className={`page-grid${drag === undefined ? "" : " page-grid--dragging"}`}
@@ -213,7 +216,7 @@ export function PageGrid({
         style={{ height: layout.height }}
         {...dragProps}
       >
-        {width === 0
+        {!isMeasured
           ? null
           : shownIndexes.map((index) => (
               <PageTile
@@ -224,6 +227,7 @@ export function PageGrid({
                 onClick={clickPage}
                 onDelete={onDelete}
                 onFocus={setActivePage}
+                onMagnify={magnify}
                 onRestore={onRestore}
                 onTurn={onTurn}
                 page={pages[index]}
@@ -258,7 +262,8 @@ export function PageGrid({
           thumbnails={thumbnails}
         />
       )}
-    </>
+      {magnifier}
+    </PageGridFrame>
   );
 }
 
@@ -269,6 +274,7 @@ type PageTileProps = Readonly<{
   onClick: (pageNumber: number, isRange: boolean) => void;
   onDelete: (selected: PageSet) => void;
   onFocus: (pageNumber: number) => void;
+  onMagnify: MagnifyPage;
   onRestore: (pageNumber: number) => void;
   onTurn: (selected: PageSet, direction: "left" | "right") => void;
   page: ArrangedPage;
@@ -290,6 +296,7 @@ function PageTile({
   onClick,
   onDelete,
   onFocus,
+  onMagnify,
   onRestore,
   onTurn,
   page: { isDeleted, pageNumber, turn },
@@ -305,6 +312,7 @@ function PageTile({
   const hasFocus = useRef(false);
   const tabIndex = isActive ? 0 : -1;
   const hasMoved = pageNumber !== position;
+  const origin = hasMoved ? `, was page ${pageNumber}` : "";
   const only = new Set([pageNumber]);
   const picture = (
     <PagePicture pageNumber={pageNumber} thumbnails={thumbnails} turn={turn} />
@@ -323,7 +331,9 @@ function PageTile({
       aria-setsize={placeCount}
       className={`page-tile${isSelected ? " page-tile--selected" : ""}${
         isDragged ? " page-tile--dragged" : ""
-      }${isDeleted ? " page-tile--deleted" : ""}`}
+      }${isDeleted ? " page-tile--deleted" : ""}${
+        size < smallTileSize ? " page-tile--small" : ""
+      }`}
       data-page={pageNumber}
       onBlur={() => {
         hasFocus.current = false;
@@ -354,9 +364,7 @@ function PageTile({
       ) : (
         <>
           <button
-            aria-label={`Page ${position}${
-              hasMoved ? `, was page ${pageNumber}` : ""
-            }${describeTurn(turn)}`}
+            aria-label={`Page ${position}${origin}${describeTurn(turn)}`}
             aria-pressed={isSelected}
             className="page-tile__page"
             data-drag-page={pageNumber}
@@ -400,6 +408,15 @@ function PageTile({
           </div>
         </>
       )}
+      <MagnifyButton
+        onMagnify={onMagnify}
+        page={{
+          label: `${isDeleted ? "Deleted page" : `Page ${position}`}${origin}`,
+          pageNumber,
+          turn,
+        }}
+        tabIndex={tabIndex}
+      />
       <p aria-hidden="true" className="page-tile__caption">
         {isDeleted ? "Deleted," : <strong>{position}</strong>}
         {hasMoved ? <span> was {pageNumber}</span> : null}

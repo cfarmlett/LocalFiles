@@ -83,8 +83,7 @@ export function MetadataRemovalPage({
             {
               id: removalResult.filename,
               filename: removalResult.filename,
-              bytes: removalResult.bytes,
-              mimeType: "application/pdf",
+              content: removalResult.bytes,
             },
           ],
     [removalResult],

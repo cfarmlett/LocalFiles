@@ -1014,7 +1014,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   await page
     .locator("#split")
     .getByLabel("Export result")
-    .getByRole("link", { name: "Download page-1.pdf" })
+    .getByRole("link", { name: "Download PDF: page-1.pdf" })
     .click();
   const splitDownload = await splitDownloadPromise;
   const splitDownloadPath = await splitDownload.path();
