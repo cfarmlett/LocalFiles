@@ -200,6 +200,7 @@ test("Organize Pages gives no file if deleted content might stay in it", async (
   const tool = page.locator("#organize");
   const create = tool.getByRole("button", { name: /^Create PDF/ });
   const downloadLink = tool.getByRole("link", { name: /Download|Open/ });
+  const bar = tool.locator(".organize-bar");
 
   await tool.locator("#organize-file-input").setInputFiles(inseparablePdf);
 
@@ -212,6 +213,7 @@ test("Organize Pages gives no file if deleted content might stay in it", async (
     .getByRole("button", { name: "Restore deleted page, was page 1" })
     .click();
   await changePage(tool, 2, "Delete page 2");
+  await page.setViewportSize({ height: 640, width: 320 });
   await create.click();
 
   await expect(tool.getByRole("alert")).toContainText(
@@ -222,6 +224,10 @@ test("Organize Pages gives no file if deleted content might stay in it", async (
   );
   await expect(downloadLink).toHaveCount(0);
   await expect(create).toBeEnabled();
+
+  // The whole explanation is in view, and leaves room for the pages.
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  expect((await bar.boundingBox())!.height).toBeLessThan(640 / 2);
 
   // Nothing has to be separated if every page stays.
   await tool.getByRole("button", { name: "Undo" }).click();
