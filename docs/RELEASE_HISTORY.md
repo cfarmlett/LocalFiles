@@ -65,6 +65,12 @@ Known limitations:
   hidden is a setting of the document, and these tools do not copy it. The feature
   backlog records this as PDF-LAYERS-001.
 - Some PDFs are refused, as described above, although viewers can show them.
+- As before, files that Split PDF and Delete Pages make from a damaged or malformed
+  PDF may not keep everything that the original shows, and the tools may not warn
+  about it. If a damaged part refers to other parts of the PDF, those references are
+  not copied correctly. A picture inside a damaged drawing can then disappear, for
+  example. Compare such files with the original before relying on them, and keep the
+  original. The other tools were not tested for this.
 - As before, pictures and other resources can disappear in files made with any of
   the tools if their names contain character codes written in lower case, such as
   `#6b`.
