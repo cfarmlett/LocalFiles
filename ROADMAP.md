@@ -14,9 +14,9 @@ Version `1.6.0` is public at [localfiles.org](https://localfiles.org).
 
 - Fix trust, correctness, accessibility, and workflow issues found through
   feedback.
-- Test the main workflows, above all Organize Pages, with a screen reader and on
-  real phones, and check the site in Safari on an Apple device when one is
-  available. Automated tests are not a substitute for any of these.
+- Test the main workflows, above all Organize Pages, with a screen reader, and check
+  the site in Safari on an iPhone or another Apple device when one is available.
+  Automated tests are not a substitute for either.
 - Finish turning off Cloudflare's network error reporting. It was turned off in
   the dashboard, but the site still advertised it on 2026-12-29. Once the `NEL`
   response header is gone, update [PRIVACY.md](PRIVACY.md).
