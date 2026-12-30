@@ -976,5 +976,31 @@ test.describe("on a phone", () => {
       await expect(downloadLink(page)).toBeVisible();
       expect(await getOverflow()).toBe(0);
     });
+
+    test(`notes about losses fit a ${width}px screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await openOrganize(page, signedAndTaggedPdf("a-rather-long-name.pdf"));
+
+      const bar = page.locator(".organize-bar");
+      const create = page.getByRole("button", { name: /^Create PDF/ });
+      const expectToFit = async () => {
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+        await expect(bar).toBeInViewport({ ratio: 1 });
+        expect((await bar.boundingBox())!.height).toBeLessThan(640 / 2);
+      };
+
+      await tiles(page).nth(0).tap();
+      await button(page, "Delete selected").tap();
+      await expectToFit();
+      await create.tap();
+      await expect(downloadLink(page)).toBeVisible();
+      await expectToFit();
+    });
   }
 });
