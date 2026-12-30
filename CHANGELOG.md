@@ -48,6 +48,8 @@ not change files you already have, and the other tools do not correct them.
 
 - Files made with Split PDF or Delete Pages no longer include article threads or
   document-part data, which describe the original document as a whole.
+- Split PDF and Delete Pages need more time and memory for pages with very large
+  amounts of drawing content.
 
 ## 1.5.0 - 2026-12-29
 
