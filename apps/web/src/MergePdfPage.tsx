@@ -1,8 +1,15 @@
-import { useMemo, useRef, useState } from "react";
+import {
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
+import { getHistoryKey } from "./BarButton";
 import {
   useCarriedFiles,
   type CarriedFiles,
@@ -10,22 +17,29 @@ import {
   type ToolFile,
 } from "./carriedFiles";
 import { ClearFilesButton } from "./ClearFilesButton";
-import { CollapsibleSection } from "./CollapsibleSection";
 import {
   buildMergeFileItem,
   getPdfErrorMessage,
   mergeFiles,
-  moveMergeFile,
-  removeMergeFile,
   sortFilesByNaturalFilename,
   unsupportedFilesMessage,
   validatePdfFile,
   type MergeFileItem,
   type MergeResult,
 } from "./mergeWorkflow";
-import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { createItemId } from "./itemId";
+import { MergeBar } from "./merge/MergeBar";
+import { MergeList } from "./merge/MergeList";
+import {
+  mergeSessionReducer,
+  newMergeSession,
+  type MergeAction,
+} from "./merge/mergeSession";
+import {
+  openLocalPreview,
+  type OpenPreview,
+} from "./pageGrid/openLocalPreview";
 import { PdfFilePicker } from "./PdfFilePicker";
 
 export type MergePdfPageProps = Readonly<{
@@ -33,6 +47,7 @@ export type MergePdfPageProps = Readonly<{
   carried?: CarriedFiles;
   onClearFiles?: () => void;
   onFilesPicked?: FilesPickedHandler;
+  openPreview?: OpenPreview;
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
@@ -42,13 +57,17 @@ export function MergePdfPage({
   carried,
   onClearFiles,
   onFilesPicked,
+  openPreview = openLocalPreview,
 }: MergePdfPageProps) {
-  const [files, setFiles] = useState<MergeFileItem[]>([]);
+  const [session, dispatch] = useReducer(mergeSessionReducer, newMergeSession);
+  const { files } = session;
+  const [announcement, setAnnouncement] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
+  /** Why there is no merged PDF, as opposed to why there is no PDF to merge. */
+  const [problem, setProblem] = useState<string>();
   const [readingFiles, setReadingFiles] = useState<readonly File[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<readonly File[]>([]);
   const [isMerging, setIsMerging] = useState(false);
-  const [isFileListExpanded, setIsFileListExpanded] = useState(true);
   const [mergeResult, setMergeResult] = useState<MergeResult>();
   const inputRef = useRef<HTMLInputElement>(null);
   const fileOperations = useRef(createAsyncOperationTracker());
@@ -79,6 +98,7 @@ export function MergePdfPage({
   const canReset =
     files.length > 0 ||
     errors.length > 0 ||
+    problem !== undefined ||
     isReading ||
     isMerging ||
     mergeResult !== undefined;
@@ -95,7 +115,7 @@ export function MergePdfPage({
           ],
     [mergeResult],
   );
-  const downloadableResults = useExportResultUrls(exportResults);
+  const [output] = useExportResultUrls(exportResults);
 
   const totalPages = useMemo(
     () => files.reduce((sum, file) => sum + (file.metadata?.pageCount ?? 0), 0),
@@ -155,8 +175,7 @@ export function MergePdfPage({
       return;
     }
 
-    setFiles((currentFiles) => [...currentFiles, ...nextItems]);
-    setIsFileListExpanded(true);
+    dispatch({ files: nextItems, type: "add" });
     setErrors((currentErrors) => [...currentErrors, ...nextErrors]);
     setReadingFiles([]);
 
@@ -177,7 +196,7 @@ export function MergePdfPage({
 
     fileOperations.current.invalidate();
     setSelectedFiles(carriedFiles);
-    setFiles(files.filter((item) => carriedFiles.includes(item.file)));
+    dispatch({ files: carriedFiles, type: "keep" });
     setErrors([]);
     setReadingFiles([]);
     clearOutput();
@@ -203,7 +222,7 @@ export function MergePdfPage({
       }
     } catch (error) {
       if (mergeOperations.current.isCurrent(operationToken)) {
-        setErrors([getPdfErrorMessage(error)]);
+        setProblem(getPdfErrorMessage(error));
       }
     } finally {
       if (mergeOperations.current.isCurrent(operationToken)) {
@@ -217,15 +236,67 @@ export function MergePdfPage({
     mergeOperations.current.invalidate();
     setIsMerging(false);
     setMergeResult(undefined);
+    setProblem(undefined);
+  }
+
+  // Any change of the order makes a PDF that exists, or is being created, outdated.
+  function update(action: MergeAction, message: string) {
+    clearOutput();
+    setErrors([]);
+    dispatch(action);
+    setAnnouncement(message);
+  }
+
+  function moveFile(id: string, index: number) {
+    const from = files.findIndex((item) => item.id === id);
+
+    if (from !== -1 && from !== index) {
+      update(
+        { id, index, type: "move" },
+        `${files[from].file.name} moved to position ${index + 1} of ${files.length}.`,
+      );
+    }
+  }
+
+  function removeFile({ file }: MergeFileItem) {
+    if (carried !== undefined) {
+      carried.onRemoveFile(file);
+      return;
+    }
+
+    const remaining = selectedFiles.filter((item) => item !== file);
+
+    setSelectedFiles(remaining);
+    update({ files: remaining, type: "keep" }, `${file.name} removed.`);
+  }
+
+  function undo() {
+    update({ type: "undo" }, "Undone.");
+  }
+
+  function redo() {
+    update({ type: "redo" }, "Redone.");
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    const key = getHistoryKey(event);
+
+    if (key === "undo" && session.past.length > 0) {
+      event.preventDefault();
+      undo();
+    } else if (key === "redo" && session.future.length > 0) {
+      event.preventDefault();
+      redo();
+    }
   }
 
   function clearWorkflow() {
     fileOperations.current.invalidate();
     setSelectedFiles([]);
-    setFiles([]);
+    dispatch({ type: "clear" });
+    setAnnouncement("");
     setErrors([]);
     setReadingFiles([]);
-    setIsFileListExpanded(true);
     clearOutput();
     resetInput();
   }
@@ -248,7 +319,7 @@ export function MergePdfPage({
   }
 
   return (
-    <div className="merge-tool">
+    <div className="merge-tool" onKeyDown={onKeyDown}>
       {isCarried || onClearFiles === undefined ? null : (
         <ClearFilesButton
           disabled={toolFiles.length === 0}
@@ -274,98 +345,51 @@ export function MergePdfPage({
         selectionSummary={selectionSummary}
       />
 
-      {files.length > 0 ? (
-        <CollapsibleSection
-          isOpen={isFileListExpanded}
-          onToggle={setIsFileListExpanded}
-          title={`Selected PDF${files.length === 1 ? "" : "s"} (${files.length})`}
-        >
-          <ol className="file-list" aria-label="Selected PDFs in merge order">
-            {files.map((file, index) => (
-              <li className="file-list__item" key={file.id}>
-                <div>
-                  <strong>{file.file.name}</strong>
-                  <span>
-                    {file.metadata?.pageCount === undefined
-                      ? "Page count unavailable"
-                      : `${file.metadata.pageCount} page${
-                          file.metadata.pageCount === 1 ? "" : "s"
-                        }`}
-                  </span>
-                </div>
-                <div className="file-actions">
-                  <button
-                    aria-label={`Move ${file.file.name} up`}
-                    disabled={index === 0}
-                    onClick={() => {
-                      setFiles((currentFiles) =>
-                        moveMergeFile(currentFiles, file.id, "up"),
-                      );
-                      setErrors([]);
-                      clearOutput();
-                    }}
-                    type="button"
-                  >
-                    Move up
-                  </button>
-                  <button
-                    aria-label={`Move ${file.file.name} down`}
-                    disabled={index === files.length - 1}
-                    onClick={() => {
-                      setFiles((currentFiles) =>
-                        moveMergeFile(currentFiles, file.id, "down"),
-                      );
-                      setErrors([]);
-                      clearOutput();
-                    }}
-                    type="button"
-                  >
-                    Move down
-                  </button>
-                  <button
-                    aria-label={`Remove ${file.file.name}`}
-                    onClick={() => {
-                      if (carried !== undefined) {
-                        carried.onRemoveFile(file.file);
-                        return;
-                      }
-
-                      setFiles((currentFiles) =>
-                        removeMergeFile(currentFiles, file.id),
-                      );
-                      setSelectedFiles(
-                        selectedFiles.filter((item) => item !== file.file),
-                      );
-                      setErrors([]);
-                      clearOutput();
-                    }}
-                    type="button"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </CollapsibleSection>
-      ) : null}
-
-      <div className="merge-actions">
-        <button disabled={!canMerge} onClick={mergeSelectedFiles} type="button">
-          {isMerging ? "Merging..." : "Merge PDFs"}
-        </button>
-        <button disabled={!canReset} onClick={resetTool} type="button">
-          Reset tool
-        </button>
-      </div>
-
-      <ExportResultPanel results={downloadableResults} />
-
       {isReading ? (
         <p aria-live="polite" className="loading-note">
           Reading PDFs locally...
         </p>
       ) : null}
+
+      <div className="merge-workspace">
+        {files.length === 0 ? null : (
+          <MergeList
+            files={files}
+            isOpen={carried?.isOpen ?? true}
+            onMove={moveFile}
+            onRemove={removeFile}
+            openPreview={openPreview}
+          />
+        )}
+
+        <MergeBar
+          canMerge={canMerge && mergeResult === undefined}
+          canRedo={session.future.length > 0}
+          canReset={canReset}
+          canUndo={session.past.length > 0}
+          created={
+            mergeResult === undefined || output === undefined
+              ? undefined
+              : {
+                  filename: output.filename,
+                  size: mergeResult.bytes.byteLength,
+                  url: output.url,
+                }
+          }
+          fileCount={files.length}
+          isMerging={isMerging}
+          onMerge={() => void mergeSelectedFiles()}
+          onRedo={redo}
+          onReset={resetTool}
+          onUndo={undo}
+          pageCount={totalPages}
+          problem={problem}
+        />
+      </div>
+
+      <p className="visually-hidden" role="status">
+        {announcement}
+      </p>
     </div>
   );
 }

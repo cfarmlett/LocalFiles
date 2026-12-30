@@ -130,7 +130,7 @@ async function expectResultOf(page: Page, index: number) {
 
   const downloadPromise = page.waitForEvent("download");
 
-  await results(page)
+  await page
     .getByRole("link", { name: /^Download/ })
     .first()
     .click();
@@ -160,7 +160,7 @@ for (const tool of [...singlePdfTools, merge]) {
     await expect(results(page)).toHaveCount(0);
 
     await finishOperation(page, 1);
-    await expect(button(page, tool.run)).toBeEnabled();
+    await expect(button(page, tool.busy)).toHaveCount(0);
     await expectResultOf(page, 1);
   });
 
@@ -206,11 +206,11 @@ test("Merge PDFs: a change during a run discards its result", async ({
   await mountTool(page, merge);
   await pick(page, merge, "one.pdf");
   await pick(page, merge, "two.pdf");
-  await expect(page.locator(".file-list__item")).toHaveCount(2);
+  await expect(page.locator(".merge-file")).toHaveCount(2);
   await button(page, merge.run).click();
   await expect(button(page, merge.busy)).toBeDisabled();
 
-  await button(page, "Move one.pdf down").click();
+  await button(page, "Move one.pdf later").click();
   await expect(button(page, merge.run)).toBeEnabled();
   await finishOperation(page, 0);
   await expect(results(page)).toHaveCount(0);
@@ -258,7 +258,7 @@ test("Merge PDFs: files added while others are opening are all kept", async ({
   );
   await expect(button(page, merge.run)).toBeDisabled();
   await page.evaluate(() => (window as HarnessWindow).finishReading?.());
-  await expect(page.locator(".file-list__item strong")).toHaveText([
+  await expect(page.locator(".merge-file strong")).toHaveText([
     "z.pdf",
     "a.pdf",
   ]);

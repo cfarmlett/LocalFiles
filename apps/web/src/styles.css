@@ -920,20 +920,10 @@ h3 {
   gap: 10px;
 }
 
-.file-actions,
 .merge-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.file-actions button {
-  background: #ffffff;
-  color: #25313d;
-}
-
-.file-actions button:disabled {
-  background: #eef2f5;
 }
 
 .merge-actions {

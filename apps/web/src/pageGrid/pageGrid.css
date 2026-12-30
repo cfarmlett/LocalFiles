@@ -239,6 +239,57 @@
   }
 }
 
+.page-ghost {
+  left: 12px;
+  pointer-events: none;
+  position: fixed;
+  top: 12px;
+  z-index: 3;
+}
+
+.page-ghost canvas {
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgb(17 24 32 / 34%);
+  display: block;
+  max-height: 96px;
+  max-width: 96px;
+}
+
+.page-ghost--several canvas {
+  box-shadow:
+    5px 5px 0 #ffffff,
+    6px 6px 0 1px #9aa8b6,
+    0 6px 18px rgb(17 24 32 / 34%);
+}
+
+.page-ghost strong {
+  background: #25313d;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.85rem;
+  left: -10px;
+  min-width: 24px;
+  padding: 2px 7px;
+  position: absolute;
+  text-align: center;
+  top: -10px;
+}
+
+.page-ghost span {
+  background: #25313d;
+  border-radius: 4px;
+  color: #ffffff;
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 700;
+  margin-top: 6px;
+  max-width: 200px;
+  overflow: hidden;
+  padding: 3px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The header scrolls away on narrower screens. */
 @media (max-width: 1180px) {
   .page-grid-frame {

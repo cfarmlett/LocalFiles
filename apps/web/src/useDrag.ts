@@ -8,35 +8,39 @@ import {
   type RefObject,
 } from "react";
 
-import {
-  getNearestGap,
-  type GridPlace,
-  type PageGridLayout,
-} from "../pageGrid/pageGridLayout";
+/** Where something would be dropped: a gap, and how to show it. */
+export type DropPlace = Readonly<{ gap: number }> &
+  Readonly<Record<string, number>>;
 
-export type PageDrag = Readonly<{
-  /** The page under the pointer when the drag began. */
-  pageNumber: number;
-  gap: number;
-  place: GridPlace;
+export type Drag<Place extends DropPlace> = Readonly<{
+  /** What was under the pointer when the drag began. */
+  item: string;
+  place: Place;
 }>;
 
+export type DragPoint = Readonly<{ item: string; x: number; y: number }>;
+
 type Press = {
-  pageNumber: number;
+  item: string;
   pointerId: number;
   x: number;
   y: number;
   isDragging: boolean;
+  /** A handle has no other use, so a finger on it need not hold still first. */
+  isHandle: boolean;
   holdTimer?: ReturnType<typeof setTimeout>;
 };
 
-export type UsePageDragOptions = Readonly<{
-  gridRef: RefObject<HTMLElement | null>;
-  /** Follows the pointer while pages are dragged. */
+export type UseDragOptions<Place extends DropPlace> = Readonly<{
+  containerRef: RefObject<HTMLElement | null>;
+  /** Follows the pointer during a drag. */
   ghostRef: RefObject<HTMLElement | null>;
-  layout: PageGridLayout;
-  pageCount: number;
-  onDrop: (pageNumber: number, gap: number) => void;
+  /** The gap nearest to a point in the window. */
+  findPlace: (point: DragPoint) => Place;
+  /** What a press on this element would drag, if anything. */
+  getItem: (target: Element) => string | undefined;
+  isHandle?: (target: Element) => boolean;
+  onDrop: (item: string, gap: number) => void;
 }>;
 
 const mouseDragDistance = 6;
@@ -44,61 +48,50 @@ const touchHoldMilliseconds = 350;
 const touchHoldTolerance = 10;
 const scrollZone = 110;
 const fastestScroll = 26;
-const ghostSize = 120;
 
 /**
  * Dragging for mouse, pen, and touch. A mouse drags at once. A finger has to
  * hold still first, because moving it straight away scrolls the page.
  */
-export function usePageDrag({
+export function useDrag<Place extends DropPlace>({
+  containerRef,
+  findPlace,
+  getItem,
   ghostRef,
-  gridRef,
-  layout,
+  isHandle = () => false,
   onDrop,
-  pageCount,
-}: UsePageDragOptions) {
-  const [drag, setDrag] = useState<PageDrag>();
+}: UseDragOptions<Place>) {
+  const [drag, setDrag] = useState<Drag<Place>>();
   const press = useRef<Press>(undefined);
   const skipClick = useRef(false);
   const isDragging = drag !== undefined;
 
   function begin(current: Press) {
     current.isDragging = true;
-    gridRef.current?.setPointerCapture(current.pointerId);
+    containerRef.current?.setPointerCapture(current.pointerId);
     update(current);
   }
 
-  function findGap({ x, y }: Press) {
-    const bounds = gridRef.current?.getBoundingClientRect();
-
-    return bounds === undefined
-      ? undefined
-      : getNearestGap(layout, pageCount, x - bounds.left, y - bounds.top);
-  }
-
   function update(current: Press) {
-    const nearest = findGap(current);
-    const { pageNumber } = current;
-
-    if (nearest === undefined) {
-      return;
-    }
+    const { item } = current;
+    const place = findPlace(current);
 
     placeGhost();
     setDrag((previous) =>
-      previous?.gap === nearest.gap &&
-      previous.place.row === nearest.place.row &&
-      previous.pageNumber === pageNumber
+      previous?.item === item && isSamePlace(previous.place, place)
         ? previous
-        : { ...nearest, pageNumber },
+        : { item, place },
     );
   }
 
-  // Moved directly, so that following the pointer does not redraw the grid.
+  // Moved directly, so that following the pointer does not redraw everything.
   function placeGhost() {
     if (ghostRef.current !== null && press.current !== undefined) {
       const { x, y } = press.current;
-      const visibleX = Math.min(x, window.innerWidth - ghostSize);
+      const visibleX = Math.min(
+        x,
+        window.innerWidth - ghostRef.current.offsetWidth - 24,
+      );
 
       ghostRef.current.style.transform = `translate(${visibleX}px, ${y}px)`;
     }
@@ -161,17 +154,17 @@ export function usePageDrag({
 
   // React listens for touches passively, which cannot stop the page scrolling.
   useEffect(() => {
-    const grid = gridRef.current;
+    const container = containerRef.current;
     const keepPageStill = (event: Event) => {
       if (press.current?.isDragging === true) {
         event.preventDefault();
       }
     };
 
-    grid?.addEventListener("touchmove", keepPageStill, { passive: false });
+    container?.addEventListener("touchmove", keepPageStill, { passive: false });
 
-    return () => grid?.removeEventListener("touchmove", keepPageStill);
-  }, [gridRef]);
+    return () => container?.removeEventListener("touchmove", keepPageStill);
+  }, [containerRef]);
 
   useEffect(() => () => clearTimeout(press.current?.holdTimer), []);
 
@@ -181,17 +174,17 @@ export function usePageDrag({
       onPointerDown(event: PointerEvent<HTMLElement>) {
         skipClick.current = false;
 
-        const tile = (event.target as Element).closest<HTMLElement>(
-          "[data-drag-page]",
-        );
+        const target = event.target as Element;
+        const item = getItem(target);
 
-        if (tile === null || !event.isPrimary || event.button !== 0) {
+        if (item === undefined || !event.isPrimary || event.button !== 0) {
           return;
         }
 
         const current: Press = {
           isDragging: false,
-          pageNumber: Number(tile.dataset.dragPage),
+          isHandle: isHandle(target),
+          item,
           pointerId: event.pointerId,
           x: event.clientX,
           y: event.clientY,
@@ -200,7 +193,7 @@ export function usePageDrag({
         clearTimeout(press.current?.holdTimer);
         press.current = current;
 
-        if (event.pointerType === "touch") {
+        if (event.pointerType === "touch" && !current.isHandle) {
           current.holdTimer = setTimeout(
             () => begin(current),
             touchHoldMilliseconds,
@@ -226,7 +219,7 @@ export function usePageDrag({
           event.clientY - current.y,
         );
 
-        if (event.pointerType === "touch") {
+        if (event.pointerType === "touch" && !current.isHandle) {
           if (distance > touchHoldTolerance) {
             end();
           }
@@ -249,16 +242,16 @@ export function usePageDrag({
         current.y = event.clientY;
 
         // Not taken from what is drawn, which can be a moment behind.
-        const target = current.isDragging ? findGap(current) : undefined;
+        const place = current.isDragging ? findPlace(current) : undefined;
 
         end();
 
-        if (target !== undefined) {
-          onDrop(current.pageNumber, target.gap);
+        if (place !== undefined) {
+          onDrop(current.item, place.gap);
         }
       },
       onPointerCancel: end,
-      // The click that follows a drag must not also select the page.
+      // The click that follows a drag must not also press what is there.
       onClickCapture(event: MouseEvent<HTMLElement>) {
         // A click made with the keyboard has no detail and always counts.
         if (skipClick.current && event.detail > 0) {
@@ -274,4 +267,8 @@ export function usePageDrag({
       },
     },
   };
+}
+
+function isSamePlace(left: DropPlace, right: DropPlace): boolean {
+  return Object.keys(right).every((key) => left[key] === right[key]);
 }

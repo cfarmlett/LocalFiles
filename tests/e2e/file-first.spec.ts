@@ -248,14 +248,14 @@ test("several PDFs merge together or are used one at a time", async ({
   await toolOption(page, "Merge PDF").click();
   await expect(usingHeading(page, "3 PDFs")).toBeVisible();
 
-  const mergeNames = page.locator("#merge .file-list__item strong");
+  const mergeNames = page.locator("#merge .merge-file strong");
 
   await expect(mergeNames).toHaveText([
     "part-1.pdf",
     "part-2.pdf",
     "part-10.pdf",
   ]);
-  await page.getByRole("button", { name: "Move part-10.pdf up" }).click();
+  await page.getByRole("button", { name: "Move part-10.pdf earlier" }).click();
   await page.getByRole("button", { name: "Merge PDFs" }).click();
   await expect(
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
@@ -373,7 +373,7 @@ test("Merge's own picker keeps the PDFs from a mixed selection", async ({
       { ...textFile, name: "more.txt" },
       pdf("b.pdf", 1),
     ]);
-  await expect(page.locator("#merge .file-list__item strong")).toHaveText([
+  await expect(page.locator("#merge .merge-file strong")).toHaveText([
     "a.pdf",
     "b.pdf",
   ]);
@@ -424,7 +424,7 @@ test("files chosen in a tool's own picker follow to other tools", async ({
   await page
     .locator("#merge-file-input")
     .setInputFiles([pdf("a.pdf", 2), pdf("b.pdf", 3)]);
-  await page.getByRole("button", { name: "Move b.pdf up" }).click();
+  await page.getByRole("button", { name: "Move b.pdf earlier" }).click();
   await page.getByRole("button", { name: "Merge PDFs" }).click();
   await expect(
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
@@ -438,7 +438,7 @@ test("files chosen in a tool's own picker follow to other tools", async ({
   // The first tool keeps its order and result, and each file appears once.
   await openToolFromMenu(page, "Merge PDF");
   await expect(usingHeading(page, "2 PDFs")).toBeVisible();
-  await expect(page.locator("#merge .file-list__item strong")).toHaveText([
+  await expect(page.locator("#merge .merge-file strong")).toHaveText([
     "b.pdf",
     "a.pdf",
   ]);
@@ -627,13 +627,13 @@ test("Merge waits for every selected file", async ({ page }) => {
   await chooseFiles(page, [pdf("b.pdf", 1), pdf("a.pdf", 1)]);
   await expect(discoveryHeading(page, "these 2 PDFs")).toBeVisible();
   await toolOption(page, "Merge PDF").click();
-  await page.getByRole("button", { name: "Move b.pdf up" }).click();
+  await page.getByRole("button", { name: "Move b.pdf earlier" }).click();
 
   const mergeButton = page.getByRole("button", { name: "Merge PDFs" });
 
   await expect(mergeButton).toBeDisabled();
   await releaseFile(page, "slow.pdf");
-  await expect(page.locator("#merge .file-list__item strong")).toHaveText([
+  await expect(page.locator("#merge .merge-file strong")).toHaveText([
     "b.pdf",
     "a.pdf",
     "slow.pdf",
@@ -778,12 +778,9 @@ const toolScenarios: readonly ToolScenario[] = [
     label: "Merge PDF",
     run: "Merge PDFs",
     change: (tool) =>
-      tool.getByRole("button", { name: "Move b.pdf up" }).click(),
+      tool.getByRole("button", { name: "Move b.pdf earlier" }).click(),
     expectDefaults: (tool) =>
-      expect(tool.locator(".file-list__item strong")).toHaveText([
-        "a.pdf",
-        "b.pdf",
-      ]),
+      expect(tool.locator(".merge-file strong")).toHaveText(["a.pdf", "b.pdf"]),
   },
   {
     id: "organize",
@@ -830,7 +827,7 @@ async function expectFreshSession(page: Page): Promise<void> {
   await expect(page).toHaveURL(/#home$/);
   await expectOnlyVisibleTool(page, undefined);
   await expect(page.locator(".carried-files, .workspace")).toHaveCount(0);
-  await expect(page.locator(".file-list__item")).toHaveCount(0);
+  await expect(page.locator(".merge-file")).toHaveCount(0);
   await expect(exportResult(page.locator("main"))).toHaveCount(0);
   await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(4);
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -952,7 +949,9 @@ for (const scenario of toolScenarios) {
       }
 
       const runButton = tool
-        .locator(".merge-actions button, .split-bar__primary")
+        .locator(
+          ".merge-actions button, .split-bar__primary, .organize-bar__primary",
+        )
         .first();
 
       await expect(runButton).toBeEnabled();
@@ -996,12 +995,12 @@ for (const scenario of toolScenarios) {
 test("Merge keeps the selected order for a reset and for other tools", async ({
   page,
 }) => {
-  const names = page.locator("#merge .file-list__item strong");
+  const names = page.locator("#merge .merge-file strong");
   const mergeInput = page.locator("#merge-file-input");
 
   await page.goto("/#merge");
   await mergeInput.setInputFiles([pdf("a.pdf", 1), pdf("b.pdf", 1)]);
-  await page.getByRole("button", { name: "Move b.pdf up" }).click();
+  await page.getByRole("button", { name: "Move b.pdf earlier" }).click();
   await mergeInput.setInputFiles([pdf("c.pdf", 1), pdf("0.pdf", 1)]);
   await expect(names).toHaveText(["b.pdf", "a.pdf", "0.pdf", "c.pdf"]);
   await page.getByRole("button", { name: "Remove 0.pdf" }).click();
@@ -1164,7 +1163,7 @@ test("the file-first views fit narrow screens", async ({ page }) => {
   await expect(page.locator("#split")).toBeVisible();
   await expectNoOverflow();
   await openToolFromMenu(page, "Merge PDF");
-  await expect(page.locator("#merge .file-list__item")).toHaveCount(2);
+  await expect(page.locator("#merge .merge-file")).toHaveCount(2);
   await expectNoOverflow();
 });
 

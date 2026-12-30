@@ -191,3 +191,9 @@ export function formatCount(
 ): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+export function formatSize(bytes: number): string {
+  return bytes < 1_000_000
+    ? `${Math.max(1, Math.round(bytes / 1000))} KB`
+    : `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
