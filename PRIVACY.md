@@ -6,8 +6,9 @@ to a document-processing server.
 ## What Happens to a Document
 
 When you choose a file, the LocalFiles application reads and processes it in your
-browser. The implemented Merge, Split, Reorder Pages, Rotate Pages, Delete
-Pages, and Metadata Removal tools operate in browser memory.
+browser. The implemented Organize Pages, Split, Merge, and Metadata Removal tools
+operate in browser memory. Organize Pages also draws small pictures of the pages
+there. It does not run scripts that a PDF contains.
 
 The basic flow is:
 
@@ -23,6 +24,10 @@ the browser and saved only when you choose to download them.
 
 Your browser must download the LocalFiles HTML, CSS, and JavaScript files when
 you open the hosted site. Those normal page requests do not contain your files.
+
+When you first open a PDF in Organize Pages, your browser downloads one more
+application file, which draws the pages. It is the same file for every PDF. The
+request can show the host that the tool is used, but nothing about your PDF.
 
 The current application code does not send file data or workflow activity
 to remote APIs. It includes no analytics, telemetry, advertising, tracking,
@@ -41,8 +46,8 @@ not the application, and does not include your files.
 
 ## Storage and Retention
 
-Selected documents and generated results are held in browser memory for the
-current page session. The application does not put documents into local
+Selected documents, page pictures, and generated results are held in browser memory
+for the current page session. The application does not put documents into local
 storage, session storage, IndexedDB, cloud storage, or a LocalFiles account.
 
 Using Clear files, or closing or reloading the page, removes the application's
@@ -66,15 +71,20 @@ someone who already has access to your files. Metadata Removal clears the
 common fields supported by the current PDF adapter; it is not a forensic
 sanitization guarantee.
 
-Split PDF and Delete Pages leave out content that only the pages you remove use. If
+Split PDF and Organize Pages leave out content that only the pages you remove use. If
 they cannot tell which shared content that is, they stop and create no file. They do
 not redact or sanitize a document. Everything that belongs to a page you keep stays
 in the new file, even if it is hidden or cropped, and content on a hidden layer can
 become visible. What stays can include traces of other pages, such as the fonts they
 shared or editing data that another program stored with the page. Do not rely on
-these tools to remove hidden information from a sensitive document. Files made with
-them before version 1.5.1 can contain more of the pages you left out; make them again
-from the original.
+these tools to remove hidden information from a sensitive document.
+
+Organize Pages also keeps what belongs to the document as a whole, such as its title
+and author, attached files, and scripts. These can mention pages you deleted. If you
+only move or rotate pages, all content of the PDF stays.
+
+Files made with Split PDF or the former Delete Pages tool before version 1.5.1 can
+contain more of the pages you left out; make them again from the original.
 
 Browser redaction is intentionally unavailable. Hiding content visually is not
 enough to guarantee that sensitive information has been removed from a PDF.

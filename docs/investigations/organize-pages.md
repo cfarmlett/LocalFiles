@@ -1,12 +1,11 @@
 # Organize Pages Investigation
 
-**Status:** Accepted by the owner as successful on 2026-12-29. The functional
-prototype is on `prototype/organize-pages`. Work is paused for the separate 1.5.1
-correction. A production implementation has not been scheduled.
+**Status:** Accepted by the owner on 2026-12-29 and implemented for 1.6.0, where
+Organize Pages replaces Reorder, Rotate, and Delete Pages. The prototype remains on
+`prototype/organize-pages`. This document describes the production version.
 
-The prototype tests one question: is it better to reorder, rotate, and delete
-pages together, on real thumbnails, than in three separate tools? The three
-tools remain in place for comparison.
+The prototype tested one question: is it better to reorder, rotate, and delete
+pages together, on real thumbnails, than in three separate tools?
 
 ## Interaction Model
 
@@ -57,9 +56,12 @@ later work or restoring every other deleted page.
 - **The grid** creates only the tiles near the view: 49 at most with 3,836
   pages on a desktop screen.
 - **The new PDF** is made by pdf-lib in a separate worker, which is stopped when
-  its result is no longer wanted. It edits a copy of the document in place rather
-  than copying pages into a new one, so bookmarks, links, and form fields
-  survive. Whatever only deleted pages used is removed from the file.
+  its result is no longer wanted. If every page stays, a copy of the document is
+  edited in place, so everything survives. If pages are deleted, the kept pages are
+  copied into a new document with the code that 1.5.1 introduced for Split PDF.
+  Bookmarks, form fields, and other features are added back from a fixed list.
+  The prototype edited in place in both cases. That failed 47 of the 124 checks for
+  content of deleted pages from 1.5.1, which is why production does not.
 
 Alternatives considered: pdf-lib cannot draw pages. MuPDF and PDFium compiled to
 WebAssembly can; MuPDF's AGPL license and PDFium's lack of an official browser
@@ -73,18 +75,23 @@ audit reports no known vulnerabilities.
 - Its scripts, workers, fonts, and decoders are served with the application.
   Nothing comes from another host, and nothing is stored in the browser.
 - By default PDF.js fetches some fonts and decoders only when a document needs
-  them, which would tell the host something about the document. The prototype
-  bundles the ones it uses, so requests are the same for every document.
+  them, which would tell the host something about the document. LocalFiles bundles
+  the ones it uses, so requests are the same for every document.
 - Its optional Node.js package `@napi-rs/canvas` is not installed.
 - It adds a second, complex PDF parser that handles untrusted files. It runs in
   a worker, and scripts inside PDFs are not run, but it needs prompt updates.
-- The code loads when the tool is first opened, about 800 kB compressed, plus
-  180 kB when a PDF is created. Other tools do not load it. The main script grows
-  from 679 to 705 kB (253 to 262 kB compressed).
+- The code, workers, fonts, and decoders are one script of about 1 MB compressed. It
+  loads when the tool first opens a PDF, and nothing is requested after that. A
+  single script also avoids the `.mjs` files of PDF.js, which some hosts serve with
+  the wrong type. Other tools do not load it.
+- The licenses of all bundled software are in `third-party-licenses.txt`, which the
+  build creates and the site links to.
 
 ## Checks
 
 All documents were synthetic.
+
+The checks were repeated for the production version, with these results:
 
 - **Output matches the screen.** In Chromium, Firefox, and WebKit, the pages
   shown after moving, rotating, and deleting were compared with a rendering of
@@ -96,10 +103,20 @@ All documents were synthetic.
   kept. A test also repeats this for 200 random series of changes.
 - **Structure.** Form values, annotations, and bookmarks survive, and bookmarks
   follow moved pages. qpdf and MuPDF report no errors in the results.
+- **Deleted content.** The checks of 1.5.1 also run against Organize Pages. In
+  addition, a ten-page document with 19 kinds of marked content on every page, from
+  text to thumbnails and scripts, was organized in six ways and searched with qpdf and
+  MuPDF. Nothing of the deleted pages was left.
+- **The replaced tools.** Four documents were reordered, rotated, and partly deleted
+  with 1.5.1 and with Organize Pages. Page order, size, rotation, text, and pictures
+  were the same, except that Organize Pages keeps hidden layers hidden and link
+  targets correct.
 - **Interruptions.** Changing, resetting, replacing, or clearing while a PDF is
   opening or being created never brings back an old result.
-- **Privacy.** Only the application's own files are requested. Cookies, storage,
-  databases, and caches stay empty.
+- **Privacy.** Only the application's own files are requested. With the server shut
+  down after a first PDF was opened, all three browsers could still create PDFs and
+  open other ones, including JPEG 2000 and JBIG2 pictures, without any request.
+  Cookies, storage, databases, and caches stay empty.
 - **Refused files.** Password-protected and damaged PDFs get a clear message.
 
 ### Performance
@@ -109,21 +126,20 @@ the tool:
 
 | Document                    | Grid | First page | Full view | Jump to end | Create PDF | Memory |
 | --------------------------- | ---: | ---------: | --------: | ----------: | ---------: | -----: |
-| 12 mixed pages              |  192 |        300 |       384 |          64 |         75 |  84 MB |
-| 548 text pages, 1.2 MB      |  220 |        329 |       515 |         245 |        158 | 175 MB |
-| 3,836 text pages, 8.3 MB    |  245 |        392 |       575 |         261 |        569 | 232 MB |
-| 200 scanned pages, 40 MB    |  190 |        298 |       800 |         537 |        197 | 165 MB |
-| 1,500 scanned pages, 303 MB |  397 |        526 |       992 |         651 |       1155 | 493 MB |
+| 12 mixed pages              |  224 |        354 |       439 |          64 |         91 |  94 MB |
+| 548 text pages, 1.2 MB      |  224 |        346 |       531 |         258 |        225 | 184 MB |
+| 3,836 text pages, 8.3 MB    |  261 |        399 |       583 |         262 |       1111 | 242 MB |
+| 200 scanned pages, 40 MB    |  276 |        388 |       839 |         573 |        246 | 172 MB |
+| 1,500 scanned pages, 303 MB |  404 |        515 |       967 |         629 |       1093 | 525 MB |
 
-Memory is the highest value seen for the browser tab while scrolling. Scrolling
-stayed at about 60 frames per second, also over 3,000 placeholders. Deleting or
-restoring all 3,836 pages took under 40 ms. Before any tool opens, the existing
+One page was deleted before the PDF was created. Memory is what the browser tab used
+after scrolling. While the new PDF of 3,836 pages was created, it reached 405 MB.
+Scrolling stayed at about 60 frames per second. Before any tool opens, the existing
 file check takes another 2 seconds for 3,836 pages.
 
-Firefox was similar, except that the 3,836-page PDF took 1.4 seconds to create.
-WebKit was slower: 3.7 seconds to a full view of the scanned pages, and less
-smooth scrolling. Real documents with complex pages will be slower than these
-files.
+The prototype was also measured in Firefox, which was similar, and in WebKit, which
+was slower: 3.7 seconds to a full view of the scanned pages, and less smooth
+scrolling. Real documents with complex pages will be slower than these files.
 
 ## Known Limitations
 
@@ -135,19 +151,9 @@ files.
 - There is no larger view of a page, so pages of plain text can look alike.
 - Placeholders take as much room as pages. After deleting most of a long
   document, the remaining pages can be far apart.
-- Deleting pages removes accessibility tags. Moving or deleting pages removes
-  custom page labels. A bookmark to a deleted page stays but leads nowhere.
-- Any change invalidates a digital signature. The tool does not warn about it.
 - Password-protected PDFs are not supported, as in the other tools.
 
-## Finding in the Released Tools
-
-In 1.5.0, Split PDF and Delete Pages can leave the content of a removed page
-inside the new file. It happens when a page that is kept links to one that is
-not. The page is not shown, but its text can be recovered. This was reproduced
-with the released code and a three-page document. The prototype does not have
-the problem. The released tools are not changed on this branch. The owner plans a
-separate correction, 1.5.1, from `main`.
+The [release history](../RELEASE_HISTORY.md#160) lists what new PDFs do not keep.
 
 ## Owner Evaluation
 
@@ -157,24 +163,11 @@ tested complex sequences of reordering, deleting, reordering again, and restorin
 single pages. Page identity, position, and restoration stayed accurate throughout,
 and the owner found the interaction intuitive and satisfying.
 
-Acceptance covers the interaction model and the prototype. The limitations above
-and the steps below still apply to a production implementation.
-
 ## Open Questions
 
 - Is a way to hide placeholders needed for long documents?
-- Should Organize Pages replace Reorder, Rotate, and Delete Pages?
+- How well does the tool work on real phones, in Safari, and with a screen reader?
+- How do thumbnails of real Asian-language PDFs look?
 
 Deferred by the owner: a larger view of a page, and creating and downloading in
 one step.
-
-## Recommendation
-
-Continue toward production after 1.5.1. The approach holds up at the sizes
-tested, and no technical blocker was found. Before a release:
-
-1. Test on real phones, in Safari, and with a screen reader.
-2. Try a range of real-world document types, including Asian-language PDFs.
-3. Decide on a signature warning and on the older tools.
-4. Check worker file types on a preview deployment, update the privacy and
-   security documents, and complete the independent review that policy requires.

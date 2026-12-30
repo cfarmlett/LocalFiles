@@ -2,20 +2,27 @@
 
 Thin PDF abstraction layer for LocalFiles.
 
-This package defines the PDF adapter contract that the rest of the app should depend on. PDF implementation details stay behind this boundary so app code does not depend directly on a specific PDF library.
+PDF implementation details stay in this package so app code does not depend directly on a specific PDF library.
 
 ## Current API
 
-- `PdfDocumentMetadata`
-- `PdfProcessingError`
-- `PdfAdapter`
-- `LocalPdfAdapter`
-- `StubLocalPdfAdapter`
+- `@localfiles/pdf`: `PdfAdapter`, `LocalPdfAdapter`, `StubLocalPdfAdapter`,
+  `PdfDocumentMetadata`, and `PdfProcessingError`
+- `@localfiles/pdf/organize`: `organizePages`
+- `@localfiles/pdf/preview`: `openPdfPreview`
 
-`LocalPdfAdapter` is the browser-local implementation used by the V1 PDF
-workflows. It uses `pdf-lib` behind the adapter interface to read metadata,
-split PDFs, merge PDFs, reorder pages, rotate pages, delete pages, and remove
-standard document metadata in memory.
+`LocalPdfAdapter` uses `pdf-lib` to read metadata, split PDFs, merge PDFs, and
+remove standard document metadata in memory.
+
+`organizePages` reorders, rotates, and deletes pages in one step. If every page
+stays, it changes a copy of the document in place, so nothing gets lost. If pages are
+deleted, it copies the kept pages into a new document, and `documentFeatures.ts` adds
+back the features that are known to be safe, such as bookmarks and form fields. That
+is a fixed list: anything unknown is left out, because it could hold content of
+deleted pages.
+
+`openPdfPreview` draws pages with PDF.js. The PDF.js workers, fonts, and decoders are
+part of the bundle, so a document cannot cause a request.
 
 Splitting and deleting pages use `extractPages.ts` instead of the page copying in
 `pdf-lib`, which also copies the content of pages that a copied page refers to.
@@ -35,9 +42,4 @@ artifact, XMP packet, attachment, hidden stream, or historical revision.
 
 ## Future Backends
 
-Additional adapters can later be implemented behind `PdfAdapter` using tools such as:
-
-- PDF.js
-- WASM-based PDF tooling
-
-Those implementations should remain explicit, reviewable, and local-first. The app should continue depending on the adapter interface instead of a specific PDF library.
+Other PDF libraries can later replace the current ones inside this package. They should remain explicit, reviewable, and local-first.

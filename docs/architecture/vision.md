@@ -70,15 +70,13 @@ workflows are implemented and hardened:
 
 - Merge PDFs
 - Split PDF by page range
-- Reorder pages
-- Rotate pages
-- Delete pages
+- Organize pages: reorder, rotate, and delete
 - Metadata removal
 
 Completed V1.5/V1 polish includes ZIP export for Split PDF multi-output
 downloads, persistent export results, Clear actions, collapsible workflow
-sections, Reorder Pages reset/drag-and-drop polish, Split validation polish, and
-Metadata Removal filename-suffix idempotency.
+sections, Split validation polish, and Metadata Removal filename-suffix
+idempotency.
 
 The current privacy and processing behavior is documented in
 [`PRIVACY.md`](../../PRIVACY.md). Current release status is summarized in
@@ -136,9 +134,9 @@ Core business logic should be deterministic, well-tested, and independent of the
 
 PDF processing should be isolated behind adapter interfaces so that implementation details can change later.
 
-The current PDF adapter boundary owns metadata reading, splitting, merging,
-reordering, rotating, page deletion, and supported metadata removal. Browser app
-code should continue to call the adapter rather than importing PDF libraries
+The current PDF package boundary owns metadata reading, splitting, merging,
+organizing pages, drawing thumbnails, and supported metadata removal. Browser app
+code should continue to call this package rather than importing PDF libraries
 directly.
 
 ## Privacy and Security Posture

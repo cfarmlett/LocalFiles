@@ -21,8 +21,8 @@ Statuses:
 
 **Status:** Candidate
 
-Allow users to describe a page order with page and range syntax, such as
-`5-10,11-20,1-4`, with a clear preview before export.
+Allow users to describe a page order in Organize Pages with page and range syntax,
+such as `5-10,11-20,1-4`.
 
 ### MP-001: Drag-and-Drop Merge Reordering
 
@@ -45,28 +45,19 @@ so users do not have to learn a different completion flow for each workflow.
 Make generated filenames predictable across workflows, avoid repeated
 operation suffixes, and handle long or awkward source names cleanly.
 
-### RP-004: Clearer Rotation Controls
-
-**Status:** Candidate
-
-Add recognizable rotation cues alongside text labels without reducing keyboard
-or screen-reader accessibility.
-
-### PDF-THUMB-001: Shared Page Thumbnail Framework
+### PDF-THUMB-001: Page Thumbnails in Other Tools
 
 **Status:** Candidate
 
 **Priority:** High
 
-Create a reusable, in-browser page thumbnail system for Split PDF, Reorder
-Pages, Rotate Pages, Delete Pages, and future page-based tools such as
-redaction. It should keep documents local, provide meaningful context for
-text-heavy pages, and remain usable on mobile. This is shared foundation for
-later inspection, preview, and visual-editing features, not an isolated
-workflow or visual-polish task.
+Show the page thumbnails of Organize Pages in Split PDF and in future page-based
+tools. Keep documents local, give meaningful context for text-heavy pages, and
+remain usable on mobile. Later inspection, preview, and visual-editing features
+build on this.
 
-A prototype is described in the
-[Organize Pages investigation](investigations/organize-pages.md).
+The [Organize Pages investigation](investigations/organize-pages.md) describes the
+current thumbnails.
 
 ### PDF-THUMB-002: Expanded Page Preview Viewer
 
@@ -110,11 +101,11 @@ context.
 **Status:** Candidate
 
 A PDF can contain layers that viewers hide, such as notes or alternative versions.
-Which layers are hidden is a setting of the document, not of its pages. Split PDF,
-Delete Pages, Merge PDF, and Reorder Pages do not copy these settings, so content
-on a hidden layer can become visible in the new file. Keep the settings of the
-layers that the copied pages use, without adding names or content of other pages.
-Merging needs a rule for documents whose settings differ.
+Which layers are hidden is a setting of the document, not of its pages. Split PDF
+and Merge PDF do not copy these settings, so content on a hidden layer can become
+visible in the new file. Organize Pages keeps them. Keep the settings of the layers
+that the copied pages use, without adding names or content of other pages. Merging
+needs a rule for documents whose settings differ.
 
 ## New Local Capabilities
 

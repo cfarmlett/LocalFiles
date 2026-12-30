@@ -8,15 +8,15 @@ Ideas become commitments only when they are moved into a defined release.
 User-visible candidates live in [the feature backlog](docs/FEATURE_BACKLOG.md),
 and unresolved technical questions live in `docs/investigations`.
 
-## Current: Learn From V1.5
+## Current: Learn From V1.6
 
-Version `1.5.1` is public at [localfiles.org](https://localfiles.org).
+Version `1.6.0` is public at [localfiles.org](https://localfiles.org).
 
 - Fix trust, correctness, accessibility, and workflow issues found through
   feedback.
-- Test the main workflows with a screen reader, and check the site in Safari on an
-  Apple device when one is available. Automated tests are not a substitute for
-  either.
+- Test the main workflows, above all Organize Pages, with a screen reader and on
+  real phones, and check the site in Safari on an Apple device when one is
+  available. Automated tests are not a substitute for any of these.
 - Finish turning off Cloudflare's network error reporting. It was turned off in
   the dashboard, but the site still advertised it on 2026-12-29. Once the `NEL`
   response header is gone, update [PRIVACY.md](PRIVACY.md).
@@ -29,13 +29,12 @@ Version `1.5.1` is public at [localfiles.org](https://localfiles.org).
 - Evaluate document inspection and verifiable sanitization without weakening
   the local-processing model or overstating guarantees.
 
-## Later: Add Page Preview and Visual Editing
+## Later: Extend Page Preview and Visual Editing
 
-Establish a shared, local page-preview foundation so users can inspect and
-manipulate pages without coordinating with an external PDF viewer. Build
-mobile-friendly visual selection, navigation, and split-point editing on that
-foundation across page-based workflows. Treat previews as inspection
-infrastructure, not merely visual polish.
+Organize Pages introduced local page thumbnails in 1.6.0. Build on them so users
+can inspect pages and choose split points without coordinating with an external
+PDF viewer. Treat previews as inspection infrastructure, not merely visual
+polish.
 
 ## Later: Expand Local Workflows
 

@@ -3,8 +3,9 @@
 Browser application for LocalFiles.org.
 
 This app is a Vite, React, and TypeScript browser app for local-first PDF tools.
-The current V1 workflows are Merge PDF, Split PDF, Reorder Pages, Rotate Pages,
-Delete Pages, and Metadata Removal.
+The current workflows are Organize Pages, Split PDF, Merge PDF, and Metadata
+Removal. The addresses of the former Reorder, Rotate, and Delete Pages tools open
+Organize Pages.
 
 The app has no backend, login, server upload path, analytics, telemetry, external fonts, trackers, or CDN assets. Page copy should continue to state plainly that files stay local in the browser.
 

@@ -6,12 +6,50 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. The current version is `1.5.1`.
+the latest `main`. The current version is `1.6.0`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
+
+## 1.6.0
+
+Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages. It shows the
+pages as thumbnails and does all three jobs in one place. The
+[investigation](investigations/organize-pages.md) describes the design, the checks,
+and the measurements.
+
+How the new PDF is made depends on whether pages are deleted:
+
+- If every page stays, a copy of the document is changed in place, so everything in it
+  stays, apart from custom page labels when pages move.
+- If pages are deleted, the kept pages go into a new document, as in 1.5.1, with the
+  same refusal when shared content cannot be told apart. Document features are then
+  added back from a fixed list: bookmarks, form fields, layers, named destinations,
+  attached files, properties, and viewer settings. Anything not on the list is left
+  out.
+
+Merge PDF, Split PDF, and Metadata Removal are unchanged. For the same documents, their
+files were identical to those of 1.5.1 when the time and random values were fixed.
+
+Known limitations:
+
+- Organize Pages was not tested on a real phone, in Safari itself, or with a screen
+  reader. Large PDFs may need more memory than a phone has.
+- When pages are deleted, the new PDF has no accessibility tags, custom page labels,
+  article threads, XMP metadata, or XFA form data. The tool says so only for the tags.
+- A digital signature is no longer valid in any new PDF. The signature field stays.
+- Attached files, scripts, and form settings belong to the whole document and are kept. They can mention deleted pages.
+- Links that give their target as a page number instead of a page keep that number, so
+  they can lead to the wrong page after pages are moved or deleted.
+- Thumbnails can miss Chinese, Japanese, and Korean text whose font is not embedded.
+  The new PDF is not affected.
+- The first PDF opened in Organize Pages needs a connection, because the browser then
+  downloads the part that draws pages. After that the tool works offline until the page
+  is reloaded.
+- The limitations of 1.5.1 about refused, damaged, and unusual PDFs also apply to
+  Organize Pages. Those about Split PDF and Merge PDF still apply.
 
 ## 1.5.1
 
