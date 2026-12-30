@@ -15,6 +15,8 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.6.0
 
+Released on 2026-12-30, tagged `v1.6.0`.
+
 Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages. It shows the
 pages as thumbnails and does all three jobs in one place. The
 [investigation](investigations/organize-pages.md) describes the design, the checks,
