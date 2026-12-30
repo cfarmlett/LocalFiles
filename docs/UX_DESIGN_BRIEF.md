@@ -435,6 +435,28 @@ Examples:
 
 Consistency is more important than uniqueness.
 
+### Page Thumbnails
+
+Every tool that shows the pages of a PDF as thumbnails provides:
+
+- An adjustable size, with − and + controls, from about ten pages across on a
+  desktop screen to one. Narrow screens offer the sizes that stay readable.
+- A magnifying glass on each page. It shows that page large, in an overlay that
+  closes with its close control, Escape, or a click or tap outside the page.
+
+Both only change what the user sees. They never select, move, split, rotate, or
+delete a page, add a step to Undo, or discard a generated PDF.
+
+### Generated PDFs
+
+Every generated PDF offers the same two actions in the same order: **Open PDF**, a
+text link, and **Download PDF**, a button to its right. If a tool creates several
+files, the action for all of them, such as **Download ZIP**, is the prominent one,
+and the buttons of the single files step back.
+
+New tools reuse the shared components for both patterns instead of adding their
+own. The [project structure guide](PROJECT_STRUCTURE_GUIDE.md) lists them.
+
 ---
 
 # Accessibility

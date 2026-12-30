@@ -54,9 +54,10 @@ File selected by user
 ```
 
 The main boundary is `packages/pdf`, which owns the PDF libraries. Split PDF, Merge
-PDF, and Metadata Removal use its `PdfAdapter` interface. Organize Pages uses two
-separate entry points, `@localfiles/pdf/organize` in a worker and
-`@localfiles/pdf/preview` for thumbnails, which load only when the tool needs them.
+PDF, and Metadata Removal use its `PdfAdapter` interface. Two separate entry points
+load only when a tool needs them: `@localfiles/pdf/organize`, which Organize Pages
+runs in a worker, and `@localfiles/pdf/preview`, which draws the pages for Organize
+Pages and Split PDF.
 
 ## Where Relevant Code Lives
 
@@ -66,8 +67,11 @@ separate entry points, `@localfiles/pdf/organize` in a worker and
 | PDF tool screens         | `apps/web/src/*Page.tsx`                                                                    | File input, browser state, validation feedback, actions  |
 | Shared file selection    | `apps/web/src/fileWorkspace.ts`, `useFileWorkspace.ts`, `carriedFiles.ts`, `toolCatalog.ts` | Files chosen before a tool, and how they follow the user |
 | Workflow planning        | `apps/web/src/*Workflow.ts`                                                                 | Mostly pure requests, plans, and output names            |
-| Shared browser helpers   | `apps/web/src/ExportResultPanel.tsx`, `asyncOperationToken.ts`, `pdfObjectUrl.ts`           | Export UI and transient resource lifecycle               |
-| Organize Pages           | `apps/web/src/organize`                                                                     | Page arrangement, thumbnails, grid, and its worker       |
+| Shared browser helpers   | `apps/web/src/exportResults.ts`, `pdfObjectUrl.ts`, `asyncOperationToken.ts`                | Object URLs of generated PDFs and other transient state  |
+| Shared PDF output        | `apps/web/src/PdfOutputActions.tsx`, `ExportResultPanel.tsx`                                | Open and Download for each PDF, and the list of results  |
+| Shared tool controls     | `apps/web/src/BarButton.tsx`, `icons.tsx`                                                   | Bar buttons, Undo and Redo with their keys, and icons    |
+| Page thumbnail grids     | `apps/web/src/pageGrid`                                                                     | Page sizes, visible rows, thumbnails, and magnification  |
+| Organize Pages           | `apps/web/src/organize`                                                                     | Page arrangement, its grid, bar, and worker              |
 | Split points on pages    | `apps/web/src/split`                                                                        | Page groups, their grid, and the bar that lists files    |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
@@ -75,6 +79,15 @@ separate entry points, `@localfiles/pdf/organize` in a worker and
 | PDF thumbnails           | `packages/pdf/src/preview.ts`                                                               | Drawing pages with PDF.js                                |
 | Shared UI                | `packages/ui/src/index.tsx`                                                                 | Small app-shell components                               |
 | Tests                    | colocated `*.test.*`, `tests/e2e`, `tests/smoke.test.ts`                                    | Unit, component, browser, and workspace coverage         |
+
+`pageGrid` knows nothing about what a tool does with its pages. A tool keeps its own
+tiles and actions, and takes from there:
+
+- `usePageThumbnails` opens the PDF while the tool is in use, and frees it after.
+- `usePageGrid` lays out the pages at the chosen size, names the ones to render, and
+  keeps the user's place when the size changes.
+- `PageGridFrame` adds the size controls around the grid.
+- `usePageMagnifier` and `MagnifyButton` show one page large.
 
 Each application and package directory has a short README for its local
 boundary. Use those before adding package-level prose here.
