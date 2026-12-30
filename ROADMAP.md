@@ -21,9 +21,29 @@ Version `1.6.0` is public at [localfiles.org](https://localfiles.org).
   the dashboard, but the site still advertised it on 2026-12-29. Once the `NEL`
   response header is gone, update [PRIVACY.md](PRIVACY.md).
 
+## Next: Version 1.7.0, Visual Split and Visual Merge
+
+The owner decided to release both together, so that Split PDF and Merge PDF show
+pages in the same way as Organize Pages. Both are implemented on a local branch and
+are not released.
+
+- Split PDF: the owner accepted the design on a desktop computer.
+- Merge PDF: waiting for the owner's evaluation on a desktop computer.
+- Acceptance on a real Android phone is deferred until both are ready, and then
+  covers both in one round. Emulated phone screens do not replace it.
+
+Before the release:
+
+- Update [PRIVACY.md](PRIVACY.md). It says that only Organize Pages draws pages and
+  downloads the extra application file for it. Split PDF and Merge PDF do so too.
+  Merge PDF does it as soon as PDFs are selected, for their first pages.
+- Update the [threat model](docs/security/threat-model.md), which names Organize
+  Pages as the only tool that reads documents with PDF.js.
+- Decide on PDF-LAYERS-001 in the [backlog](docs/FEATURE_BACKLOG.md). Previews hide
+  layers that can become visible in the PDFs that Split and Merge create.
+
 ## Next: Strengthen the Core PDF Toolkit
 
-- Improve round-trip Split and Merge workflows.
 - Apply feedback-driven usability and visual polish.
 - Make output naming and export behavior more predictable.
 - Evaluate document inspection and verifiable sanitization without weakening
@@ -31,9 +51,9 @@ Version `1.6.0` is public at [localfiles.org](https://localfiles.org).
 
 ## Later: Extend Page Preview and Visual Editing
 
-Organize Pages introduced local page thumbnails in 1.6.0. Build on them so users
-can inspect pages and choose split points without coordinating with an external
-PDF viewer. Treat previews as inspection infrastructure, not merely visual
+Organize Pages introduced local page thumbnails in 1.6.0, and 1.7.0 is planned to
+bring them to Split and Merge. Build on them so users can inspect pages without an
+external PDF viewer. Treat previews as inspection infrastructure, not merely visual
 polish.
 
 ## Later: Expand Local Workflows

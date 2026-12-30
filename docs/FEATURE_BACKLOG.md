@@ -26,14 +26,16 @@ such as `5-10,11-20,1-4`.
 
 ### MP-001: Drag-and-Drop Merge Reordering
 
-**Status:** Candidate
+**Status:** Planned for 1.7.0. Implemented on a local branch, together with first pages, Undo
+and Redo, and a view of all pages of a PDF.
 
 Allow selected Merge PDF files to be reordered by dragging while retaining
 keyboard-accessible controls.
 
 ### UX-001: Streamlined Export Flow
 
-**Status:** Candidate
+**Status:** Candidate. On a local branch for 1.7.0, Organize Pages, Split PDF, and
+Merge PDF offer the same actions for a generated PDF.
 
 Make processing, success feedback, and download actions consistent across tools
 so users do not have to learn a different completion flow for each workflow.
@@ -56,7 +58,7 @@ operation suffixes, and handle long or awkward source names cleanly.
 
 ### PDF-THUMB-001: Page Thumbnails in Other Tools
 
-**Status:** Candidate
+**Status:** Planned for 1.7.0. Implemented for Split PDF and Merge PDF on a local branch.
 
 **Priority:** High
 
@@ -70,7 +72,8 @@ current thumbnails.
 
 ### PDF-THUMB-002: Expanded Page Preview Viewer
 
-**Status:** Candidate
+**Status:** Candidate. On a local branch for 1.7.0, every thumbnail can be shown
+large. Next, previous, and further zoom are not part of it.
 
 **Priority:** Medium
 
@@ -83,7 +86,7 @@ viewer.
 
 ### SPLIT-002: Visual Split Point Editor
 
-**Status:** Candidate
+**Status:** Planned for 1.7.0. Implemented on a local branch.
 
 **Priority:** Medium-High
 

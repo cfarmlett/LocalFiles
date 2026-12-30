@@ -447,6 +447,14 @@ Every tool that shows the pages of a PDF as thumbnails provides:
 Both only change what the user sees. They never select, move, split, rotate, or
 delete a page, add a step to Undo, or discard a generated PDF.
 
+### Order of Documents
+
+A list of PDFs whose order matters is vertical, numbered, and shows the first page,
+the full filename, and the page count of each. PDFs with the same name also show
+their size and date. The order can be changed by dragging, with **Earlier** and
+**Later**, and by entering a position, and every change can be undone. The pages of a
+PDF open below it, one PDF at a time, and are only there to be looked at.
+
 ### Generated PDFs
 
 Every generated PDF offers the same two actions in the same order: **Open PDF**, a

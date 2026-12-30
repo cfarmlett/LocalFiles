@@ -57,7 +57,7 @@ The main boundary is `packages/pdf`, which owns the PDF libraries. Split PDF, Me
 PDF, and Metadata Removal use its `PdfAdapter` interface. Two separate entry points
 load only when a tool needs them: `@localfiles/pdf/organize`, which Organize Pages
 runs in a worker, and `@localfiles/pdf/preview`, which draws the pages for Organize
-Pages and Split PDF.
+Pages, Split PDF, and Merge PDF.
 
 ## Where Relevant Code Lives
 
@@ -69,10 +69,12 @@ Pages and Split PDF.
 | Workflow planning        | `apps/web/src/*Workflow.ts`                                                                 | Mostly pure requests, plans, and output names            |
 | Shared browser helpers   | `apps/web/src/exportResults.ts`, `pdfObjectUrl.ts`, `asyncOperationToken.ts`                | Object URLs of generated PDFs and other transient state  |
 | Shared PDF output        | `apps/web/src/PdfOutputActions.tsx`, `ExportResultPanel.tsx`                                | Open and Download for each PDF, and the list of results  |
-| Shared tool controls     | `apps/web/src/BarButton.tsx`, `icons.tsx`                                                   | Bar buttons, Undo and Redo with their keys, and icons    |
+| Shared tool controls     | `apps/web/src/BarButton.tsx`, `PositionForm.tsx`, `useBarNews.ts`, `icons.tsx`              | Bar buttons, Undo and Redo with their keys, and icons    |
+| Dragging                 | `apps/web/src/useDrag.ts`                                                                   | Dragging pages or PDFs with a mouse or a finger          |
 | Page thumbnail grids     | `apps/web/src/pageGrid`                                                                     | Page sizes, visible rows, thumbnails, and magnification  |
 | Organize Pages           | `apps/web/src/organize`                                                                     | Page arrangement, its grid, bar, and worker              |
 | Split points on pages    | `apps/web/src/split`                                                                        | Page groups, their grid, and the bar that lists files    |
+| Order of merged PDFs     | `apps/web/src/merge`                                                                        | Order and its history, first pages, list, and bar        |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
 | PDF processing           | `packages/pdf/src/index.ts`, `organize.ts`, `extractPages.ts`, `resourceUse.ts`             | Adapter contracts and local PDF operations               |
@@ -88,6 +90,12 @@ tiles and actions, and takes from there:
   keeps the user's place when the size changes.
 - `PageGridFrame` adds the size controls around the grid.
 - `usePageMagnifier` and `MagnifyButton` show one page large.
+- `ThumbnailStore` draws only what is on screen, two pictures at a time.
+
+An open preview holds the whole PDF and two workers. Merge PDF can have many PDFs, so
+`merge/coverSource.ts` opens each one only while its first page is drawn, and the
+pages of only one PDF are shown at a time. Previews never decide what is merged:
+`mergeWorkflow.ts` gets the selected files in the order of the list.
 
 Each application and package directory has a short README for its local
 boundary. Use those before adding package-level prose here.
