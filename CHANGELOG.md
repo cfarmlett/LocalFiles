@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.5.1
+## 1.5.1 - 2026-12-29
 
 A correction to Split PDF and Delete Pages.
 

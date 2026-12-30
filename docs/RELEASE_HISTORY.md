@@ -15,6 +15,8 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.5.1
 
+Released on 2026-12-29, tagged `v1.5.1`.
+
 A correction to Split PDF and Delete Pages. Their files could still contain
 content of the pages that were left out: not shown, but recoverable. The defect was
 in every earlier version. It was found during development, not through a report.
