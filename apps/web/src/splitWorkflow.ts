@@ -155,6 +155,13 @@ export function getSplitErrorMessage(error: unknown): string {
     }
   }
 
+  if (
+    error instanceof PdfProcessingError &&
+    error.code === "inseparable-pages"
+  ) {
+    return "We couldn't safely split this PDF, because we can't tell which pages some of its shared content belongs to. No output files were created. A new copy of the PDF, saved from another PDF program, may work.";
+  }
+
   const message = getPdfErrorMessage(error);
 
   if (

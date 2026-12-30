@@ -4,8 +4,9 @@ import { readFile } from "node:fs/promises";
 /**
  * Three pages that link to each other and share one list of pictures. The text
  * and picture of each page are marked with its number and are not compressed.
+ * The content of page 1 can be given an encoding that it does not have.
  */
-function makeLinkedPdf(): Buffer {
+function makeLinkedPdf(firstPageEncoding = ""): Buffer {
   const stream = (dictionary: string, content: string) =>
     `<< ${dictionary} /Length ${content.length} >>\nstream\n${content}\nendstream`;
   const objects = [
@@ -22,7 +23,7 @@ function makeLinkedPdf(): Buffer {
     ),
     ...[1, 2, 3].map((page) =>
       stream(
-        "",
+        page === 1 ? firstPageEncoding : "",
         `BT /F1 20 Tf 20 200 Td (text-${page}) Tj ET 50 0 0 50 20 100 cm /Im${page} Do`,
       ),
     ),
@@ -55,6 +56,13 @@ const linkedPdf = {
   buffer: makeLinkedPdf(),
   mimeType: "application/pdf",
   name: "linked.pdf",
+};
+
+/** What page 1 shows is unclear, and so which of the shared pictures it needs. */
+const inseparablePdf = {
+  buffer: makeLinkedPdf("/Filter /FlateDecode"),
+  mimeType: "application/pdf",
+  name: "inseparable.pdf",
 };
 
 /** The text and pictures anywhere in a file, whether shown or not. */
@@ -148,4 +156,69 @@ test("Split PDF puts only its own pages in each file and in the ZIP", async ({
       `text-${index + 1}`,
     ]);
   }
+});
+
+test("Delete Pages gives no file if deleted content might stay in it", async ({
+  page,
+}) => {
+  await page.goto("/#delete");
+
+  const tool = page.locator("#delete");
+  const deletePages = tool.getByRole("button", {
+    exact: true,
+    name: "Delete Pages",
+  });
+  const downloadLink = tool.getByRole("link", { name: /Download|Open/ });
+
+  await tool.locator("#delete-file-input").setInputFiles(inseparablePdf);
+
+  // Without page 1, the others can be separated.
+  await tool.getByRole("button", { name: "Delete page 1" }).click();
+  await deletePages.click();
+  await expect(downloadLink).toHaveCount(2);
+
+  await tool.getByRole("button", { name: "Restore page 1" }).click();
+  await tool.getByRole("button", { name: "Delete page 2" }).click();
+  await deletePages.click();
+
+  await expect(tool.getByRole("alert")).toContainText(
+    "We couldn't safely remove the selected pages from this PDF",
+  );
+  await expect(tool.getByRole("alert")).toContainText(
+    "No output file was created.",
+  );
+  await expect(downloadLink).toHaveCount(0);
+  await expect(deletePages).toBeEnabled();
+});
+
+test("Split PDF gives no files or ZIP if one of them might hold other pages", async ({
+  page,
+}) => {
+  await page.goto("/#split");
+
+  const tool = page.locator("#split");
+  const splitPdf = tool.getByRole("button", { exact: true, name: "Split PDF" });
+  const results = tool
+    .getByRole("link", { name: /Download|Open/ })
+    .or(tool.getByRole("button", { name: /ZIP/ }));
+
+  await tool.locator("#split-file-input").setInputFiles(inseparablePdf);
+
+  // Pages 2 and 3 can be separated from page 1, but not page 1 from them.
+  await tool.getByRole("radio", { name: "Custom Ranges" }).check();
+  await tool.getByLabel("Page ranges").fill("2, 3");
+  await splitPdf.click();
+  await expect(results).toHaveCount(5);
+
+  await tool.getByLabel("Page ranges").fill("2, 3, 1");
+  await splitPdf.click();
+
+  await expect(tool.getByRole("alert")).toContainText(
+    "We couldn't safely split this PDF",
+  );
+  await expect(tool.getByRole("alert")).toContainText(
+    "No output files were created.",
+  );
+  await expect(results).toHaveCount(0);
+  await expect(splitPdf).toBeEnabled();
 });

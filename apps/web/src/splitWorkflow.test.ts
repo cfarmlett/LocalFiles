@@ -284,6 +284,16 @@ describe("splitFile", () => {
     ).toBe("Password-protected PDFs are not supported yet.");
   });
 
+  it("explains why pages cannot be separated and that there are no files", () => {
+    const message = getSplitErrorMessage(
+      new PdfProcessingError("inseparable-pages", "internal inseparable"),
+    );
+
+    expect(message).toContain("We couldn't safely split this PDF");
+    expect(message).toContain("No output files were created.");
+    expect(message).not.toContain("internal");
+  });
+
   it("reports an adapter output count mismatch as a failure", async () => {
     const adapter = {
       ...createAdapter(),

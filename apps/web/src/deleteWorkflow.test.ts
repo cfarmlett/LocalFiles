@@ -138,6 +138,18 @@ describe("deletePagesFile", () => {
       ),
     ).toBe("Password-protected PDFs are not supported yet.");
   });
+
+  it("explains why pages cannot be removed and that there is no file", () => {
+    const message = getDeleteErrorMessage(
+      new PdfProcessingError("inseparable-pages", "internal inseparable"),
+    );
+
+    expect(message).toContain(
+      "We couldn't safely remove the selected pages from this PDF",
+    );
+    expect(message).toContain("No output file was created.");
+    expect(message).not.toContain("internal");
+  });
 });
 
 describe("createPagesDeletedFilename", () => {

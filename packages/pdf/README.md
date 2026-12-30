@@ -19,7 +19,10 @@ standard document metadata in memory.
 
 Splitting and deleting pages use `extractPages.ts` instead of the page copying in
 `pdf-lib`, which also copies the content of pages that a copied page refers to.
-This leaves out other pages; it does not sanitize the pages that are kept.
+`resourceUse.ts` finds out which shared pictures, forms, patterns, and other
+resources the kept pages use, so that the rest can be left out. If that cannot be
+established, the operation fails with the code `inseparable-pages`. This leaves out
+other pages; it does not sanitize the pages that are kept.
 
 `StubLocalPdfAdapter` is a safe test and placeholder adapter. It validates obvious bad inputs and then reports unsupported operations.
 
