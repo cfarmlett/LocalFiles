@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { BarButton, HistoryButtons } from "../BarButton";
 import { formatCount } from "../fileWorkspace";
+import { PdfOutputActions } from "../PdfOutputActions";
 import type { PageSet } from "./arrangement";
-import { Icon, type IconName } from "./icons";
 
 export type CreatedPdf = Readonly<{
   filename: string;
@@ -68,6 +69,7 @@ export function OrganizeBar({
   selectedCount,
 }: OrganizeBarProps) {
   const [openForm, setOpenForm] = useState<OpenForm>();
+  const barRef = useRef<HTMLDivElement>(null);
   const downloadRef = useRef<HTMLAnchorElement>(null);
   const hasSelection = selectedCount > 0;
   const isEmpty = pageCount === 0;
@@ -79,6 +81,14 @@ export function OrganizeBar({
       downloadRef.current?.focus({ preventScroll: true });
     }
   }, [url]);
+
+  // The bar stays below the start of the pages. If hardly more than that can be
+  // seen, the end of the bar cannot, just when there is something new in it.
+  useEffect(() => {
+    if (url !== undefined || problem !== undefined) {
+      barRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [problem, url]);
 
   function renderPageActions() {
     if (openForm === "move" && hasSelection) {
@@ -221,10 +231,7 @@ export function OrganizeBar({
         >
           <strong>{created.filename}</strong> is ready:{" "}
           {formatCount(pageCount, "page")}, {formatSize(created.size)}.{" "}
-          {created.losses}{" "}
-          <a href={created.url} rel="noreferrer" target="_blank">
-            Open PDF
-          </a>
+          {created.losses}
         </section>
       );
     }
@@ -270,22 +277,14 @@ export function OrganizeBar({
   }
 
   return (
-    <div className="organize-bar">
+    <div className="organize-bar" ref={barRef}>
       <div className="organize-bar__pages">{renderPageActions()}</div>
       <div className="organize-bar__session">
-        <BarButton
-          disabled={!canUndo}
-          icon="undo"
-          label="Undo"
-          onClick={onUndo}
-          shortLabel="Undo"
-        />
-        <BarButton
-          disabled={!canRedo}
-          icon="redo"
-          label="Redo"
-          onClick={onRedo}
-          shortLabel="Redo"
+        <HistoryButtons
+          canRedo={canRedo}
+          canUndo={canUndo}
+          onRedo={onRedo}
+          onUndo={onUndo}
         />
         <button className="button-secondary" onClick={onReset} type="button">
           Reset tool
@@ -302,49 +301,15 @@ export function OrganizeBar({
             <span>{formatCount(pageCount, "page")}</span>
           </button>
         ) : (
-          <a
-            className="organize-bar__primary"
-            download={created.filename}
-            href={created.url}
-            ref={downloadRef}
-          >
-            Download PDF
-            <span>{formatCount(pageCount, "page")}</span>
-          </a>
+          <PdfOutputActions
+            detail={formatCount(pageCount, "page")}
+            downloadRef={downloadRef}
+            filename={created.filename}
+            url={created.url}
+          />
         )}
       </div>
     </div>
-  );
-}
-
-type BarButtonProps = Readonly<{
-  /** Keeps the focus, so that using up the last undo step does not lose it. */
-  disabled?: boolean;
-  icon: IconName;
-  label: string;
-  onClick: () => void;
-  shortLabel: string;
-}>;
-
-function BarButton({
-  disabled = false,
-  icon,
-  label,
-  onClick,
-  shortLabel,
-}: BarButtonProps) {
-  return (
-    <button
-      aria-disabled={disabled}
-      aria-label={label}
-      className="bar-button"
-      onClick={disabled ? undefined : onClick}
-      title={label}
-      type="button"
-    >
-      <Icon name={icon} />
-      <span>{shortLabel}</span>
-    </button>
   );
 }
 

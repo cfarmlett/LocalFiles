@@ -180,7 +180,7 @@ test("Split PDF puts only its own pages in each file and in the ZIP", async ({
   for (const [index, [filename, entry]] of Object.entries(entries).entries()) {
     const single = await download(page, () =>
       tool
-        .getByRole("link", { exact: true, name: `Download ${filename}` })
+        .getByRole("link", { exact: true, name: `Download PDF: ${filename}` })
         .click(),
     );
 

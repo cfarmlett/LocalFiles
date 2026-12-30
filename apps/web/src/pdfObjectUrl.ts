@@ -1,10 +1,7 @@
-export function createPdfObjectUrl(bytes: Uint8Array): string {
-  const pdfBytes = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(pdfBytes).set(bytes);
-
+export function createPdfObjectUrl(content: Uint8Array | Blob): string {
   return URL.createObjectURL(
-    new Blob([pdfBytes], {
-      type: "application/pdf",
-    }),
+    content instanceof Blob
+      ? content
+      : new Blob([new Uint8Array(content)], { type: "application/pdf" }),
   );
 }

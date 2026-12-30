@@ -21,10 +21,12 @@ import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { validatePdfFile } from "./mergeWorkflow";
 import { createItemId } from "./itemId";
+import { getHistoryKey } from "./BarButton";
 import {
   openLocalPreview,
   type OpenPreview,
-} from "./organize/openLocalPreview";
+} from "./pageGrid/openLocalPreview";
+import { usePageThumbnails } from "./pageGrid/usePageThumbnails";
 import { PdfFilePicker } from "./PdfFilePicker";
 import { SplitBar } from "./split/SplitBar";
 import { SplitGrid, describePages, type ActivePage } from "./split/SplitGrid";
@@ -38,7 +40,6 @@ import {
   type SplitAction,
   type SplitChoice,
 } from "./split/splitSession";
-import { usePagePreview } from "./split/usePagePreview";
 import {
   buildSplitFileItem,
   getSplitErrorMessage,
@@ -62,8 +63,6 @@ export type SplitPdfPageProps = Readonly<{
 
 const defaultAdapter = new LocalPdfAdapter();
 const firstPage: ActivePage = { focusRequest: 0, isJump: false, pageNumber: 1 };
-const smallTileSize = 180;
-const largeTileSize = 300;
 
 export function SplitPdfPage({
   adapter = defaultAdapter,
@@ -75,7 +74,7 @@ export function SplitPdfPage({
   const [file, setFile] = useState<SplitFileItem>();
   const [session, dispatch] = useReducer(splitSessionReducer, newSplitSession);
   const [activePage, setActivePage] = useState(firstPage);
-  const [isLarge, setIsLarge] = useState(false);
+  const [sizeStep, setSizeStep] = useState(0);
   const [announcement, setAnnouncement] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   /** Why there are no files, as opposed to why there is no PDF. */
@@ -94,13 +93,22 @@ export function SplitPdfPage({
   const { choice, hasPages, interval, pageCount, ranges } = session;
   const { groups, plan, problem: planProblem } = getSplitPreview(session);
   const showsPages = file !== undefined && hasPages;
-  const thumbnails = usePagePreview({
+  const thumbnails = usePageThumbnails({
     file: file?.file,
     isOpen: showsPages && (carried?.isOpen ?? true),
-    onUnavailable: () => dispatch({ type: "lose-pages" }),
+    onFailed: () => dispatch({ type: "lose-pages" }),
+    onOpened: (_file, preview) => {
+      // If the two libraries see different pages, a picture could stand for a page
+      // that ends up in another file.
+      const isSame = preview.pageCount === pageCount;
+
+      if (!isSame) {
+        dispatch({ type: "lose-pages" });
+      }
+
+      return isSame;
+    },
     openPreview,
-    pageCount: file?.metadata.pageCount ?? 0,
-    tileSize: isLarge ? largeTileSize : smallTileSize,
   });
 
   useCarriedFiles({
@@ -140,8 +148,7 @@ export function SplitPdfPage({
       outputs.map<ExportResult>((output) => ({
         id: output.filename,
         filename: output.filename,
-        bytes: output.bytes,
-        mimeType: "application/pdf",
+        content: output.bytes,
         detail: `Pages ${output.range.start}${
           output.range.end === output.range.start ? "" : `-${output.range.end}`
         }`,
@@ -295,6 +302,14 @@ export function SplitPdfPage({
     update({ type: "undo" }, "Undone.");
   }
 
+  function redo() {
+    update({ type: "redo" }, "Redone.");
+  }
+
+  function stopTyping() {
+    dispatch({ type: "stop-typing" });
+  }
+
   function goTo(pageNumber: number) {
     setActivePage(({ focusRequest }) => ({
       focusRequest: focusRequest + 1,
@@ -304,17 +319,14 @@ export function SplitPdfPage({
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (
-      event.key.toLowerCase() === "z" &&
-      (event.ctrlKey || event.metaKey) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      session.past.length > 0 &&
-      !(event.target instanceof HTMLInputElement) &&
-      !(event.target instanceof HTMLTextAreaElement)
-    ) {
+    const key = getHistoryKey(event);
+
+    if (key === "undo" && session.past.length > 0) {
       event.preventDefault();
       undo();
+    } else if (key === "redo" && session.future.length > 0) {
+      event.preventDefault();
+      redo();
     }
   }
 
@@ -487,6 +499,7 @@ export function SplitPdfPage({
               aria-label="Pages per split PDF"
               id="split-interval"
               min="1"
+              onBlur={stopTyping}
               onChange={(event) =>
                 update({
                   interval: event.currentTarget.value,
@@ -519,6 +532,7 @@ export function SplitPdfPage({
             Page ranges
             <textarea
               aria-describedby="split-ranges-help"
+              onBlur={stopTyping}
               onChange={(event) =>
                 update({
                   ranges: event.currentTarget.value,
@@ -545,55 +559,43 @@ export function SplitPdfPage({
         ) : null}
 
         {showsPages ? (
-          <>
-            <div className="split-view">
-              <p>
-                {groups === undefined ? null : (
-                  <>
-                    <span className="organize-bar__mouse-hint">
-                      Click a page to start a new file there. Click it again to
-                      join it to the page before.
-                    </span>
-                    <span className="organize-bar__touch-hint">
-                      Tap a page to start a new file there. Tap it again to join
-                      it to the page before.
-                    </span>
-                  </>
-                )}
-              </p>
-              <button
-                aria-pressed={isLarge}
-                className="button-secondary"
-                onClick={() => setIsLarge(!isLarge)}
-                type="button"
-              >
-                Larger pages
-              </button>
-            </div>
-            <SplitGrid
-              activePage={activePage}
-              groups={groups}
-              isLarge={isLarge}
-              onActivate={(pageNumber, options) =>
-                setActivePage(({ focusRequest }) => ({
-                  focusRequest:
-                    options?.mustFocus === true
-                      ? focusRequest + 1
-                      : focusRequest,
-                  isJump: false,
-                  pageNumber,
-                }))
-              }
-              onToggleLeftOut={toggleLeftOut}
-              onToggleStart={toggleStart}
-              pageCount={pageCount}
-              ranges={plan?.ranges}
-              thumbnails={thumbnails}
-            />
-          </>
+          <SplitGrid
+            activePage={activePage}
+            groups={groups}
+            hint={
+              groups === undefined ? null : (
+                <p>
+                  <span className="organize-bar__mouse-hint">
+                    Click a page to start a new file there. Click it again to
+                    join it to the page before.
+                  </span>
+                  <span className="organize-bar__touch-hint">
+                    Tap a page to start a new file there. Tap it again to join
+                    it to the page before.
+                  </span>
+                </p>
+              )
+            }
+            onActivate={(pageNumber, options) =>
+              setActivePage(({ focusRequest }) => ({
+                focusRequest:
+                  options?.mustFocus === true ? focusRequest + 1 : focusRequest,
+                isJump: false,
+                pageNumber,
+              }))
+            }
+            onSizeStepChange={setSizeStep}
+            onToggleLeftOut={toggleLeftOut}
+            onToggleStart={toggleStart}
+            pageCount={pageCount}
+            ranges={plan?.ranges}
+            sizeStep={sizeStep}
+            thumbnails={thumbnails}
+          />
         ) : null}
 
         <SplitBar
+          canRedo={session.future.length > 0}
           canReset={canReset}
           canSplit={canSplit}
           canUndo={session.past.length > 0}
@@ -608,6 +610,7 @@ export function SplitPdfPage({
           }
           isSplitting={isSplitting}
           onGoTo={goTo}
+          onRedo={redo}
           onReset={resetTool}
           onSplit={() => void splitSelectedFile()}
           onToggleLeftOut={toggleLeftOut}

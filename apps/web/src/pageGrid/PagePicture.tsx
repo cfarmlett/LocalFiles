@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import "./pageGrid.css";
 import type { ThumbnailStore } from "./thumbnailStore";
 
 export type PagePictureProps = Readonly<{
@@ -24,6 +25,10 @@ export const PagePicture = memo(function PagePicture({
   const canvas = thumbnail?.status === "ready" ? thumbnail.canvas : undefined;
 
   useLayoutEffect(() => {
+    canvas?.classList.toggle(
+      "page-picture__wide",
+      canvas.width > canvas.height,
+    );
     holderRef.current?.replaceChildren(
       ...(canvas === undefined ? [] : [canvas]),
     );

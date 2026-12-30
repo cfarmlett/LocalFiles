@@ -1,0 +1,356 @@
+/* The hint and the controls are above the pages. The controls have the whole height
+   to move in, so they stay in view while the pages scroll past. */
+.page-grid-frame {
+  /* What is hidden by the header and the controls, and by the bar. */
+  --page-view-top: 132px;
+  --page-view-bottom: 150px;
+  column-gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(44px, auto) auto;
+  overflow-anchor: none;
+  row-gap: 10px;
+}
+
+.page-grid-frame__hint {
+  align-self: center;
+  color: #44515f;
+  grid-area: 1 / 1;
+}
+
+.page-grid-frame__hint p {
+  margin: 0;
+}
+
+.page-size {
+  align-items: center;
+  align-self: start;
+  background: #ffffff;
+  border: 1px solid #9aa8b6;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(17 24 32 / 14%);
+  color: #44515f;
+  display: flex;
+  grid-area: 1 / 2 / 3 / 3;
+  height: 44px;
+  overflow: hidden;
+  position: sticky;
+  top: 82px;
+  z-index: 1;
+}
+
+.page-size__label {
+  font-size: 0.9rem;
+  padding: 0 6px 0 12px;
+}
+
+.page-size__button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid #d7dde4;
+  border-radius: 0;
+  color: #25313d;
+  display: flex;
+  height: 100%;
+  justify-content: center;
+  padding: 0;
+  width: 44px;
+}
+
+.page-size__button[aria-disabled="true"] {
+  color: #9aa8b6;
+  cursor: not-allowed;
+}
+
+.page-size__button:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: -3px;
+}
+
+.page-grid {
+  grid-area: 2 / 1 / 3 / 3;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+  scroll-margin-block: var(--page-view-top) var(--page-view-bottom);
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.page-tile {
+  left: 0;
+  position: absolute;
+  top: 0;
+  transition: transform 180ms ease;
+}
+
+.page-tile__page {
+  align-items: center;
+  background: #e8edf2;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px;
+  position: relative;
+  scroll-margin: var(--page-view-top) 0 var(--page-view-bottom);
+  width: 100%;
+}
+
+.page-tile__page:hover {
+  background: #dde4eb;
+}
+
+.page-tile__page:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 2px;
+}
+
+.page-picture {
+  align-items: center;
+  display: flex;
+  height: 100%;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 180ms ease;
+  width: 100%;
+}
+
+.page-picture__canvas {
+  display: contents;
+}
+
+.page-picture__canvas[hidden] {
+  display: none;
+}
+
+.page-picture canvas {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(17 24 32 / 28%);
+  display: block;
+  height: 100%;
+  max-height: 100%;
+  max-width: 100%;
+  width: auto;
+}
+
+.page-picture .page-picture__wide {
+  height: auto;
+  width: 100%;
+}
+
+.page-picture__blank {
+  align-items: center;
+  background: #ffffff;
+  color: #536171;
+  display: flex;
+  font-size: 0.8rem;
+  font-weight: 400;
+  height: 100%;
+  justify-content: center;
+  opacity: 0.6;
+  width: 72%;
+}
+
+.page-tile__caption {
+  color: #25313d;
+  font-size: 0.9rem;
+  line-height: 24px;
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-tile--small .page-tile__caption {
+  font-size: 0.78rem;
+}
+
+.page-tile__caption span {
+  color: #536171;
+}
+
+/* In the lower right corner of the picture, above the caption. The visible part can
+   be smaller than what reacts to a touch. */
+.page-tile__magnify {
+  background: transparent;
+  border: 0;
+  bottom: 28px;
+  color: #25313d;
+  display: flex;
+  padding: 4px;
+  position: absolute;
+  right: 2px;
+}
+
+.page-tile__magnify span {
+  background: rgb(255 255 255 / 94%);
+  border: 1px solid #9aa8b6;
+  border-radius: 6px;
+  display: flex;
+  padding: 5px;
+}
+
+.page-tile--small .page-tile__magnify {
+  padding: 2px;
+}
+
+.page-tile--small .page-tile__magnify span {
+  padding: 3px;
+}
+
+.page-tile--small .page-tile__magnify svg {
+  height: 16px;
+  width: 16px;
+}
+
+.page-tile__magnify:focus-visible {
+  outline: 0;
+}
+
+.page-tile__magnify:focus-visible span {
+  outline: 3px solid #5d6f82;
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .page-size__button:hover:not([aria-disabled="true"]),
+  .page-tile__magnify:hover span {
+    background: #e8edf2;
+  }
+}
+
+@media (hover: none) {
+  .page-size__button:hover {
+    background: transparent;
+  }
+
+  .page-tile__magnify {
+    padding: 6px;
+  }
+
+  .page-tile--small .page-tile__magnify {
+    padding: 6px;
+  }
+}
+
+/* The header scrolls away on narrower screens. */
+@media (max-width: 1180px) {
+  .page-grid-frame {
+    --page-view-top: 62px;
+  }
+
+  .page-size {
+    top: 10px;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-grid-frame {
+    --page-view-bottom: 170px;
+    column-gap: 12px;
+  }
+
+  .page-size__label {
+    display: none;
+  }
+
+  .page-size__button:first-of-type {
+    border-left: 0;
+  }
+}
+
+.page-magnifier {
+  background: rgb(17 24 32 / 88%);
+  border: 0;
+  color: #ffffff;
+  height: 100dvh;
+  margin: 0;
+  max-height: none;
+  max-width: none;
+  overflow: hidden;
+  padding: 0;
+  width: 100%;
+}
+
+.page-magnifier::backdrop {
+  background: transparent;
+}
+
+/* Has the focus after a click on the page in it. */
+.page-magnifier:focus {
+  outline: none;
+}
+
+.page-magnifier__header {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  height: 56px;
+  justify-content: space-between;
+  padding: 0 calc(8px + env(safe-area-inset-right)) 0
+    calc(16px + env(safe-area-inset-left));
+}
+
+.page-magnifier__header p {
+  font-weight: 700;
+  margin: 0;
+}
+
+.page-magnifier__header button {
+  align-items: center;
+  background: #ffffff;
+  border: 0;
+  color: #25313d;
+  display: flex;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  width: 44px;
+}
+
+.page-magnifier__header button:focus-visible {
+  outline: 3px solid #9fc3e6;
+  outline-offset: 2px;
+}
+
+.page-magnifier__stage {
+  container-type: size;
+  inset: 56px 12px calc(12px + env(safe-area-inset-bottom));
+  position: absolute;
+}
+
+.page-magnifier__stage canvas {
+  background: #ffffff;
+  left: 50%;
+  max-height: 100cqh;
+  max-width: 100cqw;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(var(--page-turn));
+}
+
+/* Turned on its side, a page is as wide as it was high. */
+.page-magnifier__stage--sideways canvas {
+  max-height: 100cqw;
+  max-width: 100cqh;
+}
+
+.page-magnifier__status {
+  inset: 50% 0 auto;
+  margin: 0;
+  position: absolute;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-tile,
+  .page-picture {
+    transition: none;
+  }
+}

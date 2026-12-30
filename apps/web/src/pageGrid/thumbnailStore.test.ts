@@ -5,6 +5,7 @@ import type { PdfPreview } from "@localfiles/pdf/preview";
 import { ThumbnailStore } from "./thumbnailStore";
 
 type Render = {
+  maxSide: number;
   pageNumber: number;
   signal: AbortSignal;
   finish: (error?: Error) => Promise<void>;
@@ -22,7 +23,7 @@ function setUp(options: { capacity?: number } = {}) {
       isTagged: false,
     },
     pageCount: 100,
-    renderPage: (pageNumber, { signal }) =>
+    renderPage: (pageNumber, { maxSide, signal }) =>
       new Promise((resolve, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason));
         renders.push({
@@ -38,19 +39,20 @@ function setUp(options: { capacity?: number } = {}) {
 
             await vi.advanceTimersByTimeAsync(0);
           },
+          maxSide,
           pageNumber,
           signal,
         });
       }),
   };
-  const store = new ThumbnailStore(preview, { maxSide: 30, ...options });
+  const store = new ThumbnailStore(preview, options);
 
   return {
     canvases,
     preview,
     renders,
-    show: async (pageNumbers: number[]) => {
-      store.show(pageNumbers);
+    show: async (pageNumbers: number[], maxSide = 30) => {
+      store.show(pageNumbers, maxSide);
       await vi.advanceTimersByTimeAsync(100);
     },
     store,
@@ -85,8 +87,8 @@ describe("ThumbnailStore", () => {
   it("skips pages that are only scrolled past", async () => {
     const { renders, show, store } = setUp();
 
-    store.show([1, 2]);
-    store.show([40, 41]);
+    store.show([1, 2], 30);
+    store.show([40, 41], 30);
     await show([80]);
 
     expect(drawn(renders)).toEqual([80]);
@@ -116,7 +118,7 @@ describe("ThumbnailStore", () => {
   });
 
   it("frees the oldest pictures but never one on screen", async () => {
-    const { canvases, renders, show, store } = setUp({ capacity: 2 });
+    const { canvases, renders, show, store } = setUp({ capacity: 2 * 30 * 20 });
 
     for (const pageNumber of [1, 2, 3]) {
       await show([pageNumber]);
@@ -133,6 +135,55 @@ describe("ThumbnailStore", () => {
     expect([2, 3, 4, 5].map((page) => store.get(page)?.status)).toEqual(
       Array(4).fill("ready"),
     );
+  });
+
+  it("keeps a picture until there is one of the size that is needed", async () => {
+    const { renders, show, store } = setUp();
+    const listener = vi.fn();
+
+    await show([1]);
+    await renders[0].finish();
+
+    const small = store.get(1);
+
+    store.subscribe(1, listener);
+    await show([1], 90);
+    expect(renders[1]).toMatchObject({ maxSide: 90, pageNumber: 1 });
+    expect(store.get(1)).toBe(small);
+
+    await renders[1].finish();
+    expect(listener).toHaveBeenCalledOnce();
+    expect(store.get(1)).not.toBe(small);
+    expect(small).toMatchObject({ canvas: { height: 0, width: 0 } });
+
+    // A somewhat larger one is good enough, a much larger one is a waste.
+    await show([1], 50);
+    expect(renders).toHaveLength(2);
+    await show([1], 40);
+    expect(renders).toHaveLength(3);
+  });
+
+  it("does not finish a picture of a size that is no longer needed", async () => {
+    const { renders, show, store } = setUp();
+
+    await show([1]);
+    await show([1], 90);
+    expect(renders[0].signal.aborted).toBe(true);
+    await renders[1].finish(new Error("damaged"));
+    expect(store.get(1)).toEqual({ status: "failed" });
+
+    await show([2]);
+    await renders[2].finish();
+
+    const small = store.get(2);
+
+    // If only the larger one cannot be drawn, the smaller one stays.
+    await show([2], 90);
+    await renders[3].finish(new Error("too large"));
+    expect(store.get(2)).toBe(small);
+    expect(small?.status).toBe("ready");
+    await show([2], 90);
+    expect(renders).toHaveLength(4);
   });
 
   it("frees everything when destroyed, including work in progress", async () => {

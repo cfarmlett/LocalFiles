@@ -166,6 +166,104 @@ describe("split session", () => {
     expect(session.groups).toHaveLength(1);
   });
 
+  it("redoes a mix of changes in the same order", () => {
+    const steps: readonly SplitAction[] = [
+      start(4),
+      start(11),
+      leaveOut(4),
+      typeInterval("10"),
+      start(15),
+      { choice: "custom-ranges", type: "choose" },
+      { type: "stop-typing" },
+      typeRanges("9-12, 1-10"),
+    ];
+    const shown: (string | undefined)[] = [];
+    let session = run(open(30));
+
+    for (const step of steps) {
+      const { past } = session;
+
+      session = splitSessionReducer(session, step);
+
+      if (session.past !== past) {
+        shown.push(plannedRanges(session));
+      }
+    }
+
+    expect(shown).toEqual([
+      "1-3 4-30",
+      "1-3 4-10 11-30",
+      "1-3 11-30",
+      "1-10 11-20 21-30",
+      "1-10 11-14 15-20 21-30",
+      "9-12 1-10",
+    ]);
+
+    for (const expected of [...shown.slice(0, -1).reverse(), undefined]) {
+      session = splitSessionReducer(session, { type: "undo" });
+      expect(plannedRanges(session)).toBe(expected);
+    }
+
+    expect(splitSessionReducer(session, { type: "undo" })).toBe(session);
+
+    for (const expected of shown) {
+      session = splitSessionReducer(session, { type: "redo" });
+      expect(plannedRanges(session)).toBe(expected);
+      expect(requestedRanges(session)).toBe(expected);
+    }
+
+    expect(session.choice).toBe("custom-ranges");
+    expect(session.ranges).toBe("9-12, 1-10");
+    expect(splitSessionReducer(session, { type: "redo" })).toBe(session);
+  });
+
+  it("cannot redo once something else was changed", () => {
+    const undone = run(open(10), start(4), start(8), { type: "undo" });
+
+    expect(undone.future).toHaveLength(1);
+
+    // Only looking at another way to split changes nothing.
+    expect(
+      splitSessionReducer(undone, { choice: "custom-ranges", type: "choose" })
+        .future,
+    ).toHaveLength(1);
+
+    for (const action of [
+      start(6),
+      leaveOut(1),
+      typeInterval("5"),
+      typeRanges("1-2"),
+      open(10),
+      { type: "lose-pages" } as const,
+      { type: "reset" } as const,
+    ]) {
+      expect(splitSessionReducer(undone, action).future).toEqual([]);
+    }
+  });
+
+  it("takes typing as one change until the field is left", () => {
+    const typed = run(
+      open(30),
+      { choice: "interval", type: "choose" },
+      typeInterval(""),
+      typeInterval("1"),
+      typeInterval("10"),
+    );
+
+    expect(typed.past).toHaveLength(1);
+
+    const again = [
+      { type: "stop-typing" } as const,
+      typeInterval("1"),
+      typeInterval("15"),
+    ].reduce(splitSessionReducer, typed);
+
+    expect(again.past).toHaveLength(2);
+    expect(plannedRanges(splitSessionReducer(again, { type: "undo" }))).toBe(
+      "1-10 11-20 21-30",
+    );
+  });
+
   it("drops split points for another PDF, but keeps numbers", () => {
     const pages = run(open(10), start(4), open(20));
 

@@ -294,6 +294,94 @@ test("split points from an interval can be adjusted on the pages", async ({
   await expect(summary(page)).toContainText("5–8");
 });
 
+test("changes can be undone and redone, by button and by key", async ({
+  page,
+}) => {
+  await openSplit(page, pdf("report.pdf", 12));
+
+  const undo = button(page, "Undo");
+  const redo = button(page, "Redo");
+  const steps = [
+    "Nothing is split yet.",
+    "2 files: pages 1–4 and 5–12.",
+    "1 file: pages 5–12. 4 pages left out.",
+    "3 files: pages 1–5, 6–10, and 11–12.",
+    "3 files: pages 1–5, 6–8, and 9–12.",
+    "2 files: pages 3–6 and 1–4.",
+  ];
+
+  await expect(undo).toHaveAttribute("aria-disabled", "true");
+  await expect(redo).toHaveAttribute("aria-disabled", "true");
+  await pageButton(page, 5).click();
+  await bandButton(page, 1).click();
+  await page.getByLabel("Pages per split PDF").click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("5");
+  await choice(page, "Choose on the pages").check();
+  await button(page, "Show files").click();
+  await button(page, "Hide files").click();
+  await pageButton(page, 9).click();
+  await expect(summary(page)).toHaveText(
+    "4 files: pages 1–5, 6–8, 9–10, and 11–12.",
+  );
+  await pageButton(page, 11).click();
+  await choice(page, "Custom Ranges").check();
+  await page.getByLabel("Page ranges").click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("3-6, 1-4");
+  await expect(summary(page)).toHaveText(steps[5]);
+
+  // All that was typed in a field is one step.
+  await undo.click();
+  await expect(summary(page)).toHaveText(steps[4]);
+  await expect(page.getByLabel("Page ranges")).toHaveValue("1-5, 6-8, 9-12");
+  await undo.click();
+  await expect(page.getByLabel("Page ranges")).toHaveCount(0);
+  await expect(summary(page)).toContainText("4 files");
+  await undo.click();
+  await expect(summary(page)).toHaveText(steps[3]);
+  await undo.click();
+  await expect(summary(page)).toHaveText(steps[2]);
+
+  await pageButton(page, 1).focus();
+  await page.keyboard.press("Control+z");
+  await expect(summary(page)).toHaveText(steps[1]);
+  await page.keyboard.press("Control+z");
+  await expect(summary(page)).toHaveText(steps[0]);
+  await expect(undo).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(summary(page)).toHaveText(steps[1]);
+  await page.keyboard.press("Control+y");
+  await expect(summary(page)).toHaveText(steps[2]);
+  await redo.click();
+  await expect(summary(page)).toHaveText(steps[3]);
+  await redo.click();
+  await redo.click();
+  await redo.click();
+  await expect(summary(page)).toHaveText(steps[5]);
+  await expect(page.getByLabel("Page ranges")).toHaveValue("3-6, 1-4");
+  await expect(redo).toHaveAttribute("aria-disabled", "true");
+
+  // Files belong to the step they were created at, and a new change ends Redo.
+  await split(page);
+  await undo.click();
+  await expect(results(page)).toHaveCount(0);
+  await split(page);
+  await redo.click();
+  await expect(results(page)).toHaveCount(0);
+  await undo.click();
+  await pageButton(page, 2).click();
+  await expect(redo).toHaveAttribute("aria-disabled", "true");
+
+  // Nothing of it is left for another start.
+  await undo.click();
+  await expect(redo).toHaveAttribute("aria-disabled", "false");
+  await button(page, "Reset tool").click();
+  await expect(tile(page, 1).locator("canvas")).toBeVisible();
+  await expect(undo).toHaveAttribute("aria-disabled", "true");
+  await expect(redo).toHaveAttribute("aria-disabled", "true");
+});
+
 test("typed ranges and the pages stay in step", async ({ page }) => {
   await openSplit(page, pdf("report.pdf", 12));
   await pageButton(page, 4).click();

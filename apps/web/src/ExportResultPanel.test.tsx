@@ -11,8 +11,7 @@ describe("ExportResultPanel", () => {
           {
             id: "merged",
             filename: "localfiles-merged.pdf",
-            bytes: new Uint8Array(),
-            mimeType: "application/pdf",
+            content: new Uint8Array(),
             url: "blob:localfiles-merged",
           },
         ]}
@@ -41,16 +40,14 @@ describe("ExportResultPanel", () => {
           {
             id: "page-1.pdf",
             filename: "page-1.pdf",
-            bytes: new Uint8Array(),
-            mimeType: "application/pdf",
+            content: new Uint8Array(),
             detail: "Pages 1",
             url: "blob:page-1",
           },
           {
             id: "page-2.pdf",
             filename: "page-2.pdf",
-            bytes: new Uint8Array(),
-            mimeType: "application/pdf",
+            content: new Uint8Array(),
             detail: "Pages 2",
             url: "blob:page-2",
           },
@@ -66,7 +63,7 @@ describe("ExportResultPanel", () => {
     expect(markup).toContain("Download all generated split PDFs together.");
     expect(markup).toContain("page-1.pdf");
     expect(markup).toContain("Pages 2");
-    expect(markup).toContain('aria-label="Download page-1.pdf"');
-    expect(markup).toContain('aria-label="Open page-2.pdf"');
+    expect(markup).toContain('aria-label="Download PDF: page-1.pdf"');
+    expect(markup).toContain('aria-label="Open PDF: page-2.pdf"');
   });
 });

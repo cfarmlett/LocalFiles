@@ -12,7 +12,7 @@ import {
   getNearestGap,
   type GridPlace,
   type PageGridLayout,
-} from "./pageGridLayout";
+} from "../pageGrid/pageGridLayout";
 
 export type PageDrag = Readonly<{
   /** The page under the pointer when the drag began. */

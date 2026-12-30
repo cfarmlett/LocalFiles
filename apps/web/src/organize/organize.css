@@ -1,5 +1,7 @@
 /* The pages come first: less room around them than in the other tools. */
 #organize {
+  /* After the screen gets narrower, the pages are too wide for a moment. */
+  overflow-x: clip;
   padding-block: 22px 28px;
 }
 
@@ -18,98 +20,22 @@
   padding: 10px 14px;
 }
 
-.page-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  position: relative;
-  -webkit-touch-callout: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.page-tile {
-  left: 0;
-  position: absolute;
-  top: 0;
-  transition: transform 180ms ease;
-}
-
-.page-tile__page {
-  align-items: center;
-  background: #e8edf2;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  cursor: grab;
-  display: flex;
-  justify-content: center;
-  overflow: hidden;
-  padding: 6px;
-  position: relative;
-  scroll-margin: 90px 0 150px;
-  width: 100%;
-}
-
-.page-tile__page:hover {
-  background: #dde4eb;
-}
-
 .page-tile--selected .page-tile__page {
   background: #cfdae5;
   border-color: #25313d;
 }
 
-.page-tile__page:focus-visible {
-  outline: 3px solid #5d6f82;
-  outline-offset: 2px;
+.page-tile__page[data-drag-page] {
+  cursor: grab;
 }
 
 .page-grid--dragging,
-.page-grid--dragging .page-tile__page {
+.page-grid--dragging .page-tile__page[data-drag-page] {
   cursor: grabbing;
 }
 
 .page-tile--dragged {
   opacity: 0.35;
-}
-
-.page-picture {
-  align-items: center;
-  display: flex;
-  height: 100%;
-  justify-content: center;
-  pointer-events: none;
-  transition: transform 180ms ease;
-  width: 100%;
-}
-
-.page-picture__canvas {
-  display: contents;
-}
-
-.page-picture__canvas[hidden] {
-  display: none;
-}
-
-.page-picture canvas {
-  background: #ffffff;
-  box-shadow: 0 1px 4px rgb(17 24 32 / 28%);
-  display: block;
-  max-height: 100%;
-  max-width: 100%;
-}
-
-.page-picture__blank {
-  align-items: center;
-  background: #ffffff;
-  color: #536171;
-  display: flex;
-  font-size: 0.8rem;
-  font-weight: 400;
-  height: 100%;
-  justify-content: center;
-  opacity: 0.6;
-  width: 72%;
 }
 
 .page-tile__check {
@@ -162,9 +88,16 @@
   min-height: 44px;
   padding: 8px 14px;
   position: absolute;
-  scroll-margin: 140px 0 200px;
+  scroll-margin: calc(var(--page-view-top) + 50px) 0
+    calc(var(--page-view-bottom) + 50px);
   top: 50%;
   transform: translate(-50%, -50%);
+}
+
+.page-tile--small .page-tile__restore {
+  font-size: 0.86rem;
+  min-height: 36px;
+  padding: 4px 8px;
 }
 
 .page-tile__restore:focus-visible {
@@ -173,18 +106,6 @@
 }
 
 .page-tile--deleted .page-tile__caption {
-  color: #536171;
-}
-
-.page-tile__caption {
-  color: #25313d;
-  font-size: 0.9rem;
-  line-height: 24px;
-  margin: 2px 0 0;
-  text-align: center;
-}
-
-.page-tile__caption span {
   color: #536171;
 }
 
@@ -209,6 +130,15 @@
   padding: 6px;
 }
 
+.page-tile--small .page-tile__actions button {
+  padding: 4px;
+}
+
+.page-tile--small .page-tile__actions svg {
+  height: 16px;
+  width: 16px;
+}
+
 .page-tile__actions button:hover {
   background: #e8edf2;
 }
@@ -223,6 +153,7 @@
   pointer-events: auto;
 }
 
+.page-grid--dragging .page-tile__magnify,
 .page-grid--dragging .page-tile__actions {
   display: none;
 }
@@ -397,8 +328,13 @@
   min-height: 52px;
   min-width: 144px;
   padding: 7px 14px;
-  text-decoration: none;
   white-space: nowrap;
+}
+
+/* The button to download takes the place of the one to create. */
+.organize-bar .pdf-output-actions__download {
+  min-height: 52px;
+  min-width: 144px;
 }
 
 .organize-bar__primary:hover:not(:disabled) {
@@ -495,6 +431,14 @@
     min-height: 52px;
   }
 
+  .organize-bar__session {
+    flex-wrap: wrap;
+  }
+
+  .organize-bar__session .pdf-output-actions {
+    margin-left: auto;
+  }
+
   .organize-bar__message {
     font-size: 0.92rem;
     line-height: 1.35;
@@ -554,12 +498,5 @@
 
   .organize-bar__tools .bar-button span {
     font-size: 0.7rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page-tile,
-  .page-picture {
-    transition: none;
   }
 }

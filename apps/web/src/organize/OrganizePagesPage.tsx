@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useEffectEvent,
   useMemo,
   useReducer,
   useRef,
@@ -11,6 +10,7 @@ import {
 import { PdfProcessingError } from "@localfiles/pdf";
 import type { PdfPreview, PdfSourceFeatures } from "@localfiles/pdf/preview";
 
+import { getHistoryKey } from "../BarButton";
 import {
   useCarriedFiles,
   useSingleToolFile,
@@ -19,8 +19,14 @@ import {
   type ToolFile,
 } from "../carriedFiles";
 import { ClearFilesButton } from "../ClearFilesButton";
+import { useExportResultUrls } from "../exportResults";
 import { formatCount } from "../fileWorkspace";
 import { getPdfErrorMessage, validatePdfFile } from "../mergeWorkflow";
+import {
+  openLocalPreview,
+  type OpenPreview,
+} from "../pageGrid/openLocalPreview";
+import { usePageThumbnails } from "../pageGrid/usePageThumbnails";
 import { PdfFilePicker } from "../PdfFilePicker";
 import {
   createOrganizedFilename,
@@ -38,16 +44,10 @@ import {
   type PageSet,
 } from "./arrangement";
 import { createOrganizedPdf, type OrganizedPdf } from "./createOrganizedPdf";
-import {
-  getPictureSize,
-  openLocalPreview,
-  type OpenPreview,
-} from "./openLocalPreview";
 import "./organize.css";
 import { OrganizeBar } from "./OrganizeBar";
 import { organizeSessionReducer } from "./organizeSession";
 import { PageGrid } from "./PageGrid";
-import { ThumbnailStore } from "./thumbnailStore";
 
 export type OrganizePagesPageProps = Readonly<{
   carried?: CarriedFiles;
@@ -59,9 +59,8 @@ export type OrganizePagesPageProps = Readonly<{
   openPreview?: OpenPreview;
 }>;
 
-type CreatedResult = OrganizedPdf & Readonly<{ filename: string; url: string }>;
+type CreatedResult = OrganizedPdf & Readonly<{ filename: string }>;
 
-const longestTileSide = 180;
 const noPages: PageSet = new Set();
 
 const signatureNote =
@@ -78,7 +77,6 @@ export function OrganizePagesPage({
   const [file, setFile] = useState<File>();
   const [openedFile, setOpenedFile] = useState<ToolFile>();
   const [features, setFeatures] = useState<PdfSourceFeatures>();
-  const [thumbnails, setThumbnails] = useState<ThumbnailStore>();
   const [session, dispatch] = useReducer(organizeSessionReducer, undefined);
   const [errors, setErrors] = useState<string[]>([]);
   const [isCreating, setIsCreating] = useState(false);
@@ -86,6 +84,7 @@ export function OrganizePagesPage({
   const [problem, setProblem] = useState<string>();
   const [announcement, setAnnouncement] = useState("");
   const [focusRequest, setFocusRequest] = useState(0);
+  const [sizeStep, setSizeStep] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const creation = useRef<AbortController>(undefined);
   const isCarried = carried !== undefined;
@@ -101,109 +100,78 @@ export function OrganizePagesPage({
     receiveFiles: selectFiles,
   });
 
-  const onOpened = useEffectEvent(
-    (nextFile: File, preview: PdfPreview): ThumbnailStore | undefined => {
-      if (
-        carriedPageCount !== undefined &&
-        carriedPageCount !== preview.pageCount
-      ) {
-        onOpenFailed(
-          nextFile,
-          new PdfProcessingError(
-            "processing-failed",
-            "The pages of this PDF could not be identified reliably.",
-          ),
-        );
-        return undefined;
-      }
-
-      const store = new ThumbnailStore(preview, {
-        maxSide: getPictureSize(longestTileSide),
-      });
-
-      setThumbnails(store);
-
-      // The file is opened again each time the user returns to the tool. The
-      // session is still there, so it is not started over.
-      if (session === undefined) {
-        dispatch({ pageCount: preview.pageCount, type: "open" });
-        setFeatures(preview.features);
-        setAnnouncement(preview.features.isSigned ? signatureNote : "");
-        setOpenedFile({
-          file: nextFile,
-          metadata: { pageCount: preview.pageCount },
-        });
-      }
-
-      return store;
-    },
-  );
-  const onOpenFailed = useEffectEvent((failedFile: File, error: unknown) => {
-    clearSelection();
-    setErrors([`${failedFile.name}: ${getOrganizeErrorMessage(error)}`]);
+  const thumbnails = usePageThumbnails({
+    file,
+    isOpen,
+    onFailed: onOpenFailed,
+    onOpened,
+    openPreview,
   });
-
-  // The document and its pictures are kept only while the tool is on screen.
-  useEffect(() => {
-    if (file === undefined || !isOpen) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    let store: ThumbnailStore | undefined;
-
-    openPreview(file, signal).then(
-      (preview) => {
-        if (signal.aborted) {
-          void preview.destroy();
-          return;
-        }
-
-        store = onOpened(file, preview);
-
-        if (store === undefined) {
-          void preview.destroy();
-        }
-      },
-      (error) => {
-        if (!signal.aborted) {
-          onOpenFailed(file, error);
-        }
-      },
-    );
-
-    return () => {
-      controller.abort();
-      store?.destroy();
-      setThumbnails(undefined);
-    };
-  }, [file, isOpen, openPreview]);
 
   useEffect(() => () => creation.current?.abort(), []);
 
-  useEffect(() => {
-    const url = created?.url;
-
-    return () => {
-      if (url !== undefined) {
-        URL.revokeObjectURL(url);
-      }
-    };
-  }, [created]);
-
+  const [output] = useExportResultUrls(
+    useMemo(
+      () =>
+        created === undefined
+          ? []
+          : [
+              {
+                content: created.pdf,
+                filename: created.filename,
+                id: created.filename,
+              },
+            ],
+      [created],
+    ),
+  );
   const createdPdf = useMemo(
     () =>
-      created === undefined
+      created === undefined || output === undefined
         ? undefined
         : {
             filename: created.filename,
             losses: describeLosses(created),
             size: created.pdf.size,
-            url: created.url,
+            url: output.url,
           },
-    [created],
+    [created, output],
   );
+
+  function onOpened(nextFile: File, preview: PdfPreview): boolean {
+    if (
+      carriedPageCount !== undefined &&
+      carriedPageCount !== preview.pageCount
+    ) {
+      onOpenFailed(
+        nextFile,
+        new PdfProcessingError(
+          "processing-failed",
+          "The pages of this PDF could not be identified reliably.",
+        ),
+      );
+      return false;
+    }
+
+    // The file is opened again each time the user returns to the tool. The session
+    // is still there, so it is not started over.
+    if (session === undefined) {
+      dispatch({ pageCount: preview.pageCount, type: "open" });
+      setFeatures(preview.features);
+      setAnnouncement(preview.features.isSigned ? signatureNote : "");
+      setOpenedFile({
+        file: nextFile,
+        metadata: { pageCount: preview.pageCount },
+      });
+    }
+
+    return true;
+  }
+
+  function onOpenFailed(failedFile: File, error: unknown) {
+    clearSelection();
+    setErrors([`${failedFile.name}: ${getOrganizeErrorMessage(error)}`]);
+  }
 
   function selectFiles(selectedFiles: FileList | readonly File[]) {
     const selected = Array.from(selectedFiles);
@@ -298,7 +266,6 @@ export function OrganizePagesPage({
         setCreated({
           ...result,
           filename: createOrganizedFilename(openedFile.file.name),
-          url: URL.createObjectURL(result.pdf),
         });
         setAnnouncement(
           `Your new PDF is ready to download. ${describeLosses(result)}`,
@@ -317,24 +284,16 @@ export function OrganizePagesPage({
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (
-      session === undefined ||
-      event.altKey ||
-      !(event.ctrlKey || event.metaKey) ||
-      event.target instanceof HTMLInputElement
-    ) {
+    const key = getHistoryKey(event);
+
+    if (session === undefined || key === undefined) {
       return;
     }
 
-    const key = event.key.toLowerCase();
-
-    if (key === "z" && !event.shiftKey && session.past.length > 0) {
+    if (key === "undo" && session.past.length > 0) {
       event.preventDefault();
       changeHistory("undo", "Undone.");
-    } else if (
-      (key === "y" || (key === "z" && event.shiftKey)) &&
-      session.future.length > 0
-    ) {
+    } else if (key === "redo" && session.future.length > 0) {
       event.preventDefault();
       changeHistory("redo", "Redone.");
     }
@@ -444,9 +403,11 @@ export function OrganizePagesPage({
             }
             onRestore={restore}
             onSelect={(selected) => dispatch({ selected, type: "select" })}
+            onSizeStepChange={setSizeStep}
             onTurn={turn}
             pages={session.present}
             selected={session.selected}
+            sizeStep={sizeStep}
             thumbnails={thumbnails}
           />
           <OrganizeBar
@@ -454,7 +415,9 @@ export function OrganizePagesPage({
             canUndo={session.past.length > 0}
             created={createdPdf}
             deletedCount={deletedCount}
-            isCreating={isCreating}
+            isCreating={
+              isCreating || (created !== undefined && output === undefined)
+            }
             onClearSelection={() => {
               dispatch({ selected: noPages, type: "select" });
               setFocusRequest((count) => count + 1);

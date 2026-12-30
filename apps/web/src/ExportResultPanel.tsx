@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { CollapsibleSection } from "./CollapsibleSection";
 import type { DownloadableExportResult } from "./exportResults";
+import { PdfOutputActions } from "./PdfOutputActions";
 
 export type ExportResultPanelProps = Readonly<{
   results: readonly DownloadableExportResult[];
@@ -54,29 +55,11 @@ export function ExportResultPanel({
             <strong>{result.filename}</strong>
             {result.detail === undefined ? null : <span>{result.detail}</span>}
           </div>
-          <div className="export-result-actions">
-            <a
-              aria-label={
-                multipleResults ? `Download ${result.filename}` : undefined
-              }
-              download={result.filename}
-              href={result.url}
-            >
-              {multipleResults ? "Download" : "Download PDF"}
-            </a>
-            {result.mimeType === "application/pdf" ? (
-              <a
-                aria-label={
-                  multipleResults ? `Open ${result.filename}` : undefined
-                }
-                href={result.url}
-                rel="noreferrer"
-                target="_blank"
-              >
-                Open PDF
-              </a>
-            ) : null}
-          </div>
+          <PdfOutputActions
+            filename={result.filename}
+            isOneOfMany={multipleResults}
+            url={result.url}
+          />
         </li>
       ))}
     </ol>

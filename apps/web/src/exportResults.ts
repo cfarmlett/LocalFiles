@@ -2,13 +2,11 @@ import { useEffect, useState } from "react";
 
 import { createPdfObjectUrl } from "./pdfObjectUrl";
 
-export type ExportResultMimeType = "application/pdf" | "application/zip";
-
+/** A PDF that a tool created. */
 export type ExportResult = Readonly<{
   id: string;
   filename: string;
-  bytes: Uint8Array;
-  mimeType: ExportResultMimeType;
+  content: Uint8Array | Blob;
   detail?: string;
 }>;
 
@@ -22,6 +20,10 @@ type DownloadableExportResultState = Readonly<{
   downloadableResults: readonly DownloadableExportResult[];
 }>;
 
+/**
+ * An address for each PDF, to open or download it. The addresses are revoked as soon
+ * as these are no longer the results, so an old PDF cannot be downloaded.
+ */
 export function useExportResultUrls(
   results: readonly ExportResult[],
 ): readonly DownloadableExportResult[] {
@@ -35,7 +37,7 @@ export function useExportResultUrls(
   useEffect(() => {
     const nextResults = results.map((result) => ({
       ...result,
-      url: createExportObjectUrl(result),
+      url: createPdfObjectUrl(result.content),
     }));
 
     setResultState({
@@ -53,19 +55,4 @@ export function useExportResultUrls(
   }
 
   return resultState.downloadableResults;
-}
-
-function createExportObjectUrl(result: ExportResult): string {
-  if (result.mimeType === "application/pdf") {
-    return createPdfObjectUrl(result.bytes);
-  }
-
-  const bytes = new ArrayBuffer(result.bytes.byteLength);
-  new Uint8Array(bytes).set(result.bytes);
-
-  return URL.createObjectURL(
-    new Blob([bytes], {
-      type: result.mimeType,
-    }),
-  );
 }
