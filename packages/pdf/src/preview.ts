@@ -86,11 +86,7 @@ export async function openPdfPreview(
     useWorkerFetch: false,
     verbosity: VerbosityLevel.ERRORS,
   });
-  const abort = () => void loadingTask.destroy();
-
-  signal.addEventListener("abort", abort, { once: true });
-
-  try {
+  const open = async () => {
     const pdf = await loadingTask.promise;
 
     if (pdf.numPages === 0) {
@@ -99,13 +95,22 @@ export async function openPdfPreview(
 
     await assertNotEncrypted(pdf);
 
-    const features = await readFeatures(pdf);
+    return createPreview(pdf, loadingTask, await readFeatures(pdf));
+  };
+  let abort = () => {};
+  const cancelled = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+  });
 
-    signal.throwIfAborted();
+  signal.addEventListener("abort", abort, { once: true });
 
-    return createPreview(pdf, loadingTask, features);
+  try {
+    // PDF.js never answers what a document was asked before it was destroyed, so
+    // opening it cannot be waited for once it is cancelled.
+    return await Promise.race([open(), cancelled]);
   } catch (error) {
-    void loadingTask.destroy();
+    // Waited for, so that whoever opens the next PDF does not add to its workers.
+    await loadingTask.destroy().catch(() => {});
     signal.throwIfAborted();
     throw toProcessingError(error);
   } finally {
