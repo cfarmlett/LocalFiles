@@ -60,6 +60,12 @@ PDF tooling is a high-risk dependency area because parsers handle complex, attac
 - Packages that add network behavior, tracking, or unexpected side effects
 - Supply-chain compromise during install, build, or release
 
+LocalFiles uses two PDF libraries. `pdf-lib` reads and writes documents in every
+tool. PDF.js reads and draws pages in Organize Pages. Both handle untrusted files,
+so security updates for either need prompt attention. PDF.js parses documents in a
+worker, does not run scripts from PDFs, and is served with the application; its
+fonts and decoders are included, so that a document cannot cause a request.
+
 Mitigations should include limiting dependencies, reviewing PDF-related packages carefully, pinning versions through the lockfile, keeping dependencies updated, and isolating PDF adapters behind internal interfaces.
 
 ## Future Server-Side Feature Risks

@@ -21,7 +21,7 @@ Read these documents in order after time away:
 /
 |-- apps/web/                 Browser application
 |-- packages/core/            Pure domain types and page-range rules
-|-- packages/pdf/             PDF adapter and pdf-lib implementation
+|-- packages/pdf/             PDF operations and thumbnails (pdf-lib, PDF.js)
 |-- packages/ui/              Small shared React components
 |-- packages/config/          Reserved shared-configuration package
 |-- tests/                    Workspace smoke tests, E2E tests, and fixtures
@@ -53,8 +53,10 @@ File selected by user
         -> user-chosen browser download
 ```
 
-The main boundary is `PdfAdapter`. Application code depends on the interface;
-`packages/pdf` owns the concrete PDF-library dependency.
+The main boundary is `packages/pdf`, which owns the PDF libraries. Split PDF, Merge
+PDF, and Metadata Removal use its `PdfAdapter` interface. Organize Pages uses two
+separate entry points, `@localfiles/pdf/organize` in a worker and
+`@localfiles/pdf/preview` for thumbnails, which load only when the tool needs them.
 
 ## Where Relevant Code Lives
 
@@ -65,9 +67,11 @@ The main boundary is `PdfAdapter`. Application code depends on the interface;
 | Shared file selection    | `apps/web/src/fileWorkspace.ts`, `useFileWorkspace.ts`, `carriedFiles.ts`, `toolCatalog.ts` | Files chosen before a tool, and how they follow the user |
 | Workflow planning        | `apps/web/src/*Workflow.ts`                                                                 | Mostly pure requests, plans, and output names            |
 | Shared browser helpers   | `apps/web/src/ExportResultPanel.tsx`, `asyncOperationToken.ts`, `pdfObjectUrl.ts`           | Export UI and transient resource lifecycle               |
+| Organize Pages           | `apps/web/src/organize`                                                                     | Page arrangement, thumbnails, grid, and its worker       |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
-| PDF processing           | `packages/pdf/src/index.ts`, `extractPages.ts`, `resourceUse.ts`                            | Adapter contracts and local PDF operations               |
+| PDF processing           | `packages/pdf/src/index.ts`, `organize.ts`, `extractPages.ts`, `resourceUse.ts`             | Adapter contracts and local PDF operations               |
+| PDF thumbnails           | `packages/pdf/src/preview.ts`                                                               | Drawing pages with PDF.js                                |
 | Shared UI                | `packages/ui/src/index.tsx`                                                                 | Small app-shell components                               |
 | Tests                    | colocated `*.test.*`, `tests/e2e`, `tests/smoke.test.ts`                                    | Unit, component, browser, and workspace coverage         |
 

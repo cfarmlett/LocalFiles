@@ -15,6 +15,45 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
+## 1.6.0
+
+Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages.
+
+### Added
+
+- Organize Pages shows every page as a thumbnail, so pages can be moved, rotated, and
+  deleted together before one new PDF is created. It works with a mouse, by touch, and
+  with the keyboard.
+- A deleted page leaves a placeholder in its place and can be restored on its own,
+  whatever else changed since. Undo and redo cover every step.
+- Organize Pages warns if a PDF is digitally signed, because the new PDF will not have
+  a valid signature, and if deleting pages removes its accessibility tags.
+- The site now lists the licenses of the software it includes.
+
+### Changed
+
+- Reorder Pages, Rotate Pages, and Delete Pages are no longer separate tools. Links to
+  them open Organize Pages.
+- The new PDF is named `-organized` instead of `-reordered`, `-rotated`, or
+  `-pages-deleted`.
+- After pages are moved or deleted, the new PDF now keeps bookmarks, fillable form
+  fields, layers that are hidden, attached files, and document properties such as the
+  title and author. Bookmarks of deleted pages are removed. Metadata Removal can clear
+  the title and author.
+
+### Fixed
+
+- After pages are moved, links between them lead to the right page.
+
+### Security and Privacy
+
+- Deleting pages in Organize Pages has the protection introduced in 1.5.1: content
+  that only deleted pages use is left out, and if that cannot be established, no file
+  is created.
+- Organize Pages uses PDF.js, a second PDF library, to draw pages in the browser. It is
+  served with the site and downloaded when Organize Pages first opens a PDF.
+  `PRIVACY.md` describes that request.
+
 ## 1.5.1 - 2026-12-29
 
 A correction to Split PDF and Delete Pages.
