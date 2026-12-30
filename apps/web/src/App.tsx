@@ -16,15 +16,12 @@ import type {
   ToolFile,
 } from "./carriedFiles";
 import { CarriedFilesBar } from "./CarriedFilesBar";
-import { DeletePagesPage } from "./DeletePagesPage";
 import { FileDiscovery } from "./FileDiscovery";
 import { FileIntake, FileProblems } from "./FileIntake";
 import { getFilesForTool } from "./fileWorkspace";
 import { MergePdfPage } from "./MergePdfPage";
 import { MetadataRemovalPage } from "./MetadataRemovalPage";
 import { OrganizePagesPage } from "./organize/OrganizePagesPage";
-import { ReorderPagesPage } from "./ReorderPagesPage";
-import { RotatePagesPage } from "./RotatePagesPage";
 import { SplitPdfPage } from "./SplitPdfPage";
 import "./styles.css";
 import { ToolMenu } from "./ToolMenu";
@@ -51,6 +48,13 @@ export const appSections: readonly AppSection[] = [
   { id: "privacy", label: "Privacy" },
 ];
 
+/** Addresses of earlier tools, which people may have saved. */
+const replacedTools: Readonly<Record<string, ToolId>> = {
+  delete: "organize",
+  reorder: "organize",
+  rotate: "organize",
+};
+
 type PickedFiles =
   | Readonly<{
       toolId: ToolId;
@@ -58,20 +62,19 @@ type PickedFiles =
     }>
   | undefined;
 
-function getSectionIdFromHash(): SectionId {
-  return getHashDestination() ?? "home";
+export function getSectionId(hash: string): SectionId {
+  const id = hash.slice(1);
+
+  return (
+    appSections.find((section) => section.id === id)?.id ??
+    (Object.hasOwn(replacedTools, id) ? replacedTools[id] : "home")
+  );
 }
 
-function getHashDestination(): SectionId | undefined {
-  if (typeof window === "undefined") {
-    return undefined;
-  }
-
-  const hashSectionId = window.location.hash.slice(1);
-
-  return appSections.some((section) => section.id === hashSectionId)
-    ? (hashSectionId as SectionId)
-    : undefined;
+function getSectionIdFromHash(): SectionId {
+  return typeof window === "undefined"
+    ? "home"
+    : getSectionId(window.location.hash);
 }
 
 export function App() {
@@ -344,33 +347,6 @@ export function App() {
           carried={getCarriedFiles("merge")}
           onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("merge")}
-        />
-      </Section>
-
-      <Section {...getToolSectionProps("reorder")} title="Reorder Pages">
-        <ReorderPagesPage
-          key={sessionId}
-          carried={getCarriedFiles("reorder")}
-          onClearFiles={clearFiles}
-          onFilesPicked={getPickHandler("reorder")}
-        />
-      </Section>
-
-      <Section {...getToolSectionProps("rotate")} title="Rotate Pages">
-        <RotatePagesPage
-          key={sessionId}
-          carried={getCarriedFiles("rotate")}
-          onClearFiles={clearFiles}
-          onFilesPicked={getPickHandler("rotate")}
-        />
-      </Section>
-
-      <Section {...getToolSectionProps("delete")} title="Delete Pages">
-        <DeletePagesPage
-          key={sessionId}
-          carried={getCarriedFiles("delete")}
-          onClearFiles={clearFiles}
-          onFilesPicked={getPickHandler("delete")}
         />
       </Section>
 

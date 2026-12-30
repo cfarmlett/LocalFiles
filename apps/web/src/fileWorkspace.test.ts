@@ -47,14 +47,7 @@ describe("getToolOptions", () => {
   it("offers every single-PDF tool for one PDF with several pages", () => {
     const options = getToolOptions([readyFile("report", 3)]);
 
-    expect(ids(options.ready)).toEqual([
-      "organize",
-      "split",
-      "reorder",
-      "rotate",
-      "delete",
-      "metadata",
-    ]);
+    expect(ids(options.ready)).toEqual(["organize", "split", "metadata"]);
     expect(ids(options.needsMoreFiles)).toEqual(["merge"]);
     expect(options.needsMorePages).toEqual([]);
   });
@@ -62,22 +55,15 @@ describe("getToolOptions", () => {
   it("does not offer tools that cannot change a one-page PDF", () => {
     const options = getToolOptions([readyFile("cover", 1)]);
 
-    expect(ids(options.ready)).toEqual(["organize", "rotate", "metadata"]);
-    expect(ids(options.needsMorePages)).toEqual(["split", "reorder", "delete"]);
+    expect(ids(options.ready)).toEqual(["organize", "metadata"]);
+    expect(ids(options.needsMorePages)).toEqual(["split"]);
   });
 
   it("offers Merge for several PDFs and a choice for single-PDF tools", () => {
     const options = getToolOptions([readyFile("a", 1), readyFile("b", 4)]);
 
     expect(ids(options.ready)).toEqual(["merge"]);
-    expect(ids(options.needsChoice)).toEqual([
-      "organize",
-      "split",
-      "reorder",
-      "rotate",
-      "delete",
-      "metadata",
-    ]);
+    expect(ids(options.needsChoice)).toEqual(["organize", "split", "metadata"]);
   });
 });
 
@@ -99,15 +85,17 @@ describe("getFilesForTool", () => {
 
   it("never picks one of several files for the user", () => {
     expect(
-      getFilesForTool(getTool("rotate"), [first, second], undefined),
+      getFilesForTool(getTool("organize"), [first, second], undefined),
     ).toEqual([]);
     expect(
-      getFilesForTool(getTool("rotate"), [first, second], "second"),
+      getFilesForTool(getTool("organize"), [first, second], "second"),
     ).toEqual([second]);
   });
 
   it("does not use another file while the chosen one is being opened", () => {
-    expect(getFilesForTool(getTool("rotate"), [first], "opening")).toEqual([]);
+    expect(getFilesForTool(getTool("organize"), [first], "opening")).toEqual(
+      [],
+    );
     expect(getFilesForTool(getTool("merge"), [first], "opening")).toEqual([
       first,
     ]);
@@ -115,7 +103,7 @@ describe("getFilesForTool", () => {
 
   it("asks again when the chosen file is too short for the tool", () => {
     expect(
-      getFilesForTool(getTool("delete"), [first, second], "second"),
+      getFilesForTool(getTool("split"), [first, second], "second"),
     ).toEqual([]);
   });
 });

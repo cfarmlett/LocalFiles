@@ -99,7 +99,9 @@ export function FileDiscovery({
         ) : null}
         {needsMorePages.length > 0 ? (
           <p className="tool-options__copy">
-            {listLabels(needsMorePages)} need a PDF with more than one page.
+            {listLabels(needsMorePages)}{" "}
+            {needsMorePages.length === 1 ? "needs" : "need"} a PDF with more
+            than one page.
           </p>
         ) : null}
       </section>

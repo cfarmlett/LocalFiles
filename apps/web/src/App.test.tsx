@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { App, appSections, toolSections } from "./App";
+import { App, appSections, getSectionId, toolSections } from "./App";
 
 describe("App shell", () => {
   it("defines the expected sections", () => {
@@ -10,9 +10,6 @@ describe("App shell", () => {
       "Organize Pages",
       "Split PDF",
       "Merge PDF",
-      "Reorder Pages",
-      "Rotate Pages",
-      "Delete Pages",
       "Remove Metadata",
       "Redact PDF",
       "Privacy",
@@ -22,10 +19,22 @@ describe("App shell", () => {
       "Organize Pages",
       "Split PDF",
       "Merge PDF",
-      "Reorder Pages",
-      "Rotate Pages",
-      "Delete Pages",
       "Remove Metadata",
+    ]);
+  });
+
+  it("opens Organize Pages at the addresses of the tools it replaced", () => {
+    expect(
+      ["#organize", "#reorder", "#rotate", "#delete"].map(getSectionId),
+    ).toEqual(["organize", "organize", "organize", "organize"]);
+    expect(["#split", "#privacy"].map(getSectionId)).toEqual([
+      "split",
+      "privacy",
+    ]);
+    expect(["", "#unknown", "#toString"].map(getSectionId)).toEqual([
+      "home",
+      "home",
+      "home",
     ]);
   });
 
@@ -48,9 +57,7 @@ describe("App shell", () => {
     );
     expect(markup).toContain('class="current-section visually-hidden"');
     expect(markup).toContain("Choose one PDF or drop it here");
-    expect(markup).toContain("Reorder Pages");
-    expect(markup).toContain("Rotate Pages");
-    expect(markup).toContain("Delete Pages");
+    expect(markup).toContain("Organize Pages");
     expect(markup).toContain("Remove Metadata");
     expect(markup).toContain("Redaction is not available.");
     expect(markup).toContain('status-label">Unavailable');

@@ -1,11 +1,4 @@
-export type ToolId =
-  | "organize"
-  | "split"
-  | "merge"
-  | "reorder"
-  | "rotate"
-  | "delete"
-  | "metadata";
+export type ToolId = "organize" | "split" | "merge" | "metadata";
 
 export type Tool = Readonly<{
   id: ToolId;
@@ -39,27 +32,6 @@ export const tools: readonly Tool[] = [
     summary: "Combine your PDFs into one, in the order you choose.",
     accepts: "several",
     minimumPages: 1,
-  },
-  {
-    id: "reorder",
-    label: "Reorder Pages",
-    summary: "Move pages into a different order.",
-    accepts: "one",
-    minimumPages: 2,
-  },
-  {
-    id: "rotate",
-    label: "Rotate Pages",
-    summary: "Turn individual pages left or right.",
-    accepts: "one",
-    minimumPages: 1,
-  },
-  {
-    id: "delete",
-    label: "Delete Pages",
-    summary: "Make a copy without the pages you mark.",
-    accepts: "one",
-    minimumPages: 2,
   },
   {
     id: "metadata",

@@ -19,16 +19,6 @@ async function createPdf(pageCount: number): Promise<Uint8Array> {
   return document.save();
 }
 
-async function createPdfWithPageSizes(
-  sizes: readonly (readonly [number, number])[],
-): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
-
-  sizes.forEach(([width, height]) => document.addPage([width, height]));
-
-  return document.save();
-}
-
 async function createPdfWithMetadata(): Promise<Uint8Array> {
   const document = await PDFDocument.create({ updateMetadata: false });
   document.addPage([200, 300]);
@@ -57,14 +47,6 @@ async function readPageSizes(
   });
 }
 
-async function readPageRotations(
-  documentBytes: Uint8Array,
-): Promise<readonly number[]> {
-  const document = await PDFDocument.load(documentBytes);
-
-  return document.getPages().map((page) => page.getRotation().angle);
-}
-
 const invalidPdfBytes = new Uint8Array([37, 80, 68, 70, 45]);
 
 describe("LocalPdfAdapter", () => {
@@ -73,7 +55,6 @@ describe("LocalPdfAdapter", () => {
     const metadata = await adapter.readMetadata(await createPdf(2));
 
     expect(metadata.pageCount).toBe(2);
-    expect(metadata.pageRotations).toEqual([0, 0]);
   });
 
   it("does not add metadata while reading documents without metadata", async () => {
@@ -85,7 +66,6 @@ describe("LocalPdfAdapter", () => {
 
     expect(metadata).toMatchObject({
       pageCount: 1,
-      pageRotations: [0],
     });
     expect(metadata.title).toBeUndefined();
     expect(metadata.author).toBeUndefined();
@@ -95,19 +75,6 @@ describe("LocalPdfAdapter", () => {
     expect(metadata.producer).toBeUndefined();
     expect(metadata.createdAt).toBeUndefined();
     expect(metadata.modifiedAt).toBeUndefined();
-  });
-
-  it("reads existing page rotations in metadata", async () => {
-    const adapter = new LocalPdfAdapter();
-    const document = await PDFDocument.create();
-    document.addPage();
-    document.addPage().setRotation(degrees(90));
-    document.addPage().setRotation(degrees(270));
-
-    const metadata = await adapter.readMetadata(await document.save());
-
-    expect(metadata.pageCount).toBe(3);
-    expect(metadata.pageRotations).toEqual([0, 90, 270]);
   });
 
   it("merges PDFs in request order", async () => {
@@ -138,100 +105,6 @@ describe("LocalPdfAdapter", () => {
     });
   });
 
-  it("reorders PDF pages into one output document", async () => {
-    const adapter = new LocalPdfAdapter();
-    const pageSizes = [
-      [200, 300],
-      [400, 500],
-      [600, 700],
-    ] as const;
-    const reordered = await adapter.reorder({
-      document: await createPdfWithPageSizes(pageSizes),
-      pageOrder: [3, 2, 1],
-    });
-
-    await expect(adapter.readMetadata(reordered)).resolves.toMatchObject({
-      pageCount: 3,
-    });
-    await expect(readPageSizes(reordered)).resolves.toEqual([
-      pageSizes[2],
-      pageSizes[1],
-      pageSizes[0],
-    ]);
-  });
-
-  it("rejects reorder requests that duplicate or omit pages", async () => {
-    const adapter = new LocalPdfAdapter();
-    const document = await createPdf(3);
-
-    await expect(
-      adapter.reorder({
-        document,
-        pageOrder: [1, 1, 3],
-      }),
-    ).rejects.toMatchObject({
-      code: "invalid-page-range",
-      message: "Page order must include every page exactly once.",
-    });
-
-    await expect(
-      adapter.reorder({
-        document,
-        pageOrder: [1, 2],
-      }),
-    ).rejects.toMatchObject({
-      code: "invalid-page-range",
-      message: "Page order must include every page exactly once.",
-    });
-  });
-
-  it("rotates selected PDF pages without reordering pages", async () => {
-    const adapter = new LocalPdfAdapter();
-    const document = await PDFDocument.create();
-    document.addPage([200, 300]);
-    document.addPage([400, 500]).setRotation(degrees(90));
-    document.addPage([600, 700]);
-
-    const rotated = await adapter.rotate({
-      document: await document.save(),
-      rotations: [
-        { pageNumber: 1, rotation: 90 },
-        { pageNumber: 2, rotation: -180 },
-      ],
-    });
-
-    await expect(readPageSizes(rotated)).resolves.toEqual([
-      [200, 300],
-      [400, 500],
-      [600, 700],
-    ]);
-    await expect(readPageRotations(rotated)).resolves.toEqual([90, 180, 0]);
-  });
-
-  it("deletes selected PDF pages while preserving remaining page order", async () => {
-    const adapter = new LocalPdfAdapter();
-    const pageSizes = [
-      [200, 300],
-      [400, 500],
-      [600, 700],
-      [800, 900],
-      [1000, 1100],
-    ] as const;
-    const output = await adapter.deletePages({
-      document: await createPdfWithPageSizes(pageSizes),
-      pageNumbers: [2, 4],
-    });
-
-    await expect(adapter.readMetadata(output)).resolves.toMatchObject({
-      pageCount: 3,
-    });
-    await expect(readPageSizes(output)).resolves.toEqual([
-      pageSizes[0],
-      pageSizes[2],
-      pageSizes[4],
-    ]);
-  });
-
   it("removes standard PDF metadata while preserving pages", async () => {
     const adapter = new LocalPdfAdapter();
     const output = await adapter.removeMetadata({
@@ -241,7 +114,6 @@ describe("LocalPdfAdapter", () => {
 
     expect(metadata).toMatchObject({
       pageCount: 2,
-      pageRotations: [0, 90],
     });
     expect(metadata.title).toBeUndefined();
     expect(metadata.author).toBeUndefined();
@@ -269,7 +141,6 @@ describe("LocalPdfAdapter", () => {
 
     expect(metadata).toMatchObject({
       pageCount: 1,
-      pageRotations: [0],
     });
     expect(metadata.title).toBeUndefined();
     expect(metadata.author).toBeUndefined();
@@ -280,50 +151,6 @@ describe("LocalPdfAdapter", () => {
     expect(metadata.createdAt).toBeUndefined();
     expect(metadata.modifiedAt).toBeUndefined();
     await expect(readPageSizes(output)).resolves.toEqual([[200, 300]]);
-  });
-
-  it("rejects delete requests that remove every page", async () => {
-    const adapter = new LocalPdfAdapter();
-
-    await expect(
-      adapter.deletePages({
-        document: await createPdf(2),
-        pageNumbers: [1, 2],
-      }),
-    ).rejects.toMatchObject({
-      code: "invalid-page-range",
-      message: "At least one page must remain in the output PDF.",
-    });
-  });
-
-  it("rejects invalid rotate requests", async () => {
-    const adapter = new LocalPdfAdapter();
-    const document = await createPdf(2);
-
-    await expect(
-      adapter.rotate({
-        document,
-        rotations: [{ pageNumber: 1, rotation: 45 }],
-      }),
-    ).rejects.toMatchObject({
-      code: "invalid-page-range",
-      message:
-        "Page rotations must use unique page numbers and quarter-turn rotations.",
-    });
-
-    await expect(
-      adapter.rotate({
-        document,
-        rotations: [
-          { pageNumber: 1, rotation: 90 },
-          { pageNumber: 1, rotation: 180 },
-        ],
-      }),
-    ).rejects.toMatchObject({
-      code: "invalid-page-range",
-      message:
-        "Page rotations must use unique page numbers and quarter-turn rotations.",
-    });
   });
 
   it("rejects split ranges outside the document bounds", async () => {
@@ -369,9 +196,6 @@ describe("StubLocalPdfAdapter", () => {
     expect(typeof adapter.readMetadata).toBe("function");
     expect(typeof adapter.split).toBe("function");
     expect(typeof adapter.merge).toBe("function");
-    expect(typeof adapter.reorder).toBe("function");
-    expect(typeof adapter.rotate).toBe("function");
-    expect(typeof adapter.deletePages).toBe("function");
     expect(typeof adapter.removeMetadata).toBe("function");
   });
 
@@ -460,71 +284,6 @@ describe("StubLocalPdfAdapter", () => {
     ).rejects.toMatchObject({
       code: "unsupported-operation",
       message: "Merging PDFs is not implemented yet.",
-    });
-  });
-
-  it("validates reorder inputs before reporting unsupported processing", async () => {
-    const adapter = new StubLocalPdfAdapter();
-
-    await expect(
-      adapter.reorder(null as unknown as Parameters<PdfAdapter["reorder"]>[0]),
-    ).rejects.toMatchObject({
-      code: "invalid-document",
-      message: "PDF reorder request must be an object.",
-    });
-
-    await expect(
-      adapter.reorder({
-        document: await createPdf(1),
-        pageOrder: [1],
-      }),
-    ).rejects.toMatchObject({
-      code: "unsupported-operation",
-      message: "Reordering PDF pages is not implemented yet.",
-    });
-  });
-
-  it("validates rotate inputs before reporting unsupported processing", async () => {
-    const adapter = new StubLocalPdfAdapter();
-
-    await expect(
-      adapter.rotate(null as unknown as Parameters<PdfAdapter["rotate"]>[0]),
-    ).rejects.toMatchObject({
-      code: "invalid-document",
-      message: "PDF rotate request must be an object.",
-    });
-
-    await expect(
-      adapter.rotate({
-        document: await createPdf(1),
-        rotations: [{ pageNumber: 1, rotation: 90 }],
-      }),
-    ).rejects.toMatchObject({
-      code: "unsupported-operation",
-      message: "Rotating PDF pages is not implemented yet.",
-    });
-  });
-
-  it("validates delete inputs before reporting unsupported processing", async () => {
-    const adapter = new StubLocalPdfAdapter();
-
-    await expect(
-      adapter.deletePages(
-        null as unknown as Parameters<PdfAdapter["deletePages"]>[0],
-      ),
-    ).rejects.toMatchObject({
-      code: "invalid-document",
-      message: "PDF delete pages request must be an object.",
-    });
-
-    await expect(
-      adapter.deletePages({
-        document: await createPdf(2),
-        pageNumbers: [1],
-      }),
-    ).rejects.toMatchObject({
-      code: "unsupported-operation",
-      message: "Deleting PDF pages is not implemented yet.",
     });
   });
 

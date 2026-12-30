@@ -52,9 +52,6 @@ function createAdapter(): PdfAdapter {
       ranges.map((range) => new Uint8Array([range.start, range.end])),
     ),
     merge: vi.fn(),
-    reorder: vi.fn(),
-    rotate: vi.fn(),
-    deletePages: vi.fn(),
     removeMetadata: vi.fn(),
   };
 }
