@@ -82,6 +82,10 @@ const picture = (page: number): readonly [string, string] => [
   "/Type /XObject /Subtype /Image /Width 9 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode",
   `picture-${page}`,
 ];
+/** Viewers show a stream without "endstream", but pdf-lib cannot parse it. */
+const unparsed = ([dictionary, content]: readonly [string, string]) =>
+  `<< ${dictionary} /Length ${content.length} >>\nstream\n${content}`;
+
 /** Every page uses one resource dictionary, as some PDF software writes it. */
 const sharedResources = (
   contents: readonly [string, string, string],
@@ -967,59 +971,87 @@ describe("names that the list of a drawing lacks", () => {
   });
 });
 
-describe("a pattern that relies on the lists of the page", () => {
-  /** Page 1 paints a form with a pattern whose list lacks the names it uses. */
-  const paintedForm = (formPictures: string, page2 = "/Im3 Do") =>
-    threePages(
-      {
-        1: `/Resources << /Pattern << /P1 92 0 R >>
-              /XObject << /Fm1 91 0 R /Im4 84 0 R >> >>`,
-        2: "/Resources 4 0 R",
-      },
-      {
-        4: `<< /XObject << /Im3 83 0 R ${formPictures} >> >>`,
-        21: ["", "/P1 scn /Fm1 Do"],
-        22: ["", page2],
-        81: picture(1),
-        82: picture(2),
-        83: picture(3),
-        84: picture(4),
-        91: form("0 0 9 9 re f", "/Resources 4 0 R"),
-        92: ["/PatternType 1 /Resources << >>", "/Im4 Do /Im1 Do /Im2 Do"],
-      },
-    );
+/** What page 1 sets before it paints a form, by its own list. */
+const setBeforeForm = {
+  "a pattern": {
+    dictionary: "/PatternType 1",
+    entry: "/Pattern << /P1 92 0 R >>",
+    set: "/P1 scn",
+  },
+  "a mask": {
+    dictionary: "/Type /XObject /Subtype /Form /BBox [0 0 100 50]",
+    entry: "/ExtGState << /G1 << /SMask << /S /Alpha /G 92 0 R >> >> >>",
+    set: "/G1 gs",
+  },
+};
 
-  it("keeps all it might show, wherever it is painted", async () => {
-    const objects = paintedForm("/Im1 81 0 R /Im2 82 0 R");
-    // The same, but the pattern shows a form that uses the names.
-    const objectsWithForm = {
-      ...objects,
-      92: [
-        "/PatternType 1 /Resources << /XObject << /Fm3 93 0 R >> >>",
-        "/Fm3 Do",
-      ] as const,
-      93: form("/Im4 Do /Im1 Do /Im2 Do"),
-    };
+for (const [kind, { dictionary, entry, set }] of Object.entries(
+  setBeforeForm,
+)) {
+  describe(`${kind} that relies on the lists of the page`, () => {
+    /** Page 1 paints a form with something whose list lacks the names it uses. */
+    const paintedForm = (formPictures: string, page2 = "/Im3 Do") =>
+      threePages(
+        {
+          1: `/Resources << ${entry} /XObject << /Fm1 91 0 R /Im4 84 0 R >> >>`,
+          2: "/Resources 4 0 R",
+        },
+        {
+          4: `<< /XObject << /Im3 83 0 R ${formPictures} >> >>`,
+          21: ["", `${set} /Fm1 Do`],
+          22: ["", page2],
+          81: picture(1),
+          82: picture(2),
+          83: picture(3),
+          84: picture(4),
+          91: form("0 0 9 9 re f", "/Resources 4 0 R"),
+          92: [`${dictionary} /Resources << >>`, "/Im4 Do /Im1 Do /Im2 Do"],
+        },
+      );
 
-    for (const document of [objects, objectsWithForm]) {
-      const [first] = await splitPages(document);
+    it("keeps all it might show, wherever it is painted", async () => {
+      const objects = paintedForm("/Im1 81 0 R /Im2 82 0 R");
+      // The same, but it shows a form that uses the names.
+      const objectsWithForm = {
+        ...objects,
+        92: [
+          `${dictionary} /Resources << /XObject << /Fm3 93 0 R >> >>`,
+          "/Fm3 Do",
+        ] as const,
+        93: form("/Im4 Do /Im1 Do /Im2 Do"),
+      };
 
-      expect(findContent(first)).toEqual([
-        "picture-1",
-        "picture-2",
-        "picture-4",
-      ]);
-    }
-  });
+      for (const document of [objects, objectsWithForm]) {
+        const [first] = await splitPages(document);
 
-  it("is refused if a removed page has what it might show", async () => {
-    const objects = paintedForm("/Im1 81 0 R /Im2 82 0 R", "/Im2 Do");
+        expect(findContent(first)).toEqual([
+          "picture-1",
+          "picture-2",
+          "picture-4",
+        ]);
+      }
+    });
 
-    await expect(deletePage(objects, 2)).rejects.toMatchObject({
-      code: "inseparable-pages",
+    it("is refused if a removed page has what it might show", async () => {
+      const objects = paintedForm("/Im1 81 0 R /Im2 82 0 R", "/Im2 Do");
+
+      await expect(deletePage(objects, 2)).rejects.toMatchObject({
+        code: "inseparable-pages",
+      });
+    });
+
+    it("is refused if it cannot be parsed and might show the same", async () => {
+      const objects = {
+        ...paintedForm("/Im1 81 0 R"),
+        92: unparsed([dictionary, "/Im1 Do"]),
+      };
+
+      await expect(deletePage(objects, 2)).rejects.toMatchObject({
+        code: "inseparable-pages",
+      });
     });
   });
-});
+}
 
 describe("a font that a graphics state sets", () => {
   it("keeps the pictures it draws, but not those of removed pages", async () => {
@@ -1117,6 +1149,124 @@ describe("form fields written inside a page", () => {
 
     expect(String(parent)).toContain("(value-1)");
     expect(String(parent.lookup(PDFName.of("Parent")))).toContain("(both)");
+  });
+});
+
+describe("content that cannot be parsed", () => {
+  const refusal = { code: "inseparable-pages" };
+  const ownList = (page: number) =>
+    `/Resources << /XObject << /Im${page} 8${page} 0 R >> >>`;
+  const pictures = { 81: picture(1), 82: picture(2), 83: picture(3) };
+
+  it("keeps the picture of a kept page with its own list", async () => {
+    const [first] = await splitPages(
+      threePages(
+        { 1: ownList(1), 2: ownList(2) },
+        {
+          ...pictures,
+          21: unparsed(["", "/Im1 Do"]),
+          22: ["", "/Im2 Do"],
+        },
+      ),
+    );
+
+    expect(findContent(first)).toEqual(["picture-1"]);
+  });
+
+  it("is refused on a kept page that shares its list", async () => {
+    const objects = sharedResources(["", "/Im2 Do", "/Im3 Do"], "", {
+      21: unparsed(["", "/Im1 Do"]),
+    });
+
+    await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+    await expect(splitPages(objects)).rejects.toMatchObject(refusal);
+  });
+
+  it("is refused on a removed page if a kept page is unreadable", async () => {
+    const objects = sharedResources(["", "", "/Im3 Do"], "", {
+      21: ["/Filter /Unknown", "/Im1 Do"],
+      22: unparsed(["", "/Im2 Do"]),
+    });
+
+    await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+  });
+
+  for (const [kind, create] of Object.entries(drawings)) {
+    /** A drawing without a list of its own, which shows the picture of a page. */
+    const createUnparsed = (page: number) => {
+      const { draw, entry, objects } = create(91, `/Im${page} Do`, "");
+      const contentNumber = 191 in objects ? 191 : 91;
+      const content = objects[contentNumber];
+
+      if (typeof content === "string") {
+        throw new Error("The content of a drawing must be a stream.");
+      }
+
+      return {
+        draw,
+        entry,
+        objects: { ...objects, [contentNumber]: unparsed(content) },
+      };
+    };
+
+    it(`keeps the picture that ${kind} shows on a kept page`, async () => {
+      const { draw, entry, objects } = createUnparsed(1);
+      const [first] = await splitPages(
+        threePages(
+          {
+            1: `/Resources ${resourceList(["XObject", "/Im1 81 0 R"], entry)}`,
+          },
+          { ...pictures, ...objects, 21: ["", draw] },
+        ),
+      );
+
+      expect(findContent(first)).toContain("picture-1");
+    });
+
+    it(`is refused in ${kind} if the list of the page is shared`, async () => {
+      const { draw, entry, objects } = createUnparsed(1);
+      const list = resourceList(
+        ["XObject", "/Im1 81 0 R /Im2 82 0 R /Im3 83 0 R"],
+        entry,
+      );
+
+      await expect(
+        deletePage(
+          sharedResources([draw, "/Im2 Do", "/Im3 Do"], "", {
+            ...objects,
+            4: list,
+          }),
+          2,
+        ),
+      ).rejects.toMatchObject(refusal);
+    });
+
+    it(`is refused in ${kind} on a removed page if a kept page is unreadable`, async () => {
+      const { draw, entry, objects } = createUnparsed(2);
+
+      await expect(
+        deletePage(
+          sharedResources(["", draw, "/Im3 Do"], "", {
+            ...objects,
+            12: `<< /Type /Page /Parent 2 0 R /Contents 22 0 R
+                    /Resources ${resourceList(["XObject", "/Im2 82 0 R"], entry)} >>`,
+            21: ["/Filter /Unknown", "/Im1 Do"],
+          }),
+          2,
+        ),
+      ).rejects.toMatchObject(refusal);
+    });
+  }
+
+  it("keeps the picture that an annotation shows on a kept page", async () => {
+    const [first] = await splitPages(
+      threePages(
+        { 1: `${ownList(1)} /Annots [${stamp("91 0 R")}]`, 2: ownList(2) },
+        { ...pictures, 21: ["", ""], 91: unparsed(form("/Im1 Do")) },
+      ),
+    );
+
+    expect(findContent(first)).toEqual(["picture-1"]);
   });
 });
 
