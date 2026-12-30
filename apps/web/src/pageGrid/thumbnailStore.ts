@@ -4,6 +4,9 @@ export type Thumbnail =
   | Readonly<{ status: "ready"; canvas: HTMLCanvasElement }>
   | Readonly<{ status: "failed" }>;
 
+/** What draws the pages: a PDF, or anything else that numbers its pictures. */
+export type PageSource = Pick<PdfPreview, "destroy" | "renderPage">;
+
 export type ThumbnailStoreOptions = Readonly<{
   /**
    * Most pixels kept, so memory use grows neither with the document nor with the
@@ -27,7 +30,7 @@ type Drawn = Readonly<{
  * preview: destroying the store stops all work and frees every picture.
  */
 export class ThumbnailStore {
-  readonly #preview: PdfPreview;
+  readonly #preview: PageSource;
   readonly #options: Required<ThumbnailStoreOptions>;
   /** Least recently shown first. */
   readonly #drawn = new Map<number, Drawn>();
@@ -38,7 +41,7 @@ export class ThumbnailStore {
   #settleTimer: ReturnType<typeof setTimeout> | undefined;
   #isDestroyed = false;
 
-  constructor(preview: PdfPreview, options: ThumbnailStoreOptions = {}) {
+  constructor(preview: PageSource, options: ThumbnailStoreOptions = {}) {
     this.#preview = preview;
     this.#options = {
       capacity: 20_000_000,
@@ -95,6 +98,16 @@ export class ThumbnailStore {
     options: RenderPageOptions,
   ): Promise<HTMLCanvasElement> {
     return this.#preview.renderPage(pageNumber, options);
+  }
+
+  /** Frees the picture of a page that is no longer part of what is shown. */
+  discard(pageNumber: number): void {
+    const thumbnail = this.get(pageNumber);
+
+    this.#wanted = this.#wanted.filter((wanted) => wanted !== pageNumber);
+    this.#running.get(pageNumber)?.abort();
+    this.#drawn.delete(pageNumber);
+    releaseThumbnail(thumbnail);
   }
 
   subscribe(pageNumber: number, listener: () => void): () => void {

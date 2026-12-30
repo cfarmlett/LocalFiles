@@ -120,38 +120,6 @@ export function validatePdfFile(file: File): FileValidationResult {
   return { valid: true };
 }
 
-export function moveMergeFile(
-  files: readonly MergeFileItem[],
-  fileId: string,
-  direction: "up" | "down",
-): MergeFileItem[] {
-  const index = files.findIndex((file) => file.id === fileId);
-
-  if (index === -1) {
-    return [...files];
-  }
-
-  const targetIndex = direction === "up" ? index - 1 : index + 1;
-
-  if (targetIndex < 0 || targetIndex >= files.length) {
-    return [...files];
-  }
-
-  const nextFiles = [...files];
-  const current = nextFiles[index];
-  nextFiles[index] = nextFiles[targetIndex];
-  nextFiles[targetIndex] = current;
-
-  return nextFiles;
-}
-
-export function removeMergeFile(
-  files: readonly MergeFileItem[],
-  fileId: string,
-): MergeFileItem[] {
-  return files.filter((file) => file.id !== fileId);
-}
-
 export async function buildMergeFileItem(
   file: File,
   adapter: PdfAdapter,

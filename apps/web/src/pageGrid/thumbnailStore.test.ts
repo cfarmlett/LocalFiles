@@ -186,6 +186,20 @@ describe("ThumbnailStore", () => {
     expect(renders).toHaveLength(4);
   });
 
+  it("frees a page that is no longer part of the list", async () => {
+    const { canvases, renders, show, store } = setUp();
+
+    await show([1, 2]);
+    await renders[0].finish();
+    store.discard(1);
+    store.discard(2);
+    expect(store.get(1)).toBeUndefined();
+    expect(canvases.get(1)).toEqual({ height: 0, width: 0 });
+    expect(renders[1].signal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(renders).toHaveLength(2);
+  });
+
   it("frees everything when destroyed, including work in progress", async () => {
     const { canvases, preview, renders, show, store } = setUp();
 

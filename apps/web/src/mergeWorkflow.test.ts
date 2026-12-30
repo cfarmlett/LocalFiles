@@ -7,8 +7,6 @@ import {
   compareNaturalFilenames,
   getPdfErrorMessage,
   mergeFiles,
-  moveMergeFile,
-  removeMergeFile,
   sortFilesByNaturalFilename,
   validatePdfFile,
   type MergeFileItem,
@@ -117,35 +115,6 @@ describe("natural filename sorting", () => {
       "page-10.pdf",
       "page-2.pdf",
     ]);
-  });
-});
-
-describe("merge file ordering", () => {
-  it("moves files up and down without mutating input", () => {
-    const files = [
-      createItem("a", "a.pdf"),
-      createItem("b", "b.pdf"),
-      createItem("c", "c.pdf"),
-    ];
-
-    expect(moveMergeFile(files, "b", "up").map((file) => file.id)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
-    expect(moveMergeFile(files, "b", "down").map((file) => file.id)).toEqual([
-      "a",
-      "c",
-      "b",
-    ]);
-    expect(files.map((file) => file.id)).toEqual(["a", "b", "c"]);
-  });
-
-  it("removes files without mutating input", () => {
-    const files = [createItem("a", "a.pdf"), createItem("b", "b.pdf")];
-
-    expect(removeMergeFile(files, "a").map((file) => file.id)).toEqual(["b"]);
-    expect(files.map((file) => file.id)).toEqual(["a", "b"]);
   });
 });
 

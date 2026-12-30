@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { BarButton, HistoryButtons } from "../BarButton";
 import { formatCount } from "../fileWorkspace";
-import { PdfOutputActions } from "../PdfOutputActions";
+import { CreatedPdfMessage, PdfOutputActions } from "../PdfOutputActions";
+import { PositionForm } from "../PositionForm";
+import { useBarNews } from "../useBarNews";
 import type { PageSet } from "./arrangement";
 
 export type CreatedPdf = Readonly<{
@@ -69,26 +71,10 @@ export function OrganizeBar({
   selectedCount,
 }: OrganizeBarProps) {
   const [openForm, setOpenForm] = useState<OpenForm>();
-  const barRef = useRef<HTMLDivElement>(null);
-  const downloadRef = useRef<HTMLAnchorElement>(null);
   const hasSelection = selectedCount > 0;
   const isEmpty = pageCount === 0;
-  const url = created?.url;
 
-  // The button that was pressed gives way to the link, so focus follows it.
-  useEffect(() => {
-    if (url !== undefined) {
-      downloadRef.current?.focus({ preventScroll: true });
-    }
-  }, [url]);
-
-  // The bar stays below the start of the pages. If hardly more than that can be
-  // seen, the end of the bar cannot, just when there is something new in it.
-  useEffect(() => {
-    if (url !== undefined || problem !== undefined) {
-      barRef.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [problem, url]);
+  const { barRef, downloadRef } = useBarNews({ problem, url: created?.url });
 
   function renderPageActions() {
     if (openForm === "move" && hasSelection) {
@@ -224,15 +210,12 @@ export function OrganizeBar({
   function renderMessage(): ReactNode {
     if (created !== undefined) {
       return (
-        <section
-          aria-label="Export result"
-          className="organize-bar__message"
-          role="region"
-        >
-          <strong>{created.filename}</strong> is ready:{" "}
-          {formatCount(pageCount, "page")}, {formatSize(created.size)}.{" "}
-          {created.losses}
-        </section>
+        <CreatedPdfMessage
+          filename={created.filename}
+          note={created.losses}
+          pageCount={pageCount}
+          size={created.size}
+        />
       );
     }
 
@@ -311,67 +294,4 @@ export function OrganizeBar({
       </div>
     </div>
   );
-}
-
-type PositionFormProps = Readonly<{
-  label: string;
-  onCancel: () => void;
-  /** Returns what is wrong with the text, if anything. */
-  onSubmit: (text: string) => string | undefined;
-  placeholder: string;
-  submitLabel: string;
-}>;
-
-function PositionForm({
-  label,
-  onCancel,
-  onSubmit,
-  placeholder,
-  submitLabel,
-}: PositionFormProps) {
-  const [text, setText] = useState("");
-  const [problem, setProblem] = useState<string>();
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => inputRef.current?.focus({ preventScroll: true }), []);
-
-  return (
-    <form
-      className="organize-bar__form"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          onCancel();
-        }
-      }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        setProblem(onSubmit(text));
-      }}
-    >
-      <label htmlFor="organize-position">{label}</label>
-      <input
-        aria-describedby="organize-position-problem"
-        aria-invalid={problem !== undefined}
-        autoComplete="off"
-        id="organize-position"
-        onChange={(event) => setText(event.currentTarget.value)}
-        placeholder={placeholder}
-        ref={inputRef}
-        value={text}
-      />
-      <button type="submit">{submitLabel}</button>
-      <button className="button-secondary" onClick={onCancel} type="button">
-        Cancel
-      </button>
-      <p id="organize-position-problem" role="alert">
-        {problem}
-      </p>
-    </form>
-  );
-}
-
-function formatSize(bytes: number): string {
-  return bytes < 1_000_000
-    ? `${Math.max(1, Math.round(bytes / 1000))} KB`
-    : `${(bytes / 1_000_000).toFixed(1)} MB`;
 }

@@ -3,6 +3,8 @@ import type { KeyboardEvent } from "react";
 import { Icon, type IconName } from "./icons";
 
 export type BarButtonProps = Readonly<{
+  /** Lets a tool find the button, to give it the focus. */
+  control?: string;
   /** Keeps the focus, so that using up the last undo step does not lose it. */
   disabled?: boolean;
   icon: IconName;
@@ -13,6 +15,7 @@ export type BarButtonProps = Readonly<{
 
 /** An action in the bar of a tool: an icon with a word below it. */
 export function BarButton({
+  control,
   disabled = false,
   icon,
   label,
@@ -24,6 +27,7 @@ export function BarButton({
       aria-disabled={disabled}
       aria-label={label}
       className="bar-button"
+      data-control={control}
       onClick={disabled ? undefined : onClick}
       title={label}
       type="button"

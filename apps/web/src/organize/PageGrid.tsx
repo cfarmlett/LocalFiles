@@ -5,12 +5,16 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type RefObject,
 } from "react";
 
 import { Icon } from "../icons";
 import { PageGridFrame } from "../pageGrid/PageGridFrame";
-import { clamp, smallTileSize } from "../pageGrid/pageGridLayout";
+import { DragGhost } from "../pageGrid/DragGhost";
+import {
+  clamp,
+  getNearestGap,
+  smallTileSize,
+} from "../pageGrid/pageGridLayout";
 import {
   MagnifyButton,
   usePageMagnifier,
@@ -19,6 +23,7 @@ import {
 import { PagePicture } from "../pageGrid/PagePicture";
 import type { ThumbnailStore } from "../pageGrid/thumbnailStore";
 import { usePageGrid } from "../pageGrid/usePageGrid";
+import { useDrag } from "../useDrag";
 import {
   getPositions,
   getQuarterTurn,
@@ -26,7 +31,6 @@ import {
   type Arrangement,
   type PageSet,
 } from "./arrangement";
-import { usePageDrag } from "./usePageDrag";
 
 export type PageGridProps = Readonly<{
   /** Each new number moves the focus to the pages. */
@@ -80,16 +84,28 @@ export function PageGrid({
     thumbnails,
   });
   const { magnifier, magnify } = usePageMagnifier(thumbnails);
-  const { drag, dragProps } = usePageDrag({
+  const { drag, dragProps } = useDrag({
+    containerRef: gridRef,
+    findPlace: ({ x, y }) => {
+      const { left, top } = gridRef.current!.getBoundingClientRect();
+      const { gap, place } = getNearestGap(
+        layout,
+        pages.length,
+        x - left,
+        y - top,
+      );
+
+      return { gap, ...place };
+    },
+    getItem: (target) =>
+      target.closest<HTMLElement>("[data-drag-page]")?.dataset.dragPage,
     ghostRef,
-    gridRef,
-    layout,
-    onDrop: (pageNumber, gap) => onMove(getDraggedPages(pageNumber), gap),
-    pageCount: pages.length,
+    onDrop: (item, gap) => onMove(getDraggedPages(Number(item)), gap),
   });
+  const draggedPage = drag === undefined ? undefined : Number(drag.item);
   const positions = useMemo(() => getPositions(pages), [pages]);
   const draggedPages =
-    drag === undefined ? undefined : getDraggedPages(drag.pageNumber);
+    draggedPage === undefined ? undefined : getDraggedPages(draggedPage);
 
   const { columns } = layout;
 
@@ -203,7 +219,7 @@ export function PageGrid({
   // being dragged. Removing it would drop the focus or end the touch.
   const shownIndexes = getShownIndexes([
     activeIndex,
-    ...(drag === undefined ? [] : [pageNumbers.indexOf(drag.pageNumber)]),
+    ...(draggedPage === undefined ? [] : [pageNumbers.indexOf(draggedPage)]),
   ]);
 
   return (
@@ -254,12 +270,13 @@ export function PageGrid({
           />
         )}
       </ul>
-      {drag === undefined || draggedPages === undefined ? null : (
+      {draggedPage === undefined || draggedPages === undefined ? null : (
         <DragGhost
           count={draggedPages.size}
           ghostRef={ghostRef}
-          page={pages.find(({ pageNumber }) => pageNumber === drag.pageNumber)}
+          pageNumber={draggedPage}
           thumbnails={thumbnails}
+          turn={pages[pageNumbers.indexOf(draggedPage)]?.turn}
         />
       )}
       {magnifier}
@@ -422,44 +439,6 @@ function PageTile({
         {hasMoved ? <span> was {pageNumber}</span> : null}
       </p>
     </li>
-  );
-}
-
-type DragGhostProps = Readonly<{
-  count: number;
-  ghostRef: RefObject<HTMLDivElement | null>;
-  page: ArrangedPage | undefined;
-  thumbnails: ThumbnailStore | undefined;
-}>;
-
-/** A small copy of the page that follows the pointer. */
-function DragGhost({ count, ghostRef, page, thumbnails }: DragGhostProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const pageNumber = page?.pageNumber;
-
-  useLayoutEffect(() => {
-    const thumbnail =
-      pageNumber === undefined ? undefined : thumbnails?.get(pageNumber);
-
-    if (thumbnail?.status === "ready" && canvasRef.current !== null) {
-      canvasRef.current.width = thumbnail.canvas.width;
-      canvasRef.current.height = thumbnail.canvas.height;
-      canvasRef.current.getContext("2d")?.drawImage(thumbnail.canvas, 0, 0);
-    }
-  }, [pageNumber, thumbnails]);
-
-  return (
-    <div
-      aria-hidden="true"
-      className={`page-ghost${count > 1 ? " page-ghost--several" : ""}`}
-      ref={ghostRef}
-    >
-      <canvas
-        ref={canvasRef}
-        style={{ transform: `rotate(${page?.turn ?? 0}deg)` }}
-      />
-      {count > 1 ? <strong>{count}</strong> : null}
-    </div>
   );
 }
 

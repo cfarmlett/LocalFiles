@@ -1207,21 +1207,18 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   await expect(page.getByText("second.pdf")).toBeVisible();
   await expect(page.getByText("2 PDFs selected, 3 total pages.")).toBeVisible();
   await expect(
-    page.locator("#merge").getByText("Selected PDFs (2)"),
+    page.getByText("2 PDFs will become one PDF with 3 pages."),
   ).toBeVisible();
-  await page.locator("#merge").getByText("Selected PDFs (2)").click();
-  await expect(
-    page.locator("#merge").getByRole("button", { name: "Move second.pdf up" }),
-  ).toHaveCount(0);
-  await page.locator("#merge").getByText("Selected PDFs (2)").click();
 
-  const secondRow = page.locator(".file-list__item").filter({
+  const secondRow = page.locator(".merge-file").filter({
     hasText: "second.pdf",
   });
-  await secondRow.getByRole("button", { name: "Move second.pdf up" }).click();
+  await secondRow
+    .getByRole("button", { name: "Move second.pdf earlier" })
+    .click();
 
   const fileNames = await page
-    .locator("#merge .file-list__item strong")
+    .locator("#merge .merge-file strong")
     .allTextContents();
   expect(fileNames).toEqual(["second.pdf", "first.pdf"]);
 
@@ -1239,7 +1236,7 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   ]);
   await expect(page.getByText("4 PDFs selected, 5 total pages.")).toBeVisible();
   expect(
-    await page.locator("#merge .file-list__item strong").allTextContents(),
+    await page.locator("#merge .merge-file strong").allTextContents(),
   ).toEqual(["second.pdf", "first.pdf", "page-2.pdf", "page-10.pdf"]);
 
   await page.getByRole("button", { name: "Merge PDFs" }).click();
@@ -1259,10 +1256,10 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
   ).toHaveCount(0);
 
-  const firstRow = page.locator(".file-list__item").filter({
+  const firstRow = page.locator(".merge-file").filter({
     hasText: "second.pdf",
   });
-  await firstRow.getByRole("button", { name: "Move second.pdf down" }).click();
+  await firstRow.getByRole("button", { name: "Move second.pdf later" }).click();
   await expect(
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
   ).toHaveCount(0);

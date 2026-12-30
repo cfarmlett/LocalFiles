@@ -1,5 +1,7 @@
 import type { ReactNode, Ref } from "react";
 
+import { formatCount, formatSize } from "./fileWorkspace";
+
 export type PdfOutputActionsProps = Readonly<{
   /** A second line on the button, such as the number of pages. */
   detail?: ReactNode;
@@ -51,5 +53,31 @@ export function PdfOutputActions({
         {detail === undefined ? null : <span>{detail}</span>}
       </a>
     </div>
+  );
+}
+
+export type CreatedPdfMessageProps = Readonly<{
+  filename: string;
+  note?: string;
+  pageCount: number;
+  size: number;
+}>;
+
+/** Says what was created, in the bar of a tool that creates one PDF. */
+export function CreatedPdfMessage({
+  filename,
+  note = "",
+  pageCount,
+  size,
+}: CreatedPdfMessageProps) {
+  return (
+    <section
+      aria-label="Export result"
+      className="organize-bar__message"
+      role="region"
+    >
+      <strong>{filename}</strong> is ready: {formatCount(pageCount, "page")},{" "}
+      {formatSize(size)}. {note}
+    </section>
   );
 }

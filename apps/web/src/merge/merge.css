@@ -1,0 +1,282 @@
+/* As in Organize Pages and Split PDF: the documents come first. */
+#merge {
+  /* After the screen gets narrower, the pages are too wide for a moment. */
+  overflow-x: clip;
+  padding-block: 22px 28px;
+}
+
+.merge-workspace {
+  display: grid;
+  gap: 14px;
+  /* Not wider than the screen, however wide the controls are. */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.merge-list {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.merge-list__hint {
+  color: #44515f;
+  margin: 0;
+}
+
+.merge-files {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  margin: 0;
+  /* The list keeps its place itself when pages come and go. */
+  overflow-anchor: none;
+  padding: 0;
+}
+
+/* The frame is drawn around the first row only. Pages use the whole width. */
+.merge-file {
+  align-items: center;
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  isolation: isolate;
+  position: relative;
+}
+
+.merge-file::before {
+  background: #ffffff;
+  border: 1px solid #d7dde4;
+  border-radius: 6px;
+  content: "";
+  grid-area: 1 / 1 / 2 / 3;
+  height: 100%;
+  width: 100%;
+  z-index: -1;
+}
+
+.merge-document {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 10px 0 10px 14px;
+  scroll-margin: 88px 0 100px;
+}
+
+.merge-document--draggable {
+  cursor: grab;
+  padding-left: 0;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.merge-files--dragging,
+.merge-files--dragging .merge-document {
+  cursor: grabbing;
+}
+
+/* A finger on the handle drags at once, so it cannot scroll. */
+.merge-document__grip {
+  align-self: stretch;
+  align-items: center;
+  color: #5d6f82;
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  margin: -10px -6px -10px 0;
+  touch-action: none;
+  width: 34px;
+}
+
+.merge-document__position {
+  color: #25313d;
+  flex: none;
+  font-size: 1.05rem;
+  font-weight: 700;
+  min-width: 1.6rem;
+  text-align: center;
+}
+
+.merge-document__cover {
+  background: #e8edf2;
+  border-radius: 6px;
+  flex: none;
+  height: 100px;
+  padding: 6px;
+  width: 100px;
+}
+
+.merge-document__text {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.merge-document__text strong {
+  overflow-wrap: anywhere;
+}
+
+.merge-document__text > span {
+  color: #536171;
+  font-size: 0.9rem;
+}
+
+.merge-document__show {
+  font-size: 0.92rem;
+  padding: 6px 0;
+}
+
+.merge-document__show:focus-visible,
+.merge-document__actions button:focus-visible,
+.merge-file .organize-bar__form :is(button, input):focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 2px;
+}
+
+.merge-document__actions {
+  display: flex;
+  grid-area: 1 / 2;
+  padding-right: 10px;
+}
+
+.merge-file .organize-bar__form {
+  background: #ffffff;
+  border: 1px solid #d7dde4;
+  border-radius: 6px;
+  grid-column: 1 / 3;
+  margin-top: 6px;
+  padding: 10px 14px;
+  scroll-margin: 88px 0 100px;
+}
+
+/* What is dragged, and the line where it would go. */
+.merge-file--dragged {
+  opacity: 0.4;
+}
+
+.merge-file--gap-before::after,
+.merge-file--gap-after::after {
+  background: #17212b;
+  border-radius: 2px;
+  content: "";
+  height: 4px;
+  inset: -8px 0 auto;
+  pointer-events: none;
+  position: absolute;
+}
+
+.merge-file--gap-after::after {
+  inset: auto 0 -8px;
+}
+
+.merge-pages {
+  display: grid;
+  grid-column: 1 / 3;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 10px 0 12px;
+}
+
+.merge-pages[hidden] {
+  display: none;
+}
+
+.merge-pages > .page-grid-frame {
+  grid-area: 1 / 1;
+}
+
+/* Stays in view beside the page size, because a long document has no end nearby. */
+.merge-pages__hide {
+  align-items: center;
+  align-self: start;
+  background: #ffffff;
+  border: 1px solid #9aa8b6;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(17 24 32 / 14%);
+  color: #25313d;
+  display: flex;
+  gap: 6px;
+  grid-area: 1 / 1;
+  height: 44px;
+  justify-self: start;
+  padding: 0 14px 0 10px;
+  position: sticky;
+  top: 82px;
+  z-index: 2;
+}
+
+.merge-pages__hide:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 2px;
+}
+
+.merge-pages > .organize-note {
+  grid-area: 2 / 1;
+  margin-top: 10px;
+}
+
+/* Nothing else can be done with these pages, so all of a page magnifies it. */
+.page-tile--view-only .page-tile__magnify {
+  align-items: flex-end;
+  inset: 0 0 26px;
+  justify-content: flex-end;
+}
+
+@media (hover: hover) {
+  .merge-pages__hide:hover {
+    background: #e8edf2;
+  }
+}
+
+@media (max-width: 1180px) {
+  .merge-document {
+    scroll-margin-top: 14px;
+  }
+
+  .merge-pages__hide {
+    top: 10px;
+  }
+}
+
+@media (max-width: 760px) {
+  .merge-file::before {
+    grid-row-end: 3;
+  }
+
+  .merge-document {
+    align-items: flex-start;
+    gap: 10px;
+    grid-column-end: 3;
+    padding-right: 12px;
+    scroll-margin-bottom: 220px;
+  }
+
+  .merge-file .organize-bar__form {
+    scroll-margin-bottom: 165px;
+  }
+
+  .merge-document__grip {
+    align-items: flex-start;
+    padding-top: 12px;
+  }
+
+  .merge-document__cover {
+    height: 80px;
+    width: 80px;
+  }
+
+  .merge-document__actions {
+    border-top: 1px solid #e3e8ed;
+    grid-area: 2 / 1 / 3 / 3;
+    justify-content: space-around;
+    margin-inline: 12px;
+    padding: 2px 0;
+  }
+
+  .merge-document__show {
+    min-height: 44px;
+  }
+}
