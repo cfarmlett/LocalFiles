@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "playwright/test";
 import { readFile } from "node:fs/promises";
 
 /** Builds a small synthetic PDF with blank pages. */
-function makePdf(pageCount: number): Buffer {
+function makePdf(pageCount: number, title?: string): Buffer {
   const pageIds = Array.from({ length: pageCount }, (_, index) => index + 3);
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -27,14 +27,20 @@ function makePdf(pageCount: number): Buffer {
   body += offsets
     .map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`)
     .join("");
-  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n`;
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${
+    title === undefined ? "" : `/Info << /Title (${title}) >> `
+  }>>\n`;
   body += `startxref\n${xrefOffset}\n%%EOF`;
 
   return Buffer.from(body, "latin1");
 }
 
-function pdf(name: string, pageCount: number) {
-  return { name, mimeType: "application/pdf", buffer: makePdf(pageCount) };
+function pdf(name: string, pageCount: number, title?: string) {
+  return {
+    name,
+    mimeType: "application/pdf",
+    buffer: makePdf(pageCount, title),
+  };
 }
 
 const textFile = {
@@ -671,7 +677,7 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
   const holdRuns = await prepareToHoldRuns(page);
 
   await page.goto("/");
-  await chooseFiles(page, [pdf("a.pdf", 150), pdf("b.pdf", 2)]);
+  await chooseFiles(page, [pdf("a.pdf", 150, "Title of a"), pdf("b.pdf", 2)]);
   await expect(discoveryHeading(page, "these 2 PDFs")).toBeVisible();
 
   for (const [id, label] of [
@@ -691,7 +697,13 @@ test("switching PDF during a run leaves the tool usable", async ({ page }) => {
 
     await page.getByRole("button", { name: /^a\.pdf/ }).click();
     await expect(usingHeading(page, "a.pdf")).toBeVisible();
-    await expect(page.getByText(/^Reading PDF/)).toHaveCount(0);
+
+    // The button can still be enabled for b.pdf, and opening a.pdf needs timers,
+    // so wait for what the tool only shows once it has opened a.pdf.
+    if (id === "metadata") {
+      await expect(page.locator(`#${id}`)).toContainText("Title of a");
+    }
+
     await expect(run).toBeEnabled();
     await holdRuns(true);
     await run.click();
