@@ -1,6 +1,7 @@
 import {
   PDFArray,
   PDFDict,
+  PDFInvalidObject,
   PDFName,
   PDFNull,
   PDFNumber,
@@ -40,8 +41,14 @@ type ResourceEntry = Readonly<{
   resource: PDFObject;
 }>;
 
+/**
+ * Text or drawing commands. pdf-lib keeps what it cannot parse as an invalid
+ * object. Viewers may still show it, so it counts as unreadable content.
+ */
+type Content = PDFStream | PDFInvalidObject;
+
 /** A form, a pattern, or a font that draws its characters like small pages. */
-type Drawing = PDFDict | PDFStream;
+type Drawing = PDFDict | Content;
 
 const name = (text: string) => PDFName.of(text);
 
@@ -162,8 +169,9 @@ class ResourceTrace implements ResourceUse {
   private readonly possibleDrawings = new DrawingMap();
   private readonly certainDrawings = new DrawingMap();
   /**
-   * Stands for all lists on the page. It is around patterns, because some viewers
-   * look up their names where they are painted, which can be in any drawing.
+   * Stands for all lists on the page. It is around patterns and masks, because
+   * some viewers look up their names where they are painted, which can be in any
+   * drawing.
    */
   private readonly anyList: PDFDict;
 
@@ -188,7 +196,7 @@ class ResourceTrace implements ResourceUse {
 
     let listCount: number;
 
-    // A pattern might use a list that is found after it.
+    // A pattern or mask might use a list that is found after it.
     do {
       listCount = this.lists.size;
       this.possibleDrawings.visit((drawing, outerLists) =>
@@ -218,7 +226,7 @@ class ResourceTrace implements ResourceUse {
   private readNames(drawing: Drawing): readonly ResourceName[] | undefined {
     return this.reader.readNames(
       drawing,
-      drawing instanceof PDFStream ? drawing : drawing.get(name("CharProcs")),
+      drawing instanceof PDFDict ? drawing.get(name("CharProcs")) : drawing,
     );
   }
 
@@ -248,7 +256,9 @@ class ResourceTrace implements ResourceUse {
       getDrawings(this.context, resource).forEach((drawing) =>
         this.possibleDrawings.add(
           drawing,
-          isPattern(drawing) ? withList(innerLists, this.anyList) : innerLists,
+          isPaintedElsewhere(category, drawing)
+            ? withList(innerLists, this.anyList)
+            : innerLists,
         ),
       );
     }
@@ -373,13 +383,32 @@ export function getResources(
   context: PDFContext,
   drawing: Drawing,
 ): PDFDict | undefined {
+  if (drawing instanceof PDFInvalidObject) {
+    return undefined;
+  }
+
   const dict = drawing instanceof PDFStream ? drawing.dict : drawing;
 
   return toDict(context, dict.get(PDFName.Resources));
 }
 
+function isContent(object: PDFObject | undefined): object is Content {
+  return object instanceof PDFStream || object instanceof PDFInvalidObject;
+}
+
 function isPattern(drawing: Drawing): boolean {
   return drawing instanceof PDFStream && drawing.dict.has(name("PatternType"));
+}
+
+/**
+ * Whether a drawing is set at one place and painted at another. This applies to
+ * patterns and masks, but not to a font, which a graphics state can have as well.
+ */
+function isPaintedElsewhere(category: PDFName, drawing: Drawing): boolean {
+  return (
+    category === name("Pattern") ||
+    (category === name("ExtGState") && isContent(drawing))
+  );
 }
 
 /** The parts of a resource that draw something, possibly with other resources. */
@@ -388,6 +417,10 @@ function getDrawings(
   object: PDFObject,
 ): readonly Drawing[] {
   const resource = context.lookup(object);
+
+  if (resource instanceof PDFInvalidObject) {
+    return [resource];
+  }
 
   if (resource instanceof PDFStream) {
     return resource.dict.lookup(name("Subtype")) === name("Form") ||
@@ -414,7 +447,7 @@ function getDrawings(
       : undefined;
 
   return [
-    ...(group instanceof PDFStream ? [group] : []),
+    ...(isContent(group) ? [group] : []),
     ...(font?.has(name("CharProcs")) ? [font] : []),
   ];
 }
@@ -422,10 +455,10 @@ function getDrawings(
 function getDrawingStreams(
   context: PDFContext,
   drawing: Drawing,
-): readonly PDFStream[] {
-  return drawing instanceof PDFStream
-    ? [drawing]
-    : getStreams(context, drawing.get(name("CharProcs")));
+): readonly Content[] {
+  return drawing instanceof PDFDict
+    ? getStreams(context, drawing.get(name("CharProcs")))
+    : [drawing];
 }
 
 /** The objects of a resource that hold text or pictures, unlike settings. */
@@ -452,7 +485,7 @@ function getContent(
 function getAnnotationDrawings(
   context: PDFContext,
   page: PDFPageLeaf,
-): PDFStream[] {
+): Content[] {
   const annotations = context.lookup(page.get(PDFName.Annots));
 
   return (annotations instanceof PDFArray ? annotations.asArray() : [])
@@ -469,7 +502,7 @@ function getAnnotationDrawings(
 function getStreams(
   context: PDFContext,
   value: PDFObject | undefined,
-): PDFStream[] {
+): Content[] {
   const object = context.lookup(value);
   const items =
     object instanceof PDFArray
@@ -478,14 +511,12 @@ function getStreams(
         ? object.values()
         : [object];
 
-  return items
-    .map((item) => context.lookup(item))
-    .filter((item) => item instanceof PDFStream);
+  return items.map((item) => context.lookup(item)).filter(isContent);
 }
 
 /** The names that content uses, or `undefined` if some of it is unreadable. */
 function findNames(
-  streams: readonly PDFStream[],
+  streams: readonly Content[],
 ): readonly ResourceName[] | undefined {
   const contents = streams.map(decodeContent);
 
@@ -515,7 +546,7 @@ function findNames(
   return [...names.values()];
 }
 
-function decodeContent(stream: PDFStream): string | undefined {
+function decodeContent(stream: Content): string | undefined {
   if (!(stream instanceof PDFRawStream) || usesPredictor(stream.dict)) {
     return undefined;
   }
