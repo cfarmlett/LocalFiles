@@ -20,6 +20,8 @@ deleted, it copies the kept pages into a new document, and `documentFeatures.ts`
 back features of the kept pages, such as bookmarks and form fields, and the document
 properties. That is a fixed list. Attached files and scripts of the document are not on
 it, and anything unknown is left out, because it could hold content of deleted pages.
+The same applies to the actions of bookmarks and of the document: only known ones that
+lead somewhere are copied, each with its known entries and without files inside it.
 The result says whether files, scripts, tags, or a valid signature were lost.
 
 `openPdfPreview` draws pages with PDF.js. The PDF.js workers, fonts, and decoders are

@@ -86,7 +86,8 @@ audit reports no known vulnerabilities.
   single script also avoids the `.mjs` files of PDF.js, which some hosts serve with
   the wrong type. Other tools do not load it.
 - The licenses of all bundled software are in `third-party-licenses.txt`, which the
-  build creates and the site links to.
+  build creates and the site links to. PDF.js contains core-js without its license, so
+  that one is kept in `apps/web/licenses` and needs a check when PDF.js is updated.
 
 ## Checks
 

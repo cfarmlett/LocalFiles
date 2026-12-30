@@ -44,14 +44,20 @@ Known limitations:
   reader. Large PDFs may need more memory than a phone has.
 - When pages are deleted, the new PDF has no accessibility tags, attached files, or
   scripts of the document. The tool says so if the PDF has any. Forms that rely on these
-  scripts may stop calculating or checking values. Bookmarks that run a script are
-  removed.
+  scripts may stop calculating or checking values.
+- When pages are deleted, bookmarks stay only if they lead to a kept page, another file,
+  or a web address, or run a simple viewer command such as going to the next page.
+  Others are removed, for example those that run a script, send a form, or switch
+  layers. A bookmark that opens an attached file can stay and still name that file, but
+  the file is gone.
 - When pages are deleted, the new PDF also has no custom page labels, article threads,
   XMP metadata, or XFA form data. The tool does not say so. If the title and author are
   only in the XMP metadata, and not in the usual document properties, they are lost.
 - A digital signature is no longer valid in any new PDF. The signature field stays.
 - Links that give their target as a page number instead of a page keep that number, so
-  they can lead to the wrong page after pages are moved or deleted.
+  they can lead to the wrong page after pages are moved or deleted. If pages are moved
+  and none is deleted, this also applies to bookmarks and to the page on which the PDF
+  opens.
 - Thumbnails can miss Chinese, Japanese, and Korean text whose font is not embedded.
   The new PDF is not affected.
 - The first PDF opened in Organize Pages needs a connection, because the browser then

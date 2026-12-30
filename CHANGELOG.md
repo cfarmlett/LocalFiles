@@ -39,7 +39,8 @@ Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages.
   `-pages-deleted`.
 - After pages are moved or deleted, the new PDF now keeps bookmarks, fillable form
   fields, layers that are hidden, and document properties such as the title and author.
-  Bookmarks of deleted pages are removed.
+  Bookmarks of deleted pages are removed. After a deletion, so are bookmarks that do
+  something other than lead somewhere, such as running a script or sending a form.
 - After pages are moved, the new PDF now also keeps accessibility tags, files attached
   to the document, and its scripts. If pages are deleted, these are left out, as
   before. Forms that rely on such scripts may then stop calculating or checking values.
