@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.6.0
 
-Released on 2026-12-30, tagged `v1.6.0`.
+Released on 2026-12-30 from `686058a`, tagged `v1.6.0`.
 
 Organize Pages replaces Reorder Pages, Rotate Pages, and Delete Pages. It shows the
 pages as thumbnails and does all three jobs in one place. The
@@ -43,6 +43,12 @@ files were identical to those of 1.5.1 when the time and random values were fixe
 An independent review of the application found it ready for release and reported two
 minor limitations, which are listed below. The owner then tested the same build on a
 desktop computer and on a real Android phone in Chrome, and approved it for release.
+
+After the release, localfiles.org served files identical to the approved build, with no
+added scripts. All four tools created their files there in Chromium, Firefox, and
+WebKit. In Chromium and Firefox this was done with the network switched off once the
+tool had loaded and, for Organize Pages, a PDF was open. The only requests were for the
+site's own files, and nothing was stored in the browser.
 
 Known limitations:
 
