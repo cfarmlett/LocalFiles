@@ -63,10 +63,14 @@ PDF tooling is a high-risk dependency area because parsers handle complex, attac
 - Supply-chain compromise during install, build, or release
 
 LocalFiles uses two PDF libraries. `pdf-lib` reads and writes documents in every
-tool. PDF.js reads and draws pages in Organize Pages. Both handle untrusted files,
-so security updates for either need prompt attention. PDF.js parses documents in a
-worker, does not run scripts from PDFs, and is served with the application; its
-fonts and decoders are included, so that a document cannot cause a request.
+tool. PDF.js reads and draws pages in Organize Pages, Split PDF, and Merge PDF. Merge
+PDF opens every selected PDF with it, one after another, to show the first pages. Both
+libraries handle untrusted files, so security updates for either need prompt attention.
+PDF.js parses documents in a worker, does not run scripts from PDFs, and is served with
+the application; its fonts and decoders are included, so that a document cannot cause a
+request. The browser requests PDF.js itself once, as one file of the application, when
+one of these tools first shows a PDF. Like any request for the site, the host sees it,
+and it contains nothing about the document.
 
 Mitigations should include limiting dependencies, reviewing PDF-related packages carefully, pinning versions through the lockfile, keeping dependencies updated, and isolating PDF adapters behind internal interfaces.
 
@@ -102,8 +106,8 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 - When pages are left out of a file, do not follow references to them, and test
   what the file contains, not only what it shows.
 - Copy the settings that hide layers together with the pages that use them, and create
-  no file if the settings of merged documents contradict each other. Say plainly that
-  hidden layers stay in the file.
+  no file if several merged documents have layer settings that cannot all be kept. Say
+  plainly that hidden layers stay in the file.
 - Avoid rendering untrusted filenames or metadata as HTML.
 - Keep PDF processing behind adapter interfaces.
 - Keep dependencies small, reviewable, and documented.
