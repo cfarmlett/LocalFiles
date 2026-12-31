@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.7.0
 
-Released on 2026-12-30, tagged `v1.7.0`.
+Released on 2026-12-31, tagged `v1.7.0`.
 
 Split PDF and Merge PDF show pages in the same way as Organize Pages:
 
@@ -72,22 +72,35 @@ names a newly chosen PDF at once, but a tool takes it in slightly later: 1 to 5
 milliseconds, and up to about 185 on a simulated slow device. Until then, the tool still
 worked with the previous PDF:
 
-- If the button that creates the file was pressed in the gap, the new file was made from the
-  previous PDF, and stayed there under the name of the chosen one. Organize Pages, Split
-  PDF, and Remove Metadata did this. Remove Metadata could also go on saying that it was
-  reading the PDF until it was reset.
-- A file made before the choice changed was still offered during the gap. Merge PDF did this
-  as well: after another PDF was added, it briefly offered the merged PDF without it. No case
-  was found in which Merge PDF made a new file from the wrong PDFs.
+- If the button that creates the file was pressed in the gap after another PDF was chosen, the
+  new file was made from the previous PDF, and stayed available. The page showed the name of
+  the chosen PDF. The file itself was named after the previous one, or `page-1.pdf` and so on
+  in Split PDF. This affected Split PDF and Remove Metadata in 1.5.1 and 1.6.0, Organize
+  Pages in 1.6.0, and Reorder Pages, Rotate Pages, and Delete Pages in 1.5.1.
+- If Merge PDFs was pressed in the gap after a PDF was added, the merged PDF could lack it, in
+  1.5.1 and 1.6.0. The page said, for example, that it was using 3 PDFs, but offered a merged
+  PDF of only two, and that file stayed available. Its name is always the same, so only its
+  pages show this. No case was found in which a merged PDF contained a PDF that had been
+  removed.
+- Remove Metadata, and Reorder Pages, Rotate Pages, and Delete Pages in 1.5.1, could also go on
+  saying that they were reading the PDF until they were reset.
+- A file made before the choice changed was still offered during the gap, in every tool.
 
-Tests that slowed the page down showed both in local builds of 1.5.1 and 1.6.0, in 1.5.1 also
-in Reorder Pages, Rotate Pages, and Delete Pages. Versions before 1.5.1 were not checked. How
-often it happened in ordinary use is not known.
+Tests that slowed the page down showed this in local builds of 1.5.1 and 1.6.0. For Merge PDF,
+the reviewer also reproduced it with real mouse clicks aimed at the gap: on a browser slowed
+six times, about half of the attempts left a wrong file. At normal speed, four clicks hit the gap in
+1.6.0, and none did. How often it happened in ordinary use is not known. Versions before 1.5.1
+were not checked. Files made in 1.5.1 or 1.6.0 shortly after choosing or adding a PDF are worth
+checking.
 
 Now every tool compares the very files it holds with those chosen, each time it is shown. If
 they differ, it creates and offers nothing until it has taken in the new choice. Merge PDF
 compares all its files. A PDF that is left out of the merge is still one of them, and a file
 that cannot be opened does not block the others.
+
+An independent closure review of this correction passed for all four tools, in Chromium,
+Firefox, and WebKit. Every file it created held only the chosen PDFs. Its one condition was
+that the release texts had to describe the fault of Merge PDF correctly, which they now do.
 
 For PDFs without layers, files from Split PDF and Merge PDF were identical to those of
 1.6.0 when the time and random values were fixed.
@@ -194,7 +207,8 @@ Known limitations:
   the previous PDF if another one is chosen just as the previous one finishes opening.
 - Found after the release and corrected in 1.7.0: if the button that creates the file is
   pressed within milliseconds after another PDF was chosen, Organize Pages, Split PDF, and
-  Metadata Removal can use the previous one.
+  Metadata Removal can use the previous one. If it is pressed that soon after a PDF was
+  added, the file from Merge PDF can lack it.
 - Organize Pages was not tested on an iPhone, in Safari itself, or with a screen reader.
   Large PDFs may need more memory than a phone has.
 - On an Android phone, after turning it from landscape back to portrait, the page
@@ -278,7 +292,8 @@ Known limitations:
 
 - Found after the release and corrected in 1.7.0: if the button that creates the file is
   pressed within milliseconds after another PDF was chosen, every tool except Merge PDF
-  can use the previous one.
+  can use the previous one. If it is pressed that soon after a PDF was added, the file from
+  Merge PDF can lack it.
 - This is not redaction or sanitization. Whatever belongs to a kept page stays,
   including hidden or cropped content, whole fonts that were shared with removed
   pages, and data that other software stored with the page. Such data may describe
