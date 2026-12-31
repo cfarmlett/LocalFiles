@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { findNamedUses } from "./contentStream";
 
 /** Uses as "/Name operator", with a question mark if viewers differ. */
-const describeUses = (content: string) =>
-  findNamedUses(content)?.map(
+const describeUses = (...streams: readonly string[]) =>
+  findNamedUses(streams)?.map(
     ({ isCertain, name, operator }) =>
       `/${name} ${operator}${isCertain ? "" : "?"}`,
   );
@@ -45,7 +45,6 @@ describe("findNamedUses", () => {
     "% /A Do",
     "[(/A Do) -1 [/A]] TJ",
     "/T << /K [/A (/A Do)] /L << /A /Do >> >> BDC",
-    "BI /W 1 /H 1 /IM true /F [/A85] ID /A Do ~>EI",
     "/DeviceRGB cs 1 0 0 sc",
     "",
   ])("finds none in what only looks like one: %j", (content) => {
@@ -62,6 +61,11 @@ describe("findNamedUses", () => {
     ["/A /B Do", ["/A Do?", "/B Do?"]],
     ["/A 5 Do /B Do", ["/A Do?", "/B Do"]],
     ["/A foo /B Do", ["/B Do"]],
+    ["/A 1e3 Tf", ["/A Tf?"]],
+    // Poppler stops at an operator that lacks an operand, and PDF.js at 34 of them.
+    ["/A Do g /B Do", ["/A Do", "/B Do?"]],
+    ["/A Do 0 0 0 rg 1 Do /B Do", ["/A Do", "/B Do"]],
+    [`/A Do ${"1 ".repeat(34)}n /B Do`, ["/A Do", "/B Do?"]],
   ])("tells when viewers differ: %j", (content, uses) => {
     expect(describeUses(content)).toEqual(uses);
   });
@@ -77,30 +81,59 @@ describe("findNamedUses", () => {
     "a) /A Do",
     "{ /A Do }",
     "\x80\x81",
-    "BI /W 1 /H 1 ID abc",
-    "BI /W 1 /H 1 /A Do",
-    "BI /W 1 ID a EI",
-    "BI /W 1 /H (1) ID a EI",
-    "BI /W 1 /H 1 ID a EI b EI",
-    "BI /W 1 /H 1 ID a EI (EI ) Tj",
-    "qBI /W 1 /H 1 ID a EI",
+    "-\n-5 g",
     "EI",
   ])("does not guess what this means: %j", (content) => {
     expect(describeUses(`/A Do ${content}`)).toBeUndefined();
   });
 
-  it("reads on after each of several inline images", () => {
-    const image = "BI /W 1 /H 1 /BPC 8 /CS /G ID (/X Do\nEI";
+  it("reads commands that are in several streams", () => {
+    expect(
+      describeUses("q", "/A", "", "Do", "/B Do", "Q [(a)", "(b)] TJ /C D", "o"),
+    ).toEqual(["/A Do", "/B Do"]);
+  });
 
-    expect(describeUses(`${image} /A Do ${image}\n/B Do ${image}`)).toEqual([
-      "/A Do",
-      "/B Do",
-    ]);
+  it.each([
+    // The rest of the line is a comment in PDFium, Poppler, and MuPDF only.
+    [
+      ["/A Do % a", "/B Do"],
+      ["/A Do", "/B Do?"],
+    ],
+    [
+      ["% a", "/B Do\n/A Do"],
+      ["/B Do?", "/A Do"],
+    ],
+    [
+      ["% a", "( \n/A Do % ) Tj\n/B Do"],
+      ["/B Do", "/A Do?"],
+    ],
+    [
+      ["/A Do % a", "\r/B Do"],
+      ["/A Do", "/B Do"],
+    ],
+    [
+      ["/A Do % a\n", "/B Do"],
+      ["/A Do", "/B Do"],
+    ],
+  ])("tells when viewers go on with a comment: %j", (streams, uses) => {
+    const found = describeUses(...streams);
+
+    expect([...new Set(found)].sort()).toEqual([...uses].sort());
+  });
+
+  it.each([
+    // Poppler takes the parenthesis as escaped, and other viewers do not.
+    ["(a\\", ") /A Do (b) Tj"],
+    ["/", "A Do"],
+    // Viewers differ in what these streams have between them.
+    ["BI /W 9 /H 1 /BPC 8 /CS /G ID a", "/A Do\nEI Q"],
+  ])("does not guess what goes on in the next stream: %j", (...streams) => {
+    expect(describeUses(...streams)).toBeUndefined();
   });
 
   it("reads large content without delay", () => {
     const line = "BT /F1 9 Tf [(Some (more) text) -20.5 (here)] TJ ET\n";
-    const uses = findNamedUses(line.repeat(50_000));
+    const uses = findNamedUses([line.repeat(50_000)]);
 
     expect(uses).toHaveLength(50_000);
   });
