@@ -59,6 +59,11 @@ new PDF unreadable, and typed Split ranges could be lost without a way back. An 
 closure review confirmed all three. It found one minor side effect, listed below as
 SPLIT-004.
 
+The owner checked pages 1 and 4 of a merged PDF with hidden layers in Adobe Acrobat, and
+they were displayed as expected. A separate check with Ghostscript 10.05.1 also passed:
+the pages looked exactly like those of the originals, on the screen and in print, each
+layer could be switched on by itself, and the layers and their locks were right.
+
 Known limitations:
 
 - Not tested on an iPhone, in Safari itself, or with a screen reader. WebKit, the browser
@@ -70,6 +75,9 @@ Known limitations:
   only they hide is shown. The page previews show it too.
 - PDF programs do not all follow layer settings in the same way. For example, Chrome shows
   annotations on hidden layers, also in the original.
+- MuPDF 1.26.11 misinterprets layers that have the same name in a merged PDF, which can
+  happen if two PDFs each have a layer with that name. In a copy in which one of the two
+  had another name, it did not. Acrobat and Ghostscript display the merged PDF correctly.
 - Merge PDF refuses alternative layer configurations also if they would change nothing. If
   both PDFs that the message names have the same filename, it does not show which is which.
 - If the pages of a PDF cannot be shown, Split PDF has no undo. Choosing an interval of
