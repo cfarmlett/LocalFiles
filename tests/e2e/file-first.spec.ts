@@ -372,7 +372,7 @@ test("unsupported files get one message and damaged PDFs are named", async ({
   await expect(usingHeading(page, "good.pdf")).toBeVisible();
 });
 
-for (const date of ["D:20260000000000", "yesterday"]) {
+for (const date of ["D:20260000000000", "D:20260230", "yesterday"]) {
   test(`a PDF with the invalid date "${date}" can be used, and costs no other work`, async ({
     page,
   }) => {
@@ -408,6 +408,72 @@ for (const date of ["D:20260000000000", "yesterday"]) {
     });
     await expect(merged).toBeVisible();
     expect(errors).toEqual([]);
+  });
+}
+
+// Browsers differ in what they make of a date that does not exist.
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`dates are read the same way in ${engine}`, async ({
+    baseURL,
+    playwright,
+  }) => {
+    const unreadable = "In the PDF, but cannot be read";
+    const dates = {
+      "D:20260230": unreadable,
+      "D:20260229120000Z": unreadable,
+      "D:20260431120000+02'00'": unreadable,
+      "D:20260101240000Z": unreadable,
+      "D:20260101000000+24'00'": unreadable,
+      "D:2026": "2026-01-01T00:00:00.000Z",
+      "D:202602": "2026-02-01T00:00:00.000Z",
+      "D:20240229": "2024-02-29T00:00:00.000Z",
+      "D:20260228235959-07'30'": "2026-03-01T07:29:59.000Z",
+    };
+    const browser = await playwright[engine].launch();
+    const page = await browser.newPage();
+
+    await page.goto(`${baseURL}/#metadata`);
+    for (const [date, shown] of Object.entries(dates)) {
+      await page.locator("#metadata-file-input").setInputFiles({
+        ...pdf("dated.pdf", 1),
+        buffer: makePdf(1, date.replaceAll("'", "."), date),
+      });
+      await expect(page.locator("#metadata .file-list__item")).toHaveText([
+        `Title${date.replaceAll("'", ".")}`,
+        `Creation Date${shown}`,
+      ]);
+    }
+    await browser.close();
+  });
+}
+
+for (const isCarried of [true, false]) {
+  test(`Remove Metadata says what it leaves in ${
+    isCarried ? "a PDF chosen before" : "a PDF chosen there"
+  }`, async ({ page }) => {
+    const tool = page.locator("#metadata");
+    const planned = { ...pdf("plan.pdf", 1), buffer: makePdf(1, "Plan") };
+
+    await page.goto(isCarried ? "/" : "/#metadata");
+    if (isCarried) {
+      await chooseFiles(page, [planned]);
+      await toolOption(page, "Remove Metadata").click();
+    } else {
+      await page.locator("#metadata-file-input").setInputFiles(planned);
+    }
+
+    // Before anything is created, and again next to what was.
+    await expect(
+      tool.getByText(
+        "Their values may still exist in bookmarks, other properties, XMP metadata, or earlier saved versions of the PDF. Sensitive information may remain recoverable.",
+      ),
+    ).toBeVisible();
+    await tool.getByRole("button", { name: "Remove Metadata" }).click();
+    await expect(
+      tool
+        .getByRole("region", { name: "Export result" })
+        .getByText("sensitive information may remain recoverable"),
+    ).toBeVisible();
   });
 }
 

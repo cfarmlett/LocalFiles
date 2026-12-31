@@ -1,10 +1,12 @@
 import {
   PDFArray,
   PDFDict,
+  PDFHexString,
   PDFInvalidObject,
   PDFName,
   PDFRef,
   PDFStream,
+  PDFString,
   type PDFContext,
   type PDFDocument,
   type PDFObject,
@@ -44,6 +46,10 @@ const infoKeys = [
   "ModDate",
 ].map((key) => PDFName.of(key));
 
+/** For example, "D:20260131235959+05'30'" (ISO 32000-2, 7.9.4). */
+const datePattern =
+  /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?[-+Z]?(\d\d)?'?(\d\d)?'?$/;
+
 /** Reads each field on its own, because the document is usable without them. */
 export function readDocumentInfo(document: PDFDocument): PdfDocumentInfo {
   const unreadableFields: PdfInfoField[] = [];
@@ -52,19 +58,13 @@ export function readDocumentInfo(document: PDFDocument): PdfDocumentInfo {
     readValue: () => Value | undefined,
   ): Value | undefined => {
     try {
-      const value = readValue();
-
-      // A date such as month 0 has the right form, but means nothing.
-      if (!(value instanceof Date && Number.isNaN(value.getTime()))) {
-        return value;
-      }
+      return readValue();
     } catch {
-      // pdf-lib refuses values of another type and dates of another form.
+      // Values of another type, and dates of another form or that do not exist.
+      unreadableFields.push(field);
+
+      return undefined;
     }
-
-    unreadableFields.push(field);
-
-    return undefined;
   };
 
   return {
@@ -74,10 +74,71 @@ export function readDocumentInfo(document: PDFDocument): PdfDocumentInfo {
     keywords: read("keywords", () => document.getKeywords()),
     creator: read("creator", () => document.getCreator()),
     producer: read("producer", () => document.getProducer()),
-    createdAt: read("createdAt", () => document.getCreationDate()),
-    modifiedAt: read("modifiedAt", () => document.getModificationDate()),
+    createdAt: read("createdAt", () => readDate(document, "CreationDate")),
+    modifiedAt: read("modifiedAt", () => readDate(document, "ModDate")),
     ...(unreadableFields.length > 0 ? { unreadableFields } : {}),
   };
+}
+
+/**
+ * pdf-lib only checks the form of a date. What the browser makes of February 30 or
+ * month 0 differs: another date in Chrome, and an invalid one in Safari.
+ */
+function readDate(
+  { context }: PDFDocument,
+  key: "CreationDate" | "ModDate",
+): Date | undefined {
+  const info = context.lookup(context.trailerInfo.Info);
+  const value =
+    info instanceof PDFDict ? info.lookup(PDFName.of(key)) : undefined;
+
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!(value instanceof PDFString || value instanceof PDFHexString)) {
+    throw new TypeError("The date is not text.");
+  }
+
+  const date = value.decodeDate();
+
+  if (!isPossibleDate(value.decodeText())) {
+    throw new RangeError("The date does not exist.");
+  }
+
+  return date;
+}
+
+/** Whether each part of a date exists. All but the year can be missing. */
+function isPossibleDate(text: string): boolean {
+  const [
+    year,
+    month = 1,
+    day = 1,
+    hour = 0,
+    minute = 0,
+    second = 0,
+    offsetHour = 0,
+    offsetMinute = 0,
+  ] = (datePattern.exec(text) ?? [])
+    .slice(1)
+    .map((part: string | undefined) =>
+      part === undefined ? undefined : Number(part),
+    );
+
+  if (year === undefined || month < 1 || month > 12) {
+    return false;
+  }
+
+  // Leap years repeat every 400 years. JavaScript takes years below 100 as 19xx.
+  const lastDay = new Date(Date.UTC(2000 + (year % 400), month, 0));
+
+  return (
+    day >= 1 &&
+    day <= lastDay.getUTCDate() &&
+    Math.max(hour, offsetHour) <= 23 &&
+    Math.max(minute, second, offsetMinute) <= 59
+  );
 }
 
 /**
