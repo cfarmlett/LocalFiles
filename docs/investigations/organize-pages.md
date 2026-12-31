@@ -154,7 +154,8 @@ scrolling. Real documents with complex pages will be slower than these files.
 - Some Chinese, Japanese, and Korean text may be missing from thumbnails, because
   the character maps for fonts that are not embedded are not bundled. The new PDF
   is not affected.
-- There is no larger view of a page, so pages of plain text can look alike.
+- In 1.6.0, there is no larger view of a page, so pages of plain text can look alike.
+  Version 1.7.0 adds one.
 - Placeholders take as much room as pages. After deleting most of a long
   document, the remaining pages can be far apart.
 - Password-protected PDFs are not supported, as in the other tools.
@@ -181,5 +182,4 @@ only part of the width until further swiping. It is recorded as UX-008 in the
 - How well does the tool work on an iPhone, in Safari, and with a screen reader?
 - How do thumbnails of real Asian-language PDFs look?
 
-Deferred by the owner: a larger view of a page, and creating and downloading in
-one step.
+Deferred by the owner: creating and downloading in one step.

@@ -6,12 +6,86 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. The current version is `1.6.0`.
+the latest `main`. The current version is `1.7.0`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
+
+## 1.7.0
+
+Split PDF and Merge PDF show pages in the same way as Organize Pages:
+
+- In Split PDF, a click or tap on a page starts a new file there, and groups of pages can
+  be left out. An interval or typed ranges fill in the same groups.
+- In Merge PDF, PDFs are put in order by their first pages. A removed PDF keeps its place,
+  can be restored, and stays selected for the other tools.
+- Both have undo and redo. Thumbnails can be resized and pages magnified in all three
+  tools. This never changes the document or a new PDF.
+
+Previews never decide what is created. If the pages of a PDF cannot be shown, it can still
+be split by page numbers, and merged.
+
+Both tools now keep hidden layers hidden (PDF-LAYERS-001). Which layers are hidden is a
+setting of the document, not of its pages, and up to 1.6.0 these tools copied only pages.
+Content on a hidden layer could become visible in the new file. Files made that way have
+to be made again from the originals.
+
+- Split PDF copies the settings of the layers that the pages of each file use, and no
+  names of other layers.
+- Merge PDF keeps the settings of a PDF that is the only one with layers. For several, it
+  gives each layer the state it has in its own document, and joins the lists of layers,
+  exclusive groups, locks, and rules for the screen and for print.
+- Merge PDF refuses to combine several PDFs with layers if one of them has alternative
+  layer configurations. They cannot be kept, and Chrome can use one instead of the
+  default, so hidden content could become visible there. PDFs that take different kinds
+  of layers into account are refused as well.
+- Only entries that layer settings are made of are copied, never a private entry, or a
+  page or stream that a setting refers to by mistake. This also applies to deleting pages
+  in Organize Pages, where such PDFs could give an unreadable file in 1.6.0.
+
+For PDFs without layers, files from Split PDF and Merge PDF were identical to those of
+1.6.0 when the time and random values were fixed.
+
+The owner tested Split PDF, Merge PDF, and the parts they share with Organize Pages on a
+desktop computer and on a real Android phone in Chrome, and accepted them. The correction
+for layers and the final changes to the text of the site came later. The owner accepted
+the text separately.
+
+An independent review found nothing that prevents a release. It led to three corrections:
+dragging in WebKit could stop working in Merge PDF, unusual layer settings could make a
+new PDF unreadable, and typed Split ranges could be lost without a way back. An independent
+closure review confirmed all three. It found one minor side effect, listed below as
+SPLIT-004.
+
+Known limitations:
+
+- Not tested on an iPhone, in Safari itself, or with a screen reader. WebKit, the browser
+  engine of Safari, was tested on Windows. Large PDFs may need more memory than a phone
+  has.
+- Keeping a layer hidden is not redaction. Its content stays in the file, and anyone who
+  has the file can make it visible.
+- Split PDF and Merge PDF do not keep actions or scripts of the document, so a layer that
+  only they hide is shown. The page previews show it too.
+- PDF programs do not all follow layer settings in the same way. For example, Chrome shows
+  annotations on hidden layers, also in the original.
+- Merge PDF refuses alternative layer configurations also if they would change nothing. If
+  both PDFs that the message names have the same filename, it does not show which is which.
+- If the pages of a PDF cannot be shown, Split PDF has no undo. Choosing an interval of
+  several pages and then Custom Ranges fills in single pages instead of ranges. The new
+  files match what the field shows. The [feature backlog](FEATURE_BACKLOG.md) records this
+  as SPLIT-004.
+- If the part of the site that draws pages cannot be loaded, for example without a
+  connection, Split PDF and Merge PDF say that the pages of the PDF cannot be shown,
+  although nothing is wrong with the PDF.
+- For about a tenth of a second after returning to a tool, the control that magnifies a
+  page does nothing.
+- Splitting a PDF with thousands of pages into very many files can freeze the page for
+  several seconds.
+- The limitations of 1.6.0 about previews, dragging by touch, and turning an Android phone
+  also apply to Split PDF and Merge PDF. Those of 1.5.1 about both tools still apply,
+  apart from the one about hidden layers.
 
 ## 1.6.0
 
@@ -144,8 +218,8 @@ Known limitations:
   something that a removed page has as well.
 - As before, content on a layer that the original hides can become visible in files
   made with Split PDF, Delete Pages, Merge PDF, and Reorder Pages. Which layers are
-  hidden is a setting of the document, and these tools do not copy it. The feature
-  backlog records this as PDF-LAYERS-001.
+  hidden is a setting of the document, and these tools do not copy it. Version 1.7.0
+  corrects this (PDF-LAYERS-001).
 - Some PDFs are refused, as described above, although viewers can show them.
 - As before, files that Split PDF and Delete Pages make from a damaged or malformed
   PDF may not keep everything that the original shows, and the tools may not warn

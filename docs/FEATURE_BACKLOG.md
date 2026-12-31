@@ -24,18 +24,10 @@ Statuses:
 Allow users to describe a page order in Organize Pages with page and range syntax,
 such as `5-10,11-20,1-4`.
 
-### MP-001: Drag-and-Drop Merge Reordering
-
-**Status:** Planned for 1.7.0. Implemented on a local branch, together with first pages, Undo
-and Redo, removed PDFs that can be restored, and a view of all pages of a PDF.
-
-Allow selected Merge PDF files to be reordered by dragging while retaining
-keyboard-accessible controls.
-
 ### UX-001: Streamlined Export Flow
 
-**Status:** Candidate. On a local branch for 1.7.0, Organize Pages, Split PDF, and
-Merge PDF offer the same actions for a generated PDF.
+**Status:** Candidate. Since 1.7.0, every tool offers the same actions for a generated
+PDF.
 
 Make processing, success feedback, and download actions consistent across tools
 so users do not have to learn a different completion flow for each workflow.
@@ -72,24 +64,10 @@ of separate changes. The [UX design brief](UX_DESIGN_BRIEF.md) still applies.
 Make generated filenames predictable across workflows, avoid repeated
 operation suffixes, and handle long or awkward source names cleanly.
 
-### PDF-THUMB-001: Page Thumbnails in Other Tools
-
-**Status:** Planned for 1.7.0. Implemented for Split PDF and Merge PDF on a local branch.
-
-**Priority:** High
-
-Show the page thumbnails of Organize Pages in Split PDF and in future page-based
-tools. Keep documents local, give meaningful context for text-heavy pages, and
-remain usable on mobile. Later inspection, preview, and visual-editing features
-build on this.
-
-The [Organize Pages investigation](investigations/organize-pages.md) describes the
-current thumbnails.
-
 ### PDF-THUMB-002: Expanded Page Preview Viewer
 
-**Status:** Candidate. On a local branch for 1.7.0, every thumbnail can be shown
-large. Next, previous, and further zoom are not part of it.
+**Status:** Candidate. Since 1.7.0, every page can be magnified. Next, previous, and
+further zoom are not part of that.
 
 **Priority:** Medium
 
@@ -98,23 +76,10 @@ navigation and practical zoom controls. Reuse the viewer across page-based
 workflows so users can inspect page contents without opening an external PDF
 viewer.
 
-**Depends on:** PDF-THUMB-001
-
-### SPLIT-002: Visual Split Point Editor
-
-**Status:** Planned for 1.7.0. Implemented on a local branch.
-
-**Priority:** Medium-High
-
-Show pages in order and let users click or tap between previews to add or
-remove split points. Generate outputs from those boundaries so users do not
-have to calculate ranges manually.
-
-**Depends on:** PDF-THUMB-001; PDF-THUMB-002 may enhance the workflow.
-
 ### SPLIT-003: Thumbnail-Assisted Custom Ranges
 
-**Status:** Candidate
+**Status:** Candidate. Since 1.7.0, both stay in step, except for ranges that overlap or
+are not in page order.
 
 **Priority:** Low
 
@@ -122,43 +87,15 @@ Keep visual selections and Custom Ranges synchronized in both directions so
 users can switch between visual editing and precise range input without losing
 context.
 
-**Depends on:** PDF-THUMB-001
+### SPLIT-004: Shorter Ranges Without Page Previews
 
-### PDF-LAYERS-001: Keep Hidden Layers Hidden
+**Status:** Deferred. Found in the closure review of 1.7.0.
 
-**Status:** Planned for 1.7.0. Implemented on a local branch, waiting for an independent
-review.
-
-A PDF can contain layers that viewers hide, such as notes or alternative versions.
-Which layers are hidden is a setting of the document, not of its pages. Up to 1.6.0,
-Split PDF and Merge PDF do not copy these settings, so content on a hidden layer can
-become visible in the new file. Files made that way have to be made again from the
-originals.
-
-Now both keep them, in the same way as Organize Pages:
-
-- Split PDF copies the settings of the layers that the pages of each file use, and no
-  names of other layers.
-- Only entries that layer settings are made of are copied. Private entries and metadata
-  are not, nor is a page or a stream that a setting refers to by mistake. They could make
-  the file unreadable or bring along content of removed pages.
-- Merge PDF keeps the settings of a PDF that is the only one with layers. For several, it
-  gives each layer the state it has in its own document, and joins the lists of layers,
-  exclusive groups, locks, and rules for the screen and for print.
-- Merge PDF refuses to combine several PDFs with layers if one of them has alternative
-  layer configurations. They cannot be kept, and Chrome uses an alternative instead of
-  the default if its intent is explicitly "View", so hidden content could become visible
-  there. PDFs with different layer intents, the setting that says which layers count at
-  all, are refused as well. The message names the PDFs and says what to do.
-
-This is not redaction: hidden content stays in the file. Known limitations:
-
-- The refusal covers every alternative configuration, also those that would change
-  nothing. Joining alternatives of several PDFs is not planned without a real need.
-- Actions and scripts of a document are not kept, so a layer that only they hide is
-  shown. The page previews show it too.
-- Viewers differ. For example, Chrome shows annotations on hidden layers, also in the
-  original.
+If the pages of a PDF cannot be shown, choosing Split every 5 pages and then Custom Ranges
+fills in single pages, such as `1, 2, 3`, instead of `1-5, 6-10, 11-13`. The field then
+keeps the ranges that Split PDF filled in itself, as if they had been typed. The summary
+and the new files match the field, so no file is wrong. Keep only ranges that the user
+typed.
 
 ## New Local Capabilities
 

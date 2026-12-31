@@ -15,13 +15,13 @@ limits.
 ## Project Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org). The current
-version is `1.6.0`.
+version is `1.7.0`.
 
 ## Implemented Features
 
 - Organize Pages: reorder, rotate, and delete pages on thumbnails
-- Split PDF
-- Merge PDF
+- Split PDF: choose on the pages where each new file starts, or enter page ranges
+- Merge PDF: order PDFs by their first pages
 - Metadata Removal
 
 Files can be chosen before a tool and stay selected while moving between tools.

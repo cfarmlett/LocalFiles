@@ -21,24 +21,23 @@ Version `1.6.0` is public at [localfiles.org](https://localfiles.org).
   the dashboard, but the site still advertised it on 2026-12-29. Once the `NEL`
   response header is gone, update [PRIVACY.md](PRIVACY.md).
 
-## Next: Version 1.7.0, Visual Split and Visual Merge
+## Now: Release Version 1.7.0
 
-The owner decided to release both together, so that Split PDF and Merge PDF show
-pages in the same way as Organize Pages. Both are implemented on a local branch and
-are not released.
+Version `1.7.0` brings the page thumbnails of Organize Pages to Split PDF and Merge PDF,
+and keeps hidden layers hidden in both. It is prepared but not released. The
+[release history](docs/RELEASE_HISTORY.md) describes it.
 
-On 2026-12-30, the owner completed acceptance of Split PDF, Merge PDF, and the
-interface they share with Organize Pages, such as magnified pages and the actions for a
-generated PDF. It covered a desktop computer and a real Android phone. The correction of
-hidden layers below came after it.
+On 2026-12-30, the owner completed acceptance on a desktop computer and a real Android
+phone, and later accepted the final changes to the text of the site. An independent
+review found nothing that prevents a release. Its three corrections passed a closure
+review.
 
 Before the release:
 
-- Have the corrections that followed the independent review checked in a closure review:
-  dragging in WebKit, unexpected objects in layer settings, and typed Split ranges that
-  could not be brought back. The review of 2026-12-30 found nothing that prevents a
-  release.
 - Check a split and a merged PDF with layers in Adobe Acrobat.
+- Have CI pass on Linux. It now also runs tests in WebKit, for the first time there.
+- Check the Cloudflare preview of the release candidate.
+- Get the owner's authorization, because merging to `main` publishes the site.
 
 ## Next: Strengthen the Core PDF Toolkit
 
@@ -49,9 +48,9 @@ Before the release:
 
 ## Later: Extend Page Preview and Visual Editing
 
-Organize Pages introduced local page thumbnails in 1.6.0, and 1.7.0 is planned to
-bring them to Split and Merge. Build on them so users can inspect pages without an
-external PDF viewer. Treat previews as inspection infrastructure, not merely visual
+Organize Pages introduced local page thumbnails in 1.6.0, and 1.7.0 brings them to
+Split and Merge. Build on them so users can inspect pages without an external PDF
+viewer. Treat previews as inspection infrastructure, not merely visual
 polish.
 
 ## Later: Expand Local Workflows
