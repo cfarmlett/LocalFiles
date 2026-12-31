@@ -407,6 +407,7 @@ export function MergePdfPage({
           }
           fileCount={keptFiles.length}
           isMerging={isMerging}
+          isOpening={carried?.isOpening === true}
           onMerge={() => void mergeSelectedFiles()}
           onRedo={redo}
           onReset={resetTool}
