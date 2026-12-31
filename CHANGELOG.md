@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.7.0 - 2026-12-30
+## 1.7.0 - 2026-12-31
 
 Split PDF and Merge PDF now show the pages they work on, and keep hidden layers hidden.
 
@@ -23,9 +23,10 @@ Split PDF and Merge PDF now show the pages they work on, and keep hidden layers 
 the hidden content may be visible in the new file. Make such files again from the
 original PDFs.** Updating does not change files you already have.
 
-**If you switched from one PDF to another in Organize Pages in version 1.6.0, check that
-the new file was made from the right PDF.** In rare cases it may not have been, as
-described below.
+**If you chose another PDF, or added one in Merge PDF, before you created a file in version
+1.5.1 or 1.6.0, check that the file has the right pages.** In rare cases it may not,
+in any of the tools, as described below. The filename does not always show it. Versions
+before 1.5.1 were not checked.
 
 ### Added
 
@@ -66,15 +67,19 @@ described below.
   name of the previous one, which does not help if both PDFs have the same filename. If the
   PDFs had different numbers of pages, an error appeared instead, and the chosen PDF was
   not opened.
-- Organize Pages, Split PDF, and Remove Metadata no longer use the previous PDF if the
-  button that creates the file is pressed just after another PDF was chosen, before the
-  tool has taken it in. The gap is normally a few milliseconds. In 1.5.1 and 1.6.0, a file
-  made from the previous PDF could then appear under the name of the chosen one. This also
-  applied to Reorder Pages, Rotate Pages, and Delete Pages in 1.5.1. Versions before 1.5.1
-  were not checked.
-- In the same gap, no tool offers a file any more that it made before the choice of PDFs
-  changed. Merge PDF could briefly offer a merged PDF without the one that had just been
-  added.
+- No tool uses the previous choice of PDFs any more if the button that creates the file is
+  pressed just after the choice changed, before the tool has taken it in. The gap is
+  normally a few milliseconds. In 1.5.1 and 1.6.0, the new file could then be wrong, and it
+  stayed available:
+  - After another PDF was chosen, Split PDF, Remove Metadata, Organize Pages in 1.6.0, and
+    Reorder Pages, Rotate Pages, and Delete Pages in 1.5.1 could make the file from the
+    previous PDF. The page showed the name of the chosen PDF. The file itself was named
+    after the previous one, or `page-1.pdf` and so on in Split PDF.
+  - After a PDF was added, Merge PDF could make a merged PDF without it, although the page
+    counted it. Merged PDFs always have the same filename.
+  - Remove Metadata, and Reorder Pages, Rotate Pages, and Delete Pages in 1.5.1, could also
+    go on saying that they were reading the PDF until they were reset.
+- In the same gap, no tool offers a file any more that it made before the choice changed.
 - Deleting pages in Organize Pages no longer creates an unreadable PDF, or keeps data that
   does not belong there, if the layer settings of a PDF refer to unexpected things such
   as a page.
