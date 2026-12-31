@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.7.0
 
-Released on 2026-12-31, tagged `v1.7.0`.
+Released on 2026-12-31 from `a5386be`, tagged `v1.7.0`.
 
 Split PDF and Merge PDF show pages in the same way as Organize Pages:
 
@@ -124,7 +124,15 @@ layer could be switched on by itself, and the layers and their locks were right.
 The files of the Cloudflare preview were identical to those of a local build, with no added
 scripts. All tools requested only the site's own files there and stored nothing in the
 browser. The owner then accepted the preview. After that, a failed test in CI led to the
-corrections for replaced PDFs in all four tools, which that preview did not contain.
+corrections for replaced PDFs in all four tools, which that preview did not contain. The
+same checks passed for the final preview, and the owner accepted it for release.
+
+After the release, localfiles.org served files identical to the reviewed build, with no
+added scripts. All four tools created their files there in Chromium, Firefox, and WebKit.
+In Chromium and Firefox this was done with the network switched off once the tool had
+loaded and, except in Remove Metadata, pages were shown. The only requests were for the
+site's own files, and nothing was stored in the browser. The tests for replaced PDFs passed
+there in Chromium.
 
 Known limitations:
 
