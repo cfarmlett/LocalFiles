@@ -1,4 +1,5 @@
 import {
+  IncompatibleLayersError,
   PdfProcessingError,
   type PdfAdapter,
   type PdfDocumentMetadata,
@@ -159,6 +160,22 @@ export async function mergeFiles(
     bytes,
     filename: "localfiles-merged.pdf",
   };
+}
+
+/** Why there is no merged PDF. The files are those that were to be merged. */
+export function getMergeErrorMessage(
+  error: unknown,
+  files: readonly MergeFileItem[],
+): string {
+  if (error instanceof IncompatibleLayersError) {
+    const [first, second] = error.documentIndexes.map(
+      (index) => files[index].file.name,
+    );
+
+    return `We couldn't safely merge these PDFs, because “${first}” and “${second}” have layers with settings that can't be combined. Content that is hidden in one of them could become visible. No file was created. Remove one of the two to merge the others.`;
+  }
+
+  return getPdfErrorMessage(error);
 }
 
 export function getPdfErrorMessage(error: unknown): string {

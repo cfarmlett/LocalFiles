@@ -90,6 +90,19 @@ export function copyDocumentFeatures(
   return new FeatureCopier(source, output, pages).copyAll();
 }
 
+/**
+ * Copies only the settings of the layers that the copied pages use, for a document
+ * that gets nothing else of the source as a whole. Content on a layer is part of a
+ * page, but whether it is shown is not.
+ */
+export function copyLayerSettings(
+  source: PDFDocument,
+  output: PDFDocument,
+  pages: CopiedPages,
+): PDFObject | undefined {
+  return new FeatureCopier(source, output, pages).copyLayerSettings();
+}
+
 class FeatureCopier {
   private readonly context: PDFContext;
   private readonly catalog: PDFDict;
@@ -688,7 +701,7 @@ class FeatureCopier {
    * Which layers are hidden, for the layers that the copied pages use. Without
    * these settings, viewers would show content that the source hides.
    */
-  private copyLayerSettings(): PDFObject | undefined {
+  copyLayerSettings(): PDFObject | undefined {
     const settings = this.catalog.get(name("OCProperties"));
 
     if (settings === undefined || ![...this.layers].some(this.isKeptLayer)) {

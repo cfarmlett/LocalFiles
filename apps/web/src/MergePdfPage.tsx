@@ -19,6 +19,7 @@ import {
 import { ClearFilesButton } from "./ClearFilesButton";
 import {
   buildMergeFileItem,
+  getMergeErrorMessage,
   getPdfErrorMessage,
   mergeFiles,
   sortFilesByNaturalFilename,
@@ -231,7 +232,7 @@ export function MergePdfPage({
       }
     } catch (error) {
       if (mergeOperations.current.isCurrent(operationToken)) {
-        setProblem(getPdfErrorMessage(error));
+        setProblem(getMergeErrorMessage(error, keptFiles));
       }
     } finally {
       if (mergeOperations.current.isCurrent(operationToken)) {
