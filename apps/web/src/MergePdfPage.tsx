@@ -11,6 +11,7 @@ import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 import { createAsyncOperationTracker } from "./asyncOperationToken";
 import { getHistoryKey } from "./BarButton";
 import {
+  hasReplacedFiles,
   useCarriedFiles,
   type CarriedFiles,
   type FilesPickedHandler,
@@ -78,7 +79,7 @@ export function MergePdfPage({
   const [readingFiles, setReadingFiles] = useState<readonly File[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<readonly File[]>([]);
   const [isMerging, setIsMerging] = useState(false);
-  const [mergeResult, setMergeResult] = useState<MergeResult>();
+  const [heldResult, setMergeResult] = useState<MergeResult>();
   const inputRef = useRef<HTMLInputElement>(null);
   const fileOperations = useRef(createAsyncOperationTracker());
   const mergeOperations = useRef(createAsyncOperationTracker());
@@ -94,6 +95,9 @@ export function MergePdfPage({
     );
   }, [files, readingFiles, selectedFiles]);
 
+  const isReplaced = hasReplacedFiles(toolFiles, selectedFiles, carried);
+  const mergeResult = isReplaced ? undefined : heldResult;
+
   useCarriedFiles({
     carried,
     onFilesPicked,
@@ -105,6 +109,7 @@ export function MergePdfPage({
   // Files that are still being opened will be merged too, so it waits for them.
   const canMerge =
     keptFiles.length > 0 &&
+    !isReplaced &&
     !isReading &&
     !isMerging &&
     carried?.isOpening !== true;
