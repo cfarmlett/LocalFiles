@@ -47,6 +47,24 @@ to be made again from the originals.
   page or stream that a setting refers to by mistake. This also applies to deleting pages
   in Organize Pages, where such PDFs could give an unreadable file in 1.6.0.
 
+Organize Pages no longer creates a file from the wrong PDF. This fault came with 1.6.0. When
+the user returned to the tool and chose another PDF, the previous one could finish opening
+in the few milliseconds before the tool had taken in the choice:
+
+- If both had the same number of pages, the new file was made from the previous PDF, with
+  its pages and named after it, while the page showed the name and the pages of the chosen
+  one. If both PDFs had the same filename, nothing gave it away.
+- If the numbers differed, an error that named the previous PDF appeared, and the chosen one
+  was not opened. No file was created.
+
+This took a coincidence of milliseconds. In tests with fast automatic clicks and a slowed
+browser, about one switch in a hundred went wrong. Files were always processed locally, but
+a file made this way could hold the content of a PDF that the user did not mean to use.
+Files made in 1.6.0 after switching between PDFs are worth checking. Now the tool compares
+the very file that was opened with the one chosen last, not its name or number of pages.
+Split PDF and Merge PDF never took what they create from a preview, so they were not
+affected.
+
 For PDFs without layers, files from Split PDF and Merge PDF were identical to those of
 1.6.0 when the time and random values were fixed.
 
@@ -68,7 +86,8 @@ layer could be switched on by itself, and the layers and their locks were right.
 
 The files of the Cloudflare preview were identical to those of a local build, with no added
 scripts. All tools requested only the site's own files there and stored nothing in the
-browser. The owner then accepted the preview for release.
+browser. The owner then accepted the preview. After that, a failed test in CI led to the
+correction of the wrong PDF in Organize Pages, which that preview did not contain.
 
 Known limitations:
 
@@ -96,10 +115,6 @@ Known limitations:
 - On a narrow screen with a font much wider than those of phones, the bar at the bottom of
   Merge PDF can cover the lower edge of the form that moves a PDF to a position. Scrolling
   uncovers it.
-- Very rarely, choosing a different PDF in Organize Pages at the moment the previous one is
-  being opened again shows an error that names the previous PDF, and the new one is not
-  opened. No file is created. Choosing another PDF first and then this one should open it.
-  This was seen once in a test, and 1.6.0 opens files in the same way.
 - For about a tenth of a second after returning to a tool, the control that magnifies a
   page does nothing.
 - Splitting a PDF with thousands of pages into very many files can freeze the page for
@@ -147,6 +162,8 @@ site's own files, and nothing was stored in the browser.
 
 Known limitations:
 
+- Found after the release and corrected in 1.7.0: in rare cases, the new PDF is made from
+  the previous PDF if another one is chosen just as the previous one is opened again.
 - Organize Pages was not tested on an iPhone, in Safari itself, or with a screen reader.
   Large PDFs may need more memory than a phone has.
 - On an Android phone, after turning it from landscape back to portrait, the page
