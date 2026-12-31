@@ -587,9 +587,9 @@ test("removed PDFs stay selected for all tools", async ({ page }) => {
   await expectOrder(page, "acB");
 
   // New files join the end, and what was removed stays so.
+  // Not the field of the home page, which can still be there for a moment.
   await page
-    .locator("input[type=file]:visible, .carried-files input[type=file]")
-    .first()
+    .locator(".carried-files input[type=file]")
     .setInputFiles(letters.slice(3, 4));
   await expectOrder(page, "acBd");
   expect(await readWidths(await merge(page))).toEqual(widthsOf("acd"));
