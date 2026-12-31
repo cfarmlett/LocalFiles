@@ -13,8 +13,12 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
-Corrections planned for 1.7.1, found in independent reviews of 1.7.0 and of a first set of
-corrections. They are not released.
+No changes yet.
+
+## 1.7.1
+
+Corrects defects that could leave content of removed pages, or removed metadata, in new files,
+or make hidden layers visible, and some smaller ones. Independent reviews found them.
 
 **Files that you already made are not corrected. If one of these cases matters to you,
 make the file again from the original PDF after the update:**
@@ -31,12 +35,12 @@ Consider also who else has the old file.
 
 ### Security and Privacy
 
-- Split PDF and Organize Pages no longer keep content of a page that was left out because
-  its name appears in a text, a comment, or picture data on a page that was kept. They now
-  read the content of pages by the rules of PDF. If they cannot tell what a kept page uses, or
-  if PDF viewers are known to read it in different ways, and a page that is left out uses the
-  same, they create no file. This was tested with many kinds of PDFs, but is not a guarantee for
-  every PDF.
+- Split PDF and Organize Pages no longer keep content of a page that was left out because its
+  name appears in a text, a comment, or picture data on a page that was kept. They now read the
+  content of pages by the rules of PDF. If it is not clear whether the kept pages use something
+  that a page that is left out uses as well, they create no file. If at least one kept page
+  certainly uses it, it stays. This was tested with many kinds of PDFs, but is not a guarantee
+  for every PDF.
 - All tools keep a layer hidden if the PDF writes internal names or settings of its layers
   with lower-case character codes, such as `/#4fFF` for `/OFF`.
 - Remove Metadata also removes values that the PDF stores as separate objects, unless
@@ -50,9 +54,10 @@ Consider also who else has the old file.
 
 - Pictures and other content no longer disappear from new files if their names are written
   with lower-case character codes.
-- A PDF with an invalid date no longer makes the whole page go blank in Remove Metadata,
-  which lost the other files and results. A PDF whose date or title is not even text can
-  now be opened in every tool, not only in Organize Pages. Remove Metadata says which fields it cannot read, and still removes them.
+- A PDF with an invalid date no longer makes the whole page go blank in Remove Metadata, which
+  lost the other files and results. A PDF whose date or title is not even text can now be
+  opened in every tool, not only in Organize Pages. Remove Metadata says which fields it cannot
+  read, and still removes them.
 - Remove Metadata shows a date that does not exist, such as February 30, as one that cannot be
   read. Chrome showed another date.
 - Merge PDF no longer offers the previous merged PDF while more PDFs are being opened, and
@@ -62,11 +67,19 @@ Consider also who else has the old file.
 
 - `PRIVACY.md` is more precise about what Clear files, Remove Metadata, and leaving out
   pages do not do.
-- More PDFs are refused when pages are left out, because PDF viewers read their content in
-  different ways or it is damaged. This only happens if a kept page might use the same picture,
-  drawing, or pattern as a page that is left out. Some of these PDFs are valid, for example, if
-  such a page also has a photo written directly into its content, or selects a pattern in an
-  unusual way. The release history lists the cases.
+- More PDFs are refused when pages are left out, because it is not certain what their pages
+  use. This only happens if a kept page might use the same picture, drawing, or pattern as a
+  page that is left out, and no kept page certainly uses it. Some of these PDFs are valid, for
+  example, if such a page also has a photo written directly into its content, or selects a
+  pattern in an unusual way. The release history lists the cases.
+
+### Known Limitations
+
+- A damaged PDF may display less content in the preview than in other PDF viewers. Content
+  referenced by pages you keep can remain in the exported file even when the preview stops
+  displaying it.
+- This is not redaction or sanitization. What a kept page refers to stays in the new file,
+  even if it cannot be seen. The release history lists all known limitations.
 
 ## 1.7.0 - 2026-12-31
 
