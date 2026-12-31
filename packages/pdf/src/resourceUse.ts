@@ -14,6 +14,8 @@ import {
   type PDFPageLeaf,
 } from "pdf-lib";
 
+import { findNamedUses, type NamingOperator } from "./contentStream";
+
 /** What a page uses from lists of resources: its own and those of its drawings. */
 export type ResourceUse = Readonly<{
   /** The entries that it uses, or might use, by list. */
@@ -30,8 +32,9 @@ export type ResourceUse = Readonly<{
 /** The name of a resource, such as a picture or a font, and its kind. */
 type ResourceName = Readonly<{
   category: PDFName;
-  /** All ways in which the name can be written in a list. */
-  keys: ReadonlySet<PDFName>;
+  key: PDFName;
+  /** Whether all viewers take it as a use of the resource. */
+  isCertain: boolean;
 }>;
 
 /** What a list of resources has under a name. */
@@ -53,35 +56,21 @@ type Drawing = PDFDict | Content;
 const name = (text: string) => PDFName.of(text);
 
 /** The kind of resource that each operator in a content stream takes by name. */
-const operatorCategories = new Map(
-  Object.entries({
-    BDC: "Properties",
-    DP: "Properties",
-    Do: "XObject",
-    SCN: "Pattern",
-    Tf: "Font",
-    gs: "ExtGState",
-    scn: "Pattern",
-    sh: "Shading",
-  }).map(([operator, category]) => [operator, name(category)]),
-);
+const operatorCategories: Readonly<Record<NamingOperator, PDFName>> = {
+  BDC: name("Properties"),
+  DP: name("Properties"),
+  Do: name("XObject"),
+  SCN: name("Pattern"),
+  Tf: name("Font"),
+  gs: name("ExtGState"),
+  scn: name("Pattern"),
+  sh: name("Shading"),
+};
 /** The kinds of resources that can hold text or pictures. */
 export const contentCategories: ReadonlySet<PDFName> = new Set(
-  operatorCategories.values(),
+  Object.values(operatorCategories),
 );
 const layerTypes = new Set<PDFObject | undefined>(["OCG", "OCMD"].map(name));
-
-const nameCharacter = String.raw`[^\0\t\n\f\r ()<>[\]{}/%]`;
-/**
- * A name and the operator that takes it. Between them there may be spaces,
- * comments, and the size of a font.
- */
-const usedName = new RegExp(
-  String.raw`/(${nameCharacter}+)(?!${nameCharacter})` +
-    String.raw`(?:[\0\t\n\f\r ]|%[^\n\r]*(?![^\n\r])|[\d.+-])*` +
-    `(${[...operatorCategories.keys()].join("|")})`,
-  "g",
-);
 
 /** Finds out which resources the pages of a document use, and remembers it. */
 export class ResourceUseReader {
@@ -121,7 +110,13 @@ export class ResourceUseReader {
     content: PDFObject | undefined,
   ): readonly ResourceName[] | undefined {
     if (!this.names.has(owner)) {
-      this.names.set(owner, findNames(getStreams(this.context, content)));
+      const streams = getStreams(this.context, content);
+      // A page's content can be in parts that belong together, even in the middle
+      // of a command. The characters of a font are each drawn on their own.
+      const isFont = toDict(this.context, content) !== undefined;
+      const contents = isFont ? streams.map((stream) => [stream]) : [streams];
+
+      this.names.set(owner, findNames(contents));
     }
 
     return this.names.get(owner);
@@ -272,7 +267,10 @@ class ResourceTrace implements ResourceUse {
     possibleLists: ReadonlySet<PDFDict>,
   ): void {
     for (const item of names ?? []) {
-      if (this.findEntries(item, ownList, [...outerLists]).length === 0) {
+      if (
+        !item.isCertain ||
+        this.findEntries(item, ownList, [...outerLists]).length === 0
+      ) {
         continue;
       }
 
@@ -318,21 +316,17 @@ class ResourceTrace implements ResourceUse {
    * the lists around the drawing. They differ in which, so all of those count.
    */
   private findEntries(
-    { category, keys }: ResourceName,
+    { category, key }: ResourceName,
     ownList: PDFDict | undefined,
     outerLists: readonly PDFDict[],
   ): ResourceEntry[] {
     const findIn = (list: PDFDict): ResourceEntry[] => {
-      const resources = toDict(this.context, list.get(category));
+      const resource = toDict(this.context, list.get(category))?.get(key);
 
-      return (
-        [...keys]
-          .map((key) => resources?.get(key))
-          .filter((resource) => resource !== undefined)
-          // An entry without a value counts as missing.
-          .filter((resource) => !isNull(this.context.lookup(resource)))
-          .map((resource) => ({ category, list, resource }))
-      );
+      // An entry without a value counts as missing.
+      return resource === undefined || isNull(this.context.lookup(resource))
+        ? []
+        : [{ category, list, resource }];
     };
     const ownEntries = ownList === undefined ? [] : findIn(ownList);
 
@@ -516,36 +510,40 @@ function getStreams(
   return items.map((item) => context.lookup(item)).filter(isContent);
 }
 
-/** The names that content uses, or `undefined` if some of it is unreadable. */
+/**
+ * The names that some contents use, each made of one or more streams, or `undefined`
+ * if it cannot be told for one of them.
+ */
 function findNames(
-  streams: readonly Content[],
+  contents: readonly (readonly Content[])[],
 ): readonly ResourceName[] | undefined {
-  const contents = streams.map(decodeContent);
-
-  if (contents.includes(undefined)) {
-    return undefined;
-  }
-
   const names = new Map<string, ResourceName>();
 
-  // A name and its operator may be in different parts of a page's content.
-  for (const [, text, operator] of contents.join("\n").matchAll(usedName)) {
-    const category = operatorCategories.get(operator);
+  for (const streams of contents) {
+    const parts = streams.map(decodeContent);
+    const uses = parts.includes(undefined)
+      ? undefined
+      : findNamedUses(parts.join("\n"));
 
-    if (category !== undefined) {
-      // pdf-lib does not recognize characters written in lower case, as in "#6a".
-      const normalized = text.replace(/#[\da-f]{2}/gi, (code) =>
-        code.toUpperCase(),
-      );
+    if (uses === undefined || uses.some(isMalformed)) {
+      return undefined;
+    }
 
-      names.set(`${category.asString()}/${text}`, {
-        category,
-        keys: new Set([name(text), name(normalized)]),
+    for (const { isCertain, name: text, operator } of uses) {
+      names.set(`${operator} ${isCertain} ${text}`, {
+        category: operatorCategories[operator],
+        isCertain,
+        key: name(text),
       });
     }
   }
 
   return [...names.values()];
+}
+
+/** Viewers differ in how they read a "#" in a name that no code follows. */
+function isMalformed({ name }: Readonly<{ name: string }>): boolean {
+  return /#(?![\da-f]{2})/i.test(name);
 }
 
 function decodeContent(stream: Content): string | undefined {
