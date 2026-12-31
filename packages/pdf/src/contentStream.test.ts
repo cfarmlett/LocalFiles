@@ -61,7 +61,11 @@ describe("findNamedUses", () => {
     ["/A /B Do", ["/A Do?", "/B Do?"]],
     ["/A 5 Do /B Do", ["/A Do?", "/B Do"]],
     ["/A foo /B Do", ["/B Do"]],
+    ["(a) /A Do", ["/A Do?"]],
     ["/A 1e3 Tf", ["/A Tf?"]],
+    // MuPDF takes the first name, and other viewers the last one.
+    ["/A Do /B --5 /C Do /D Do", ["/A Do", "/B Do?", "/C Do?", "/D Do?"]],
+    ["/A Do 1w /B Do", ["/A Do", "/B Do?"]],
     // Poppler stops at an operator that lacks an operand, and PDF.js at 34 of them.
     ["/A Do g /B Do", ["/A Do", "/B Do?"]],
     ["/A Do 0 0 0 rg 1 Do /B Do", ["/A Do", "/B Do"]],
@@ -82,6 +86,12 @@ describe("findNamedUses", () => {
     "{ /A Do }",
     "\x80\x81",
     "-\n-5 g",
+    "/A Do -+5",
+    "/A Do q-+5",
+    "/A Do 0.0.5 g",
+    // PDFium takes these as names.
+    "(A) Do",
+    "<41> 9 Tf",
     "EI",
   ])("does not guess what this means: %j", (content) => {
     expect(describeUses(`/A Do ${content}`)).toBeUndefined();

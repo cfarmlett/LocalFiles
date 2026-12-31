@@ -62,10 +62,12 @@ const regularText = new RegExp(`[^${space}${delimiter}]*`, "y");
 /** In text, only these matter: a character after a backslash, and parentheses. */
 const textPart = /\\[^]|[()]/g;
 const number = /^[-+]?(\d+\.?\d*|\.\d+)$/;
-/** Some software writes numbers that viewers read in different ways, or not at all. */
-const invalidNumber = /^[-+.\d][-+.\deE]*$/;
-/** PDF.js can fail to show the page because of this. */
-const signWithoutNumber = /^[-+.]+(?:[^-+.\d]|$)/;
+/**
+ * Some software writes numbers such as "--5", "5-3", or "1e-5", which viewers read in
+ * different ways, or not at all.
+ */
+const invalidNumber =
+  /^(?:--?|\+)?(?:\d[-\d]*\.?[-\d]*|\.\d[-\d]*)(?:e[-+]?\d+)?$/i;
 
 /** Content that cannot be divided into commands in a way all viewers agree on. */
 class UnreadableContentError extends Error {}
@@ -316,8 +318,6 @@ class ContentReader {
   private readWord(word: string): void {
     if (number.test(word) || ["true", "false", "null"].includes(word)) {
       this.addOperand(word);
-    } else if (signWithoutNumber.test(word)) {
-      throw new UnreadableContentError();
     } else if (this.openings.length > 0) {
       if (!invalidNumber.test(word)) {
         throw new UnreadableContentError();
@@ -329,6 +329,10 @@ class ContentReader {
       this.isInImage = true;
     } else if (operators.has(word)) {
       this.readOperator(word);
+    } else if (invalidNumber.test(word)) {
+      // For some viewers it is an operand, and for others an unknown word.
+      this.isDoubtful = true;
+      this.addOperand(word);
     } else {
       this.readUnknownWord(word);
     }
@@ -339,6 +343,14 @@ class ContentReader {
     this.isDoubtful ||= this.operands.length < (operandCounts.get(word) ?? 0);
 
     const operator = namingOperators.find((item) => item === word);
+
+    // PDFium takes a text as the name.
+    if (
+      operator !== undefined &&
+      this.operands.slice(operator === "Tf" ? 0 : -1).some(isText)
+    ) {
+      throw new UnreadableContentError();
+    }
 
     if (
       operator !== undefined &&
@@ -365,11 +377,14 @@ class ContentReader {
    * operator, as in "DoQ".
    */
   private readUnknownWord(word: string): void {
-    // Part of an inline image, or not a command at all.
-    if (/BI|ID|EI|[^!-~]/.test(word)) {
+    // Part of an inline image, not a command at all, or what could be a number without
+    // digits, at which PDF.js can stop.
+    if (/BI|ID|EI|[^!-~]|[-+.]/.test(word)) {
       throw new UnreadableContentError();
     }
 
+    // Some viewers divide "5g" into a number and an operator.
+    this.isDoubtful ||= /^\d/.test(word);
     this.keepOperands();
     namingOperators
       .filter((operator) => word.includes(operator))
@@ -486,6 +501,10 @@ class ContentReader {
 
 function isName(operand: Operand): boolean {
   return operand.startsWith("/");
+}
+
+function isText(operand: Operand): boolean {
+  return /^(?:\(|<(?!<))/.test(operand);
 }
 
 /** If not, viewers differ in which of the operands they take, or whether they do. */
