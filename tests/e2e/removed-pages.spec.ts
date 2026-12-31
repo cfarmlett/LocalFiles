@@ -4,9 +4,13 @@ import { readFile } from "node:fs/promises";
 /**
  * Three pages that link to each other and share one list of pictures. The text
  * and picture of each page are marked with its number and are not compressed.
- * The content of page 1 can be given an encoding that it does not have.
+ * The content of page 1 can be given an encoding that it does not have, and streams
+ * in front of what it shows.
  */
-function makeLinkedPdf(firstPageEncoding = ""): Buffer {
+function makeLinkedPdf(
+  firstPageEncoding = "",
+  firstPageStart: readonly string[] = [],
+): Buffer {
   const stream = (dictionary: string, content: string) =>
     `<< ${dictionary} /Length ${content.length} >>\nstream\n${content}\nendstream`;
   const objects = [
@@ -17,7 +21,12 @@ function makeLinkedPdf(firstPageEncoding = ""): Buffer {
         /XObject << /Im1 11 0 R /Im2 12 0 R /Im3 13 0 R >> >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ...[1, 2, 3].map(
-      (page) => `<< /Type /Page /Parent 2 0 R /Contents ${7 + page} 0 R
+      (page) => `<< /Type /Page /Parent 2 0 R /Contents [${(page === 1
+        ? firstPageStart
+        : []
+      )
+        .map((_, index) => `${14 + index} 0 R `)
+        .join("")}${7 + page} 0 R]
         /Annots [<< /Type /Annot /Subtype /Link /Rect [20 20 80 40]
           /Dest [${5 + (page % 3)} 0 R /Fit] >>] >>`,
     ),
@@ -34,6 +43,7 @@ function makeLinkedPdf(firstPageEncoding = ""): Buffer {
         `picture-${page}`,
       ),
     ),
+    ...firstPageStart.map((content) => stream("", content)),
   ];
   const offsets: number[] = [];
   let body = "%PDF-1.4\n";
@@ -268,3 +278,92 @@ test("Split PDF gives no files or ZIP if one of them might hold other pages", as
   await expect(results).toHaveCount(0);
   await expect(splitPdf).toBeEnabled();
 });
+
+/** What page 1 starts with. It never needs the picture of page 2. */
+const starts = [
+  {
+    isClear: true,
+    label: "an image as text that seems to end early",
+    start: [
+      "q BI /W 20 /H 1 /BPC 8 /CS /G /F /A85 ID AAAEI/Im2 Do BI /W 1 /H 1 ID AAAA~>\nEI Q",
+    ],
+  },
+  {
+    isClear: true,
+    label: "a comment that ends with its stream",
+    start: ["% /Im2 Do\n"],
+  },
+  {
+    isClear: false,
+    label: "an image that seems to end early",
+    start: [
+      "q BI /W 45 /H 1 /BPC 8 /CS /G ID a EI /Im2 Do BI /W 1 /H 1 /BPC 8 /CS /G ID bc\nEI Q",
+    ],
+  },
+  {
+    isClear: false,
+    label: "a comment that some viewers go on with in the next stream",
+    start: ["% page", "(a\n/Im2 Do % ) pop\n"],
+  },
+];
+
+for (const { isClear, label, start } of starts) {
+  test(`a page with ${label} ${
+    isClear ? "takes nothing of others with it" : "gives no file"
+  }`, async ({ page }) => {
+    const source = {
+      buffer: makeLinkedPdf("", start),
+      mimeType: "application/pdf",
+      name: "start.pdf",
+    };
+    const split = page.locator("#split");
+    const organize = page.locator("#organize");
+
+    await page.goto("/#split");
+    await split.locator("#split-file-input").setInputFiles(source);
+    await split.getByRole("radio", { name: "Split every 1 page" }).check();
+    await split.getByRole("button", { exact: true, name: "Split PDF" }).click();
+
+    if (isClear) {
+      const zip = await download(page, () =>
+        split.getByRole("button", { name: "Download ZIP" }).click(),
+      );
+
+      expect(Object.values(readZip(zip.bytes)).map(findContent)).toEqual([
+        ["picture-1", "text-1"],
+        ["picture-2", "text-2"],
+        ["picture-3", "text-3"],
+      ]);
+    } else {
+      await expect(split.getByRole("alert")).toContainText(
+        "No output files were created.",
+      );
+      await expect(split.getByRole("link", { name: /PDF:/ })).toHaveCount(0);
+      await expect(split.getByRole("button", { name: /ZIP/ })).toHaveCount(0);
+    }
+
+    await page.goto("/");
+    await page.goto("/#organize");
+    await organize.locator("#organize-file-input").setInputFiles(source);
+    await changePage(organize, 2, "Delete page 2");
+    await organize.getByRole("button", { name: /^Create PDF/ }).click();
+
+    const link = organize.getByRole("link", { name: "Download PDF" });
+
+    if (isClear) {
+      const { bytes } = await download(page, () => link.click());
+
+      expect(findContent(bytes)).toEqual([
+        "picture-1",
+        "picture-3",
+        "text-1",
+        "text-3",
+      ]);
+    } else {
+      await expect(organize.getByRole("alert")).toContainText(
+        "No output file was created.",
+      );
+      await expect(link).toHaveCount(0);
+    }
+  });
+}

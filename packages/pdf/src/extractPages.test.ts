@@ -52,6 +52,18 @@ async function splitPages(objects: PdfObjects): Promise<readonly Uint8Array[]> {
   });
 }
 
+/** The first page has its content in several streams. All pages share one list. */
+function inParts(content: string, ...parts: readonly string[]): PdfObjects {
+  const refs = parts.map((_, index) => `${24 + index} 0 R`).join(" ");
+
+  return sharedResources([content, "/Im2 Do", "/Im3 Do"], "", {
+    11: `<< /Type /Page /Parent 2 0 R /Resources 4 0 R /Contents [21 0 R ${refs}] >>`,
+    ...Object.fromEntries(
+      parts.map((part, index) => [24 + index, ["", part]] as const),
+    ),
+  });
+}
+
 function getAnnotations(pdf: PDFDocument, pageIndex: number): PDFDict[] {
   const annotations = pdf.getPage(pageIndex).node.Annots();
 
@@ -680,6 +692,10 @@ describe("resources shared below the pages", () => {
     ["a comment that ends with a carriage return", "% /Im2 Do\r"],
     ["a list of properties", "/Span << /A /Im2 /B (/Im2 Do) >> BDC EMC"],
     ["an inline image", "BI /W 8 /H 1 /BPC 8 /CS /G ID /Im2 Do \nEI"],
+    [
+      "an inline image, as text with what looks like its end and another image",
+      "BI /W 20 /H 1 /BPC 8 /CS /G /F /A85 ID AAAEI/Im2 Do BI /W 1 /H 1 ID AAAA~>\nEI",
+    ],
   ])("are left out if only %s looks like their use", async (_, content) => {
     const objects = sharedResources([
       `BT /F1 9 Tf ${content} ET /Im1 Do`,
@@ -720,16 +736,32 @@ describe("resources shared below the pages", () => {
     expect(readRawContent(outputs[0])).toContain("/C1");
   });
 
-  it("are found when a page's content is in parts", async () => {
-    const [first] = await splitPages(
-      sharedResources(["q /Im1", "/Im2 Do", "/Im3 Do"], "", {
-        11: `<< /Type /Page /Parent 2 0 R /Resources 4 0 R
-                /Contents [21 0 R 24 0 R] >>`,
-        24: ["", "Do Q"],
-      }),
-    );
+  it.each([
+    ["within a command", ["q /Im1", "Do Q"]],
+    ["within a list", ["/Im1 Do [(a)", "(b)] TJ"]],
+    ["within text", ["(C/Im2 ", "Do) Tj /Im1 Do"]],
+    ["without spaces between them", ["q", "/Im1 Do", "Q q", "Q"]],
+    ["with a comment that ends", ["% /Im2 Do", "\n/Im1 Do"]],
+  ])(
+    "are found when a page's content is in parts, %s",
+    async (_, [content, ...parts]) => {
+      const objects = inParts(content, ...parts);
+      const [first] = await splitPages(objects);
+
+      expect(findPagesWithContent(first)).toEqual([1]);
+      expect(findPagesWithContent(await deletePage(objects, 2))).toEqual([
+        1, 3,
+      ]);
+    },
+  );
+
+  it("are kept where only some viewers go on with a comment", async () => {
+    // PDF.js takes the use as part of the text. The others show the picture.
+    const objects = inParts("% page", "(a\n/Im1 Do % ) Tj");
+    const [first] = await splitPages(objects);
 
     expect(findPagesWithContent(first)).toEqual([1]);
+    expect(findPagesWithContent(await deletePage(objects, 2))).toEqual([1, 3]);
   });
 });
 
@@ -1164,6 +1196,12 @@ const unclearContent: Record<string, string> = {
   "too many names": "/Im2 /Im1 Do",
   "an inline image that seems to end twice":
     "BI /W 14 /H 1 /BPC 8 /CS /G ID a EI /Im2 Do b EI",
+  "an inline image that seems to contain another":
+    "BI /W 45 /H 1 /BPC 8 /CS /G ID a EI /Im2 Do BI /W 1 /H 1 /BPC 8 /CS /G ID bc\nEI /Im1 Do",
+  "an inline image that is not as large as it should be":
+    "BI /W 99 /H 1 /BPC 8 /CS /G ID a\nEI /Im2 Do",
+  "a photo as an inline image":
+    "BI /W 1 /H 1 /BPC 8 /CS /G /F /DCT ID a\nEI /Im2 Do",
   "an inline image without a size": "BI /BPC 8 /CS /G ID /Im2 Do EI",
   "text without an end": "(a /Im2 Do",
   "brackets that do not match": "[(a) /Im2 Do",
@@ -1198,6 +1236,43 @@ describe("pages that cannot be separated safely", () => {
       ]);
     });
   }
+
+  it.each([
+    ["shows a picture in PDF.js only", ["% page", " /Im2 Do\n/Im1 Do"]],
+    [
+      "shows a picture except in PDF.js",
+      ["% a", "(b\n/Im2 Do % ) Tj\n/Im1 Do"],
+    ],
+    ["escapes a parenthesis in Poppler only", ["(a\\", ") /Im2 Do (b) Tj"]],
+    [
+      "has an inline image",
+      ["BI /W 9 /H 1 /BPC 8 /CS /G ID a", "/Im2 Do\nEI /Im1 Do"],
+    ],
+  ])(
+    "are refused when the content of a kept page is in parts and %s",
+    async (_, [content, ...parts]) => {
+      const objects = inParts(content, ...parts);
+
+      await expect(splitPages(objects)).rejects.toMatchObject(refusal);
+      await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+    },
+  );
+
+  it("are refused when a form on a kept page has an unclear image", async () => {
+    const objects = sharedResources(
+      ["/Fm1 Do", "/Im2 Do", "/Im3 Do"],
+      "/Fm1 91 0 R",
+      {
+        91: form(
+          unclearContent["an inline image that seems to contain another"],
+          "/Resources 4 0 R",
+        ),
+      },
+    );
+
+    await expect(splitPages(objects)).rejects.toMatchObject(refusal);
+    await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+  });
 
   it("are refused when a kept page cannot be read", async () => {
     for (const encoding of unreadable) {

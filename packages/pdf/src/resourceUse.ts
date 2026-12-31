@@ -23,8 +23,8 @@ export type ResourceUse = Readonly<{
   /** The objects that hold the text and pictures it uses. */
   content: ReadonlySet<PDFObject>;
   /**
-   * Those that it only might use, because some of it is unreadable or a name can
-   * stand for several of them.
+   * Those that it only might use, because some of it is unreadable, viewers differ in
+   * how they read it, or a name can stand for several of them.
    */
   uncertainContent: ReadonlySet<PDFObject>;
 }>;
@@ -521,9 +521,9 @@ function findNames(
 
   for (const streams of contents) {
     const parts = streams.map(decodeContent);
-    const uses = parts.includes(undefined)
-      ? undefined
-      : findNamedUses(parts.join("\n"));
+    const uses = parts.every((part) => part !== undefined)
+      ? findNamedUses(parts)
+      : undefined;
 
     if (uses === undefined || uses.some(isMalformed)) {
       return undefined;
@@ -541,9 +541,12 @@ function findNames(
   return [...names.values()];
 }
 
-/** Viewers differ in how they read a "#" in a name that no code follows. */
+/**
+ * Viewers differ in how they read a "#" in a name that no code follows. For PDFium, the
+ * bytes 80 and FF end a name.
+ */
 function isMalformed({ name }: Readonly<{ name: string }>): boolean {
-  return /#(?![\da-f]{2})/i.test(name);
+  return /#(?![\da-f]{2})|[\x80\xff]/i.test(name);
 }
 
 function decodeContent(stream: Content): string | undefined {
