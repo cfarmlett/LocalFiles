@@ -92,8 +92,8 @@ Known limitations:
   uncovers it.
 - Very rarely, choosing a different PDF in Organize Pages at the moment the previous one is
   being opened again shows an error that names the previous PDF, and the new one is not
-  opened. Choosing it again helps, and no file is created. This was seen once in a test, and
-  1.6.0 opens files in the same way.
+  opened. No file is created. Choosing another PDF first and then this one should open it.
+  This was seen once in a test, and 1.6.0 opens files in the same way.
 - For about a tenth of a second after returning to a tool, the control that magnifies a
   page does nothing.
 - Splitting a PDF with thousands of pages into very many files can freeze the page for
