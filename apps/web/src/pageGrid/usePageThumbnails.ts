@@ -24,8 +24,16 @@ export function usePageThumbnails({
   openPreview,
 }: UsePageThumbnailsOptions): ThumbnailStore | undefined {
   const [thumbnails, setThumbnails] = useState<ThumbnailStore>();
-  const accept = useEffectEvent(onOpened);
-  const fail = useEffectEvent(onFailed);
+  // Another file can be chosen a moment before the opening of this one is cancelled.
+  const accept = useEffectEvent(
+    (opened: File, preview: PdfPreview) =>
+      opened === file && onOpened(opened, preview),
+  );
+  const fail = useEffectEvent((failed: File, error: unknown) => {
+    if (failed === file) {
+      onFailed(failed, error);
+    }
+  });
 
   useEffect(() => {
     if (file === undefined || !isOpen) {
