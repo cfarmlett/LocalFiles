@@ -1,4 +1,8 @@
-import { type PdfAdapter, type PdfDocumentMetadata } from "@localfiles/pdf";
+import type {
+  PdfAdapter,
+  PdfDocumentMetadata,
+  PdfInfoField,
+} from "@localfiles/pdf";
 
 import { getPdfErrorMessage, validatePdfFile } from "./mergeWorkflow";
 
@@ -41,19 +45,35 @@ export async function buildMetadataRemovalFileItem(
   };
 }
 
+const metadataFields: readonly Readonly<{
+  field: PdfInfoField;
+  label: string;
+}>[] = [
+  { field: "title", label: "Title" },
+  { field: "author", label: "Author" },
+  { field: "subject", label: "Subject" },
+  { field: "keywords", label: "Keywords" },
+  { field: "creator", label: "Creator" },
+  { field: "producer", label: "Producer" },
+  { field: "createdAt", label: "Creation Date" },
+  { field: "modifiedAt", label: "Modification Date" },
+];
+
 export function getMetadataDisplayFields(
   metadata: PdfDocumentMetadata,
 ): MetadataDisplayField[] {
-  return [
-    textField("Title", metadata.title),
-    textField("Author", metadata.author),
-    textField("Subject", metadata.subject),
-    textField("Keywords", metadata.keywords),
-    textField("Creator", metadata.creator),
-    textField("Producer", metadata.producer),
-    dateField("Creation Date", metadata.createdAt),
-    dateField("Modification Date", metadata.modifiedAt),
-  ].filter((field): field is MetadataDisplayField => field !== undefined);
+  return metadataFields.flatMap(({ field, label }) => {
+    if (metadata.unreadableFields?.includes(field)) {
+      return [{ label, value: "In the PDF, but cannot be read" }];
+    }
+
+    const value = metadata[field];
+    const text = value instanceof Date ? value.toISOString() : value;
+
+    return text === undefined || text.trim() === ""
+      ? []
+      : [{ label, value: text }];
+  });
 }
 
 export async function removeMetadataFromFile(
@@ -107,32 +127,4 @@ export function getMetadataRemovalErrorMessage(error: unknown): string {
   }
 
   return message;
-}
-
-function textField(
-  label: string,
-  value: string | undefined,
-): MetadataDisplayField | undefined {
-  if (value === undefined || value.trim() === "") {
-    return undefined;
-  }
-
-  return {
-    label,
-    value,
-  };
-}
-
-function dateField(
-  label: string,
-  value: Date | undefined,
-): MetadataDisplayField | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  return {
-    label,
-    value: value.toISOString(),
-  };
 }

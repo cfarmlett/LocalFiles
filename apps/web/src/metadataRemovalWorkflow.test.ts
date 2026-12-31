@@ -69,6 +69,20 @@ describe("getMetadataDisplayFields", () => {
     ]);
   });
 
+  it("shows that a field is there even if it cannot be read", () => {
+    expect(
+      getMetadataDisplayFields({
+        pageCount: 1,
+        author: "Author",
+        unreadableFields: ["title", "createdAt"],
+      }),
+    ).toEqual([
+      { label: "Title", value: "In the PDF, but cannot be read" },
+      { label: "Author", value: "Author" },
+      { label: "Creation Date", value: "In the PDF, but cannot be read" },
+    ]);
+  });
+
   it("returns no fields for documents without removable metadata", () => {
     expect(getMetadataDisplayFields({ pageCount: 1 })).toEqual([]);
   });
