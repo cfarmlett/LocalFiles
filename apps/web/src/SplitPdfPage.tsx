@@ -11,6 +11,7 @@ import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
 import {
+  isReplacedFile,
   useCarriedFiles,
   useSingleToolFile,
   type CarriedFiles,
@@ -62,6 +63,7 @@ export type SplitPdfPageProps = Readonly<{
 }>;
 
 const defaultAdapter = new LocalPdfAdapter();
+const noOutputs: readonly SplitOutput[] = [];
 const firstPage: ActivePage = { focusRequest: 0, isJump: false, pageNumber: 1 };
 
 export function SplitPdfPage({
@@ -71,7 +73,7 @@ export function SplitPdfPage({
   onFilesPicked,
   openPreview = openLocalPreview,
 }: SplitPdfPageProps) {
-  const [file, setFile] = useState<SplitFileItem>();
+  const [heldFile, setFile] = useState<SplitFileItem>();
   const [session, dispatch] = useReducer(splitSessionReducer, newSplitSession);
   const [activePage, setActivePage] = useState(firstPage);
   const [sizeStep, setSizeStep] = useState(0);
@@ -82,13 +84,16 @@ export function SplitPdfPage({
   const [readingFile, setReadingFile] = useState<File>();
   const [isSplitting, setIsSplitting] = useState(false);
   const [isCreatingZip, setIsCreatingZip] = useState(false);
-  const [outputs, setOutputs] = useState<readonly SplitOutput[]>([]);
+  const [heldOutputs, setOutputs] = useState<readonly SplitOutput[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileOperations = useRef(createAsyncOperationTracker());
   const splitOperations = useRef(createAsyncOperationTracker());
   const zipOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
-  const isReading = readingFile !== undefined;
+  const isReplaced = isReplacedFile(heldFile?.file, carried);
+  const file = isReplaced ? undefined : heldFile;
+  const outputs = isReplaced ? noOutputs : heldOutputs;
+  const isReading = isReplaced || readingFile !== undefined;
   const toolFiles = useSingleToolFile(file, readingFile);
   const { choice, hasPages, interval, pageCount, ranges } = session;
   const { groups, plan, problem: planProblem } = getSplitPreview(session);

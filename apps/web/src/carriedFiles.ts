@@ -114,6 +114,23 @@ export function getFilesToHold(
   return heldFiles.filter((file) => carried.available.includes(file));
 }
 
+/**
+ * Whether a tool still holds a file although the user has chosen another one. It is
+ * given that one only after it has rendered, and until then the page already names it.
+ * So nothing of the old file may be shown, or used, as soon as this is true.
+ */
+export function isReplacedFile(
+  heldFile: File | undefined,
+  carried: CarriedFiles | undefined,
+): boolean {
+  return (
+    heldFile !== undefined &&
+    carried?.isOpen === true &&
+    carried.files.length > 0 &&
+    !carried.files.includes(heldFile)
+  );
+}
+
 // Order is ignored: a tool may let the user arrange its files.
 function hasSameFiles(left: readonly File[], right: readonly File[]): boolean {
   return (

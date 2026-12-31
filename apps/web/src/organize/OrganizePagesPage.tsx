@@ -12,6 +12,7 @@ import type { PdfPreview, PdfSourceFeatures } from "@localfiles/pdf/preview";
 
 import { getHistoryKey } from "../BarButton";
 import {
+  isReplacedFile,
   useCarriedFiles,
   useSingleToolFile,
   type CarriedFiles,
@@ -74,10 +75,10 @@ export function OrganizePagesPage({
   onFilesPicked,
   openPreview = openLocalPreview,
 }: OrganizePagesPageProps) {
-  const [file, setFile] = useState<File>();
-  const [openedFile, setOpenedFile] = useState<ToolFile>();
+  const [heldFile, setFile] = useState<File>();
+  const [heldOpenedFile, setOpenedFile] = useState<ToolFile>();
   const [features, setFeatures] = useState<PdfSourceFeatures>();
-  const [session, dispatch] = useReducer(organizeSessionReducer, undefined);
+  const [heldSession, dispatch] = useReducer(organizeSessionReducer, undefined);
   const [errors, setErrors] = useState<string[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [created, setCreated] = useState<CreatedResult>();
@@ -92,7 +93,12 @@ export function OrganizePagesPage({
   const creation = useRef<AbortController>(undefined);
   const isCarried = carried !== undefined;
   const isOpen = carried?.isOpen ?? true;
-  const isOpening = file !== undefined && openedFile === undefined;
+  const isReplaced = isReplacedFile(heldFile, carried);
+  const file = isReplaced ? undefined : heldFile;
+  const openedFile = isReplaced ? undefined : heldOpenedFile;
+  const session = isReplaced ? undefined : heldSession;
+  const isOpening =
+    isReplaced || (file !== undefined && openedFile === undefined);
   const toolFiles = useSingleToolFile(openedFile, isOpening ? file : undefined);
 
   useCarriedFiles({
