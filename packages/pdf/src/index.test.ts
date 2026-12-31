@@ -222,6 +222,23 @@ describe("LocalPdfAdapter", () => {
 
     it.each([
       ["a date with month 0", "(D:20260000000000)"],
+      ["February 30", "(D:20260230)"],
+      ["February 29 in a year without it", "(D:20260229120000Z)"],
+      ["February 29 in 1900", "(D:19000229)"],
+      ["April 31", "(D:20260431120000Z)"],
+      ["a date with day 0", "(D:20260100)"],
+      ["a date with day 32", "(D:20260132)"],
+      ["a date with month 13", "(D:202613)"],
+      ["a time with hour 24", "(D:20260101240000Z)"],
+      ["a time with minute 60", "(D:202601012360)"],
+      ["a time with second 60", "(D:20260101235960Z)"],
+      ["an offset of 24 hours", "(D:20260101000000+24'00')"],
+      ["an offset with minute 60", "(D:20260101000000-07'60')"],
+      ["February 30 as codes", "<443A3230323630323330>"],
+      [
+        "February 30 as Unicode",
+        "<FEFF0044003A00320030003200360030003200330030>",
+      ],
       ["a date in words", "(yesterday)"],
       ["an empty date", "()"],
       ["a number", "42"],
@@ -241,6 +258,32 @@ describe("LocalPdfAdapter", () => {
         unreadableFields: ["createdAt"],
       });
       expect(metadata.createdAt).toBeUndefined();
+    });
+
+    it.each([
+      ["D:2026", "2026-01-01T00:00:00Z"],
+      ["D:202602", "2026-02-01T00:00:00Z"],
+      ["D:20260228", "2026-02-28T00:00:00Z"],
+      ["D:20240229", "2024-02-29T00:00:00Z"],
+      ["D:20000229", "2000-02-29T00:00:00Z"],
+      ["D:00040229", "0004-02-29T00:00:00Z"],
+      ["D:2026123123", "2026-12-31T23:00:00Z"],
+      ["D:202612312359", "2026-12-31T23:59:00Z"],
+      ["D:20261231235959", "2026-12-31T23:59:59Z"],
+      ["D:20261231235959Z", "2026-12-31T23:59:59Z"],
+      ["D:20261231235959Z00'00'", "2026-12-31T23:59:59Z"],
+      ["D:20260430120000+05'30'", "2026-04-30T06:30:00Z"],
+      ["D:20260430120000-07'00", "2026-04-30T19:00:00Z"],
+      ["D:20260430120000-07", "2026-04-30T19:00:00Z"],
+      ["D:2026+01'00'", "2025-12-31T23:00:00Z"],
+    ])("and reads the date %s", async (date, expected) => {
+      const metadata = await adapter.readMetadata(
+        createPdfWithInfo(`/CreationDate (${date}) /ModDate (${date})`),
+      );
+
+      expect(metadata.createdAt).toEqual(new Date(expected));
+      expect(metadata.modifiedAt).toEqual(new Date(expected));
+      expect(metadata.unreadableFields).toBeUndefined();
     });
 
     it("and does not refuse a document whose title is not text", async () => {

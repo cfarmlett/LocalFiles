@@ -728,13 +728,15 @@ h3 {
   gap: 18px;
 }
 
-.tool-intro {
+.tool-intro,
+.metadata-limits {
   color: #44515f;
   max-width: 760px;
 }
 
 .tool-intro p,
-.loading-note {
+.loading-note,
+.metadata-limits {
   margin-bottom: 0;
 }
 

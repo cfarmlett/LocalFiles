@@ -280,6 +280,12 @@ export function MetadataRemovalPage({
         )
       ) : null}
 
+      <p className="metadata-limits">
+        Remove Metadata clears eight standard document properties. Their values
+        may still exist in bookmarks, other properties, XMP metadata, or earlier
+        saved versions of the PDF. Sensitive information may remain recoverable.
+      </p>
+
       <div className="merge-actions">
         <button
           disabled={!canRemove}
@@ -293,7 +299,10 @@ export function MetadataRemovalPage({
         </button>
       </div>
 
-      <ExportResultPanel results={downloadableResults} />
+      <ExportResultPanel
+        note="The eight standard properties are cleared. Their values may still exist elsewhere in this PDF, so sensitive information may remain recoverable."
+        results={downloadableResults}
+      />
 
       {isReading ? (
         <p aria-live="polite" className="loading-note">

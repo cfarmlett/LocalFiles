@@ -6,6 +6,8 @@ import { PdfOutputActions } from "./PdfOutputActions";
 
 export type ExportResultPanelProps = Readonly<{
   results: readonly DownloadableExportResult[];
+  /** What the user should know about the files before relying on them. */
+  note?: string;
   primaryAction?: Readonly<{
     busyLabel?: string;
     description: string;
@@ -16,6 +18,7 @@ export type ExportResultPanelProps = Readonly<{
 }>;
 
 export function ExportResultPanel({
+  note,
   primaryAction,
   results,
 }: ExportResultPanelProps) {
@@ -78,6 +81,7 @@ export function ExportResultPanel({
             ? `${results.length} files are ready to download.`
             : "Your file is ready to download."}
         </p>
+        {note === undefined ? null : <p>{note}</p>}
       </div>
 
       {primaryAction === undefined ? null : (
