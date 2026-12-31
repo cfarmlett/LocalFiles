@@ -85,6 +85,8 @@ export function MergePdfPage({
   const mergeOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
   const isReading = readingFiles.length > 0;
+  /** Here or, if the files are shared with other tools, there. */
+  const isOpening = isReading || carried?.isOpening === true;
   // In the order they were selected, not as arranged for merging. That order is
   // what a reset returns to, and what other tools are given.
   const toolFiles = useMemo<readonly ToolFile[]>(() => {
@@ -108,11 +110,7 @@ export function MergePdfPage({
 
   // Files that are still being opened will be merged too, so it waits for them.
   const canMerge =
-    keptFiles.length > 0 &&
-    !isReplaced &&
-    !isReading &&
-    !isMerging &&
-    carried?.isOpening !== true;
+    keptFiles.length > 0 && !isReplaced && !isOpening && !isMerging;
   const canReset =
     files.length > 0 ||
     errors.length > 0 ||
@@ -148,7 +146,6 @@ export function MergePdfPage({
       Array.from(addedFiles).filter((file) => validatePdfFile(file).valid),
     );
 
-    clearOutput();
     setErrors(
       pdfFiles.length < addedFiles.length ? [unsupportedFilesMessage] : [],
     );
@@ -190,7 +187,12 @@ export function MergePdfPage({
       return;
     }
 
-    dispatch({ files: nextItems, type: "add" });
+    // If none can be used, the PDFs are the same, and so is what was made of them.
+    if (nextItems.length > 0) {
+      clearOutput();
+      dispatch({ files: nextItems, type: "add" });
+    }
+
     setErrors((currentErrors) => [...currentErrors, ...nextErrors]);
     setReadingFiles([]);
 
@@ -211,10 +213,14 @@ export function MergePdfPage({
 
     fileOperations.current.invalidate();
     setSelectedFiles(carriedFiles);
-    dispatch({ files: carriedFiles, type: "keep" });
     setErrors([]);
     setReadingFiles([]);
-    clearOutput();
+
+    // They are the same if a file picked here has turned out to be unusable.
+    if (addedFiles.length > 0 || carriedFiles.length < files.length) {
+      clearOutput();
+      dispatch({ files: carriedFiles, type: "keep" });
+    }
 
     if (addedFiles.length > 0) {
       void openFiles(addedFiles);
@@ -407,7 +413,7 @@ export function MergePdfPage({
           }
           fileCount={keptFiles.length}
           isMerging={isMerging}
-          isOpening={carried?.isOpening === true}
+          isOpening={isOpening}
           onMerge={() => void mergeSelectedFiles()}
           onRedo={redo}
           onReset={resetTool}

@@ -955,6 +955,196 @@ for (const isAccepted of [true, false]) {
   });
 }
 
+/** Not a PDF that can be read, whatever its name says. */
+const broken = (name: string) => ({
+  buffer: Buffer.from("%PDF-1.7 not a PDF"),
+  mimeType: "application/pdf",
+  name,
+});
+
+/** Merges a first PDF with Merge PDF alone, and makes it slow to open more. */
+async function mergeInTool(page: Page, first: Source) {
+  const tool = page.locator("#merge");
+
+  await allowDelays(page);
+  await page.goto("/#merge");
+  await page.locator("#merge-file-input").setInputFiles(pdf(first));
+  await mergeTool.create(page, first);
+  await setDelays(page, { reading: 1500, rendering: 0 });
+
+  return {
+    add: (...files: ReturnType<typeof pdf>[]) =>
+      page.locator("#merge-file-input").setInputFiles(files),
+    /** To open what was created, and to download it. */
+    links: tool.locator("a[href^='blob:']"),
+    merge: tool.getByRole("button", { name: "Merge PDFs" }),
+    reading: tool.getByText("Reading PDFs locally"),
+    tool,
+  };
+}
+
+const additions = [
+  { isMixed: false, label: "is added" },
+  { isMixed: true, label: "is added, next to one that cannot be read" },
+];
+
+for (const { isMixed, label } of additions) {
+  test(`Merge PDF alone replaces its PDF once another ${label}`, async ({
+    page,
+  }) => {
+    const first = red("first.pdf", 2);
+    const added = blue("second.pdf", 3);
+    const { add, links, merge, reading, tool } = await mergeInTool(page, first);
+
+    await add(pdf(added), ...(isMixed ? [broken("broken.pdf")] : []));
+    await expect(reading).toBeVisible();
+    await expect(links).toHaveCount(0);
+    await expect(merge).toBeDisabled();
+
+    await expect(merge).toBeEnabled({ timeout: 10_000 });
+    await expect(reading).toBeHidden();
+    await expect(links).toHaveCount(0);
+    await expect(tool.getByText("broken.pdf: ")).toHaveCount(isMixed ? 1 : 0);
+    await setDelays(page, { reading: 0, rendering: 0 });
+    await mergeTool.create(page, first, added);
+  });
+}
+
+test("Merge PDF alone keeps its PDF if no other one is added", async ({
+  page,
+}) => {
+  const first = red("first.pdf", 2);
+  const { add, links, merge, reading, tool } = await mergeInTool(page, first);
+  const url = await links.first().getAttribute("href");
+  const expectSameResult = async () => {
+    await expect(links).toHaveCount(2, { timeout: 10_000 });
+    await expect(reading).toBeHidden();
+    await expect(links.first()).toHaveAttribute("href", url!);
+    expect((await download(page, tool.locator("a[download]"))).pages).toEqual(
+      pagesOf(first),
+    );
+  };
+
+  await add(broken("one.pdf"), broken("two.pdf"));
+  await expect(reading).toBeVisible();
+  await expect(links).toHaveCount(0);
+  await expect(merge).toBeDisabled();
+  await expect(tool.getByText("one.pdf: ")).toBeVisible({ timeout: 10_000 });
+  await expect(tool.getByText("two.pdf: ")).toBeVisible();
+  await expectSameResult();
+
+  // There is nothing to open.
+  await add({ ...broken("notes.txt"), mimeType: "text/plain" });
+  await expect(
+    tool.getByText("Only PDF files are currently supported."),
+  ).toBeVisible();
+  await expectSameResult();
+});
+
+test("Merge PDF alone finishes a PDF if no other one is added", async ({
+  page,
+}) => {
+  const first = red("first.pdf", 2);
+  const second = blue("second.pdf", 1);
+  const { add, links, merge, reading, tool } = await mergeInTool(page, first);
+
+  await add(pdf(second));
+  await expect(merge).toBeEnabled({ timeout: 10_000 });
+
+  // Merging takes only an instant, so both have to happen in the page.
+  const label = await page.evaluate(async () => {
+    const button = document.querySelector<HTMLButtonElement>(
+      "#merge .organize-bar__primary",
+    )!;
+    const input =
+      document.querySelector<HTMLInputElement>("#merge-file-input")!;
+    const files = new DataTransfer();
+
+    files.items.add(
+      new File(["%PDF-1.7 not a PDF"], "broken.pdf", {
+        type: "application/pdf",
+      }),
+    );
+    button.click();
+    await Promise.resolve();
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+
+    return button.textContent;
+  });
+
+  expect(label).toBe("Merging...");
+  await expect(reading).toBeVisible();
+  await expect(tool.getByText("broken.pdf: ")).toBeVisible({ timeout: 10_000 });
+  await expect(links).toHaveCount(2, { timeout: 10_000 });
+  expect((await download(page, tool.locator("a[download]"))).pages).toEqual(
+    pagesOf(first, second),
+  );
+});
+
+test("Merge PDF alone does not bring back a PDF of another order", async ({
+  page,
+}) => {
+  const first = red("first.pdf", 2);
+  const { add, links, merge, reading, tool } = await mergeInTool(page, first);
+
+  await add(broken("broken.pdf"));
+  await expect(reading).toBeVisible();
+  await tool.getByRole("button", { name: "Remove first.pdf" }).click();
+  await tool.getByRole("button", { name: "Restore first.pdf" }).click();
+  await expect(tool.getByText("broken.pdf: ")).toBeVisible({ timeout: 10_000 });
+  await expect(merge).toBeEnabled();
+  await expect(links).toHaveCount(0);
+});
+
+test("Merge PDF alone starts over when it is reset while it opens a PDF", async ({
+  page,
+}) => {
+  const first = red("first.pdf", 2);
+  const { add, links, merge, reading, tool } = await mergeInTool(page, first);
+
+  await add(broken("broken.pdf"));
+  await expect(reading).toBeVisible();
+  await tool.getByRole("button", { name: "Reset tool" }).click();
+  await expect(reading).toBeVisible();
+  await expect(merge).toBeEnabled({ timeout: 10_000 });
+  await expect(links).toHaveCount(0);
+  await setDelays(page, { reading: 0, rendering: 0 });
+  await mergeTool.create(page, first);
+
+  await setDelays(page, { reading: 1500, rendering: 0 });
+  await add(broken("broken.pdf"));
+  await expect(reading).toBeVisible();
+  await tool.getByRole("button", { name: "Clear files" }).click();
+  // Long enough for the PDF to be opened.
+  await page.waitForTimeout(2000);
+  await openTool(page, mergeTool.hash);
+  await expect(tool.getByText("No PDFs selected yet.")).toBeVisible();
+  await expect(links).toHaveCount(0);
+});
+
+test("Merge PDF alone keeps its PDF if it is left while it opens another", async ({
+  page,
+}) => {
+  const first = red("first.pdf", 2);
+  const { add, links, merge, reading, tool } = await mergeInTool(page, first);
+
+  await add(broken("broken.pdf"));
+  await expect(reading).toBeVisible();
+  // The files are now shared with other tools.
+  await openTool(page, "#split");
+  await openTool(page, mergeTool.hash);
+  await expect(links).toHaveCount(0);
+  await expect(merge).toBeDisabled();
+  await expect(page.getByText("broken.pdf could not be read")).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(links).toHaveCount(2);
+  expect((await download(page, tool.locator("a[download]"))).pages).toEqual(
+    pagesOf(first),
+  );
+});
+
 test("Merge PDF never shows what it was creating once another PDF is added", async ({
   page,
 }) => {
