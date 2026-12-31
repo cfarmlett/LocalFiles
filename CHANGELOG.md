@@ -13,8 +13,8 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
-Corrections planned for 1.7.1, found in an independent review of 1.7.0. They are not
-released.
+Corrections planned for 1.7.1, found in independent reviews of 1.7.0 and of a first set of
+corrections. They are not released.
 
 **Files that you already made are not corrected. If one of these cases matters to you,
 make the file again from the original PDF after the update:**
@@ -24,19 +24,26 @@ make the file again from the original PDF after the update:**
   recovered.
 - **The PDF hides content on layers.** In some PDFs, any tool could make it visible.
 - **You used Remove Metadata.** In some PDFs, a removed value, such as the author, stayed
-  in the new file. It is not shown as a property, but can be recovered.
+  in the new file. It is not shown as a property, but can be recovered. Some values can
+  still stay after the update, as described below.
+
+Consider also who else has the old file.
 
 ### Security and Privacy
 
 - Split PDF and Organize Pages no longer keep content of a page that was left out because
   its name appears in a text, a comment, or picture data on a page that was kept. They now
-  read the content of pages by the rules of PDF. If they cannot tell what a kept page uses,
-  they still create no file.
-- All tools keep a layer hidden if the PDF writes its name with lower-case character codes,
-  such as `/In#6b` for `/Ink`.
+  read the content of pages by the rules of PDF. If they cannot tell what a kept page uses, or
+  if PDF viewers are known to read it in different ways, and a page that is left out uses the
+  same, they create no file.
+- All tools keep a layer hidden if the PDF writes internal names or settings of its layers
+  with lower-case character codes, such as `/#4fFF` for `/OFF`.
 - Remove Metadata also removes values that the PDF stores as separate objects, unless
   something else in the PDF uses them, and fields whose own names are written with
   character codes.
+- Remove Metadata says, before and after, that values can still be in other places in the PDF:
+  bookmarks, other properties, XMP metadata, or earlier saved versions. It is not a way to
+  make information unrecoverable.
 
 ### Fixed
 
@@ -44,15 +51,20 @@ make the file again from the original PDF after the update:**
   with lower-case character codes.
 - A PDF with an invalid date no longer makes the whole page go blank in Remove Metadata,
   which lost the other files and results. A PDF whose date or title is not even text can
-  now be opened. Remove Metadata says which fields it cannot read, and still removes them.
-- Merge PDF no longer offers the previous merged PDF while more PDFs are being opened.
+  now be opened in every tool, not only in Organize Pages. Remove Metadata says which fields it cannot read, and still removes them.
+- Remove Metadata shows a date that does not exist, such as February 30, as one that cannot be
+  read. Chrome showed another date.
+- Merge PDF no longer offers the previous merged PDF while more PDFs are being opened, and
+  keeps it if none of them can be used.
 
 ### Changed
 
 - `PRIVACY.md` is more precise about what Clear files, Remove Metadata, and leaving out
   pages do not do.
-- Some PDFs with damaged or ambiguous page content are now refused when pages are left out,
-  because PDF viewers read them in different ways.
+- More PDFs are refused when pages are left out, because PDF viewers read their content in
+  different ways or it is damaged. Some of them are valid, for example, if a page that shares
+  its list of pictures with others has a photo written directly into its content. The release
+  history lists the cases.
 
 ## 1.7.0 - 2026-12-31
 

@@ -15,28 +15,41 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## Unreleased: Corrections for 1.7.1
 
-Not released, and not yet reviewed independently. An independent review of 1.7.0 found
-these defects. "Confirmed" means that a local build of that version showed the defect with
-synthetic PDFs. All other versions are inferred from the code or were not checked.
+Not released. An independent review of 1.7.0 found these defects. A second one reviewed the
+corrections as of `2a44e93` and did not pass them, for the reasons given below. What was
+changed since then has not been reviewed independently.
 
-| Defect                                                                            | Tools                                      | Confirmed in    |
-| --------------------------------------------------------------------------------- | ------------------------------------------ | --------------- |
-| Content of pages that were left out stays recoverable                             | Split PDF, Delete Pages                    | 1.5.1           |
-|                                                                                   | Split PDF, Organize Pages after a deletion | 1.6.0 and 1.7.0 |
-| Lower-case codes in names make hidden layers visible                              | Remove Metadata, Rotate Pages              | 1.5.0 and 1.5.1 |
-|                                                                                   | Remove Metadata, Organize Pages            | 1.6.0           |
-|                                                                                   | All tools                                  | 1.7.0           |
-| Lower-case codes in names make pictures disappear                                 | All tools                                  | 1.5.0 to 1.7.0  |
-| Metadata values in objects of their own stay                                      | Remove Metadata                            | 1.5.0 to 1.7.0  |
-| An invalid date makes the page go blank                                           | Remove Metadata                            | 1.7.0           |
-| A date that makes no sense, or a title that is not text, prevents opening the PDF | All tools                                  | 1.5.0 to 1.7.0  |
-| The previous merged PDF is offered while PDFs are opened                          | Merge PDF                                  | 1.7.0           |
+"Confirmed" means that a local build of that version, or of its PDF code, showed the defect
+with synthetic PDFs, in the project's own tests, an independent review, or both. The
+application itself was only tried in 1.7.0. All other versions are inferred from the code or
+were not checked.
+
+| Defect                                                                             | Tools                                      | Confirmed in    |
+| ---------------------------------------------------------------------------------- | ------------------------------------------ | --------------- |
+| Content of pages that were left out stays recoverable                              | Split PDF, Delete Pages                    | 1.5.0 and 1.5.1 |
+|                                                                                    | Split PDF, Organize Pages after a deletion | 1.6.0 and 1.7.0 |
+| Lower-case codes in names make hidden layers visible                               | Remove Metadata, Rotate Pages              | 1.5.0 and 1.5.1 |
+|                                                                                    | Remove Metadata, Organize Pages            | 1.6.0           |
+|                                                                                    | All tools                                  | 1.7.0           |
+| Lower-case codes in names make pictures disappear                                  | All tools                                  | 1.5.0 to 1.7.0  |
+| Metadata values in objects of their own stay                                       | Remove Metadata                            | 1.5.0 to 1.7.0  |
+| An invalid date makes the page go blank                                            | Remove Metadata                            | 1.7.0           |
+| A date in another form, or a title that is not text, prevents opening the PDF      | See below                                  | 1.5.0 to 1.7.0  |
+| A date that does not exist, such as February 30, is shown as another one in Chrome | Remove Metadata                            | 1.5.0 to 1.7.0  |
+| The previous merged PDF is offered while PDFs are opened                           | Merge PDF                                  | 1.7.0           |
+| A merged PDF is lost if none of the PDFs added in Merge PDF itself can be used     | Merge PDF                                  | 1.7.0           |
 
 Before 1.5.1, Split PDF and Delete Pages kept such content of removed pages in any case.
-Up to 1.6.0, Split PDF and Merge PDF, and up to 1.5.1, Delete Pages and Reorder Pages,
-showed hidden layers however their names were written. In 1.5.0 to 1.6.0, the invalid date
-is read in the same way as in 1.7.0, so the page probably goes blank there as well. That was
-not tried.
+
+Two different defects can make a hidden layer visible. Up to 1.6.0, Split PDF and Merge PDF,
+and up to 1.5.1, Delete Pages and Reorder Pages, did not copy the settings of layers at all,
+so any hidden layer became visible. 1.7.0 corrected that. The tools in the table did copy
+them, but names with lower-case codes no longer matched.
+
+In 1.5.0 to 1.6.0, the invalid date is read in the same way as in 1.7.0, so the page probably
+goes blank there as well. That was not tried. In 1.7.0, a PDF whose date has another form or
+whose title is not text could not be chosen on the start page, or in Split PDF, Merge PDF, or
+Remove Metadata. When it was chosen in Organize Pages itself, it could be opened and saved.
 
 **Content of pages that were left out.** To find out which shared pictures and drawings a
 kept page uses, the tools searched its content for names such as `/Im2 Do`. They also found
@@ -44,40 +57,90 @@ them in text, comments, lists, and the data of inline images, where they mean no
 content of the removed page then stayed in the new file, not shown but recoverable. The
 tools now read page content by the rules of PDF. No existing parser could be used: PDF.js
 does not offer its own and leaves out the names, and that of pdf-lib reads objects, not
-drawing commands. If PDF viewers read something in different ways, or something cannot be
-read, it counts as unclear. As before, the tools create no file if a removed page uses what
-is unclear.
+drawing commands.
+
+The first correction, `091fb60`, was not enough. The second review showed two mistakes, both
+in PDFs made for that purpose:
+
+- It took what looked like the end of an inline image for its end, if what followed looked
+  like valid commands. The data of an image can contain both. So a name in it counted as
+  certainly used, and the drawing of a removed page stayed in the new file.
+- It joined the streams of a page with line breaks. A line break ends a comment, but PDFium
+  and Poppler go on with the comment in the next stream, and PDF.js does not. So the page
+  could mean something else to the tools than to some viewers. Content of a removed page
+  could stay, and a drawing that the kept page shows in PDFium and Poppler could be missing
+  from the new file without a message. 1.7.0 does not lose drawings in this way.
+
+The rule is now stricter. A name counts as used if any viewer would use it, but as certainly
+used only if all of them do. The end of an inline image is certain only if the size that
+follows from its entries, its encoding, and the first text that looks like an end all agree.
+After an image for which they do not, nothing counts as certain. The tools know where one
+stream ends and the next one starts, and read the page in both ways if a comment may go on.
+As before, they create no file if a removed page uses something that a kept page uses only
+perhaps.
 
 **Names with lower-case codes.** PDF allows `/In#6b` and `/In#6B` for `/Ink`. pdf-lib 1.17.1
 understands only the second. It wrote the first as a different name, so what referred to
-it no longer matched. A layer whose name is written like that was shown although it is
-hidden in the original. This affected every kind of name, such as those of pictures,
-graphics states, and the settings themselves. The project now applies a small patch to
-pdf-lib, `patches/pdf-lib@1.17.1.patch`, which pnpm installs and checks like the library.
-Names with a `#` that no code follows are not valid, and viewers read them in different
-ways. They are written exactly as they were.
+it no longer matched. This affected every kind of name: the internal names by which pages
+refer to layers, pictures, and graphics states, and the keys of the settings themselves. A
+layer was shown although it is hidden in the original, for example, if the PDF writes the
+key `/OFF`, which lists the hidden layers, as `/#4fFF`. The name of a layer that a user sees
+does not matter. The project now applies a small patch to pdf-lib,
+`patches/pdf-lib@1.17.1.patch`, which pnpm installs and checks like the library. Names with a
+`#` that no code follows are not valid, and viewers read them in different ways. They are
+written exactly as they were.
 
 **Metadata.** Remove Metadata deleted the fields, but not values that the PDF stores as
 objects of their own. It now deletes those that only the removed fields use. What
-something else uses stays, for example a title that is also the text of a bookmark.
+something else uses stays, for example a title that is also the text of a bookmark, or a
+value that an earlier saved version of the PDF uses as well. The tool now says so next to
+its button and its result.
 
-Generated files were searched after decompressing all of their content with qpdf, and
-compared as images in MuPDF and, for layers, in Chromium's PDF viewer. The reader of page
-content was compared with MuPDF, qpdf, and PDF.js on about 40,000 random pages. In the last
-20,000, at least one of them confirmed everything that it treated as certainly used.
+Every part of a date is now checked. A date that does not exist is shown as one that cannot
+be read. Before, Chrome showed March 2 for February 30, and Safari could not read it.
+
+**How this was checked.** All of it with synthetic PDFs:
+
+- New files were searched after decompressing all of their content with pypdf and qpdf, and
+  compared as images in PDFium, Poppler, and MuPDF. 86 PDFs made for this, some of them
+  after the description of those in the second review, went through Split PDF and Organize
+  Pages. 50 of them also went through the application in Chromium and WebKit, with the ZIP of
+  Split PDF. No new file had a drawing of the removed page that the kept page does not show,
+  and all kept pages looked the same.
+- What the reader finds was compared with the drawings that PDFium, Poppler, MuPDF, and
+  PDF.js paint, on random pages full of misleading and invalid content. In earlier runs, this
+  found faults, which were corrected. In the last 20,000 pages, the reader missed nothing that
+  any of them painted, and nothing that it treated as certain was missing in one of them. The
+  reader of `2a44e93` had 818 faults on 2,500 pages. It had only been compared with what at
+  least one viewer found, which does not show that all agree.
+- About 7,400 older synthetic PDFs gave exactly the same files, or the same refusals, as with
+  `2a44e93`, except for five with an invalid command, `/Im1 (a) Do`. PDFium takes the text for
+  the name of the picture. Four of them are now refused, and one new file keeps more of its own
+  page.
 
 Known limitations:
 
-- None of this is redaction, sanitization, or a forensic guarantee.
+- None of this is redaction, sanitization, or a forensic guarantee. That viewers agree was
+  tried with the four named above. Adobe Acrobat and Apple's viewers were not compared. That
+  they read such content in one of the same ways is an assumption.
 - Remove Metadata clears eight common fields. Other fields, XMP metadata, and data of other
-  programs stay, as before. So does a list of fields from an earlier saved version of the
-  PDF, if that version is still in the file under another number. Organize Pages keeps
-  the latter as well if no page is deleted.
-- More PDFs with damaged or ambiguous content are refused when pages are left out.
-- Reading page content takes about 30 milliseconds longer for each megabyte. 63 MB took
-  3.7 seconds instead of 1.8.
-- In a damaged inline image with an invalid color space, MuPDF runs the data of the image as
-  commands, and LocalFiles does not. Content that only such data refers to is left out.
+  programs stay, as before. So do values that something else in the PDF uses, and those of an
+  earlier saved version of the PDF, if that version is still in the file. That can be the
+  same value that the tool showed. Organize Pages keeps earlier versions as well if no page is
+  deleted.
+- More PDFs are refused when pages are left out. This only happens if the pages share a list of
+  pictures and drawings, and a page that is left out uses something that a kept page does not
+  certainly use. Then a kept page is refused if something follows
+  - an inline image that is compressed in the way of a photo or a fax, with LZW or run
+    lengths, or with prediction, that has colors that the page defines, whose data starts
+    after a line break of two characters, has another size than it should, or contains what
+    looks like its end,
+  - a comment at the end of a stream without a line break, if the next stream goes on in the
+    same line,
+  - or an invalid command.
+- An inline image without a valid size makes the whole page unclear, because some viewers run
+  its data as commands.
+- Reading page content takes longer. A PDF with 63 MB of it took 3.8 seconds instead of 1.8.
 
 ## 1.7.0
 
@@ -238,8 +301,8 @@ Known limitations:
   also apply to Split PDF and Merge PDF. Those of 1.5.1 about both tools still apply,
   apart from the one about hidden layers.
 - Found after the release: Split PDF and Organize Pages can keep recoverable content of
-  pages that were left out, every tool can show hidden layers whose names contain
-  lower-case character codes, and Remove Metadata can keep recoverable values. See
+  pages that were left out, every tool can show hidden layers if internal names in the PDF
+  contain lower-case character codes, and Remove Metadata can keep recoverable values. See
   [the corrections for 1.7.1](#unreleased-corrections-for-171).
 
 ## 1.6.0

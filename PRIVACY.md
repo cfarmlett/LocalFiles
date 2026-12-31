@@ -78,10 +78,12 @@ Remove Metadata clears the title, author, subject, keywords, creator, producer, 
 dates of creation and change. A value stays if another part of the PDF uses it too, such
 as a bookmark with the same text. Everything else stays: other properties, XMP metadata,
 data that other programs stored, and properties left over from an earlier saved version of
-the PDF. It is not a forensic sanitization guarantee.
+the PDF. Any of them can have the very value that was removed, and it can be recovered. It is
+not a forensic sanitization guarantee.
 
 Split PDF and Organize Pages are made to leave out content that only the pages you remove
-use, and to stop without creating a file if they cannot tell which shared content that is.
+use, and to stop without creating a file if they cannot tell which shared content that is,
+or if PDF viewers are known to read a page in different ways that matter for it.
 This is tested with many kinds of PDFs, but it is not a guarantee for every PDF. They do
 not redact or sanitize a document. Everything that belongs to a page you keep stays
 in the new file, even if it is hidden or cropped. What stays can include traces of other
@@ -99,8 +101,8 @@ file.
 Split PDF and Merge PDF before version 1.7.0, and the former Delete Pages and Reorder
 Pages tools, did not keep these settings. Content that was hidden in the original can be
 visible in files made with them; make them again from the original. Before version 1.7.1,
-every tool could also show such content if the PDF writes the names of its layers in an
-unusual way.
+every tool could also show such content if the PDF writes internal names or settings of its
+layers in an unusual way.
 
 When you delete pages, Organize Pages also leaves out files attached to the document
 and scripts of the document. This does not clean the pages you keep: files attached to
