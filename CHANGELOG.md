@@ -13,7 +13,46 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
-No changes yet.
+Corrections planned for 1.7.1, found in an independent review of 1.7.0. They are not
+released.
+
+**Files that you already made are not corrected. If one of these cases matters to you,
+make the file again from the original PDF after the update:**
+
+- **You left out pages with Split PDF, Organize Pages, or the former Delete Pages.** In
+  some PDFs, content of those pages stayed in the new file. It is not shown, but can be
+  recovered.
+- **The PDF hides content on layers.** In some PDFs, any tool could make it visible.
+- **You used Remove Metadata.** In some PDFs, a removed value, such as the author, stayed
+  in the new file. It is not shown as a property, but can be recovered.
+
+### Security and Privacy
+
+- Split PDF and Organize Pages no longer keep content of a page that was left out because
+  its name appears in a text, a comment, or picture data on a page that was kept. They now
+  read the content of pages by the rules of PDF. If they cannot tell what a kept page uses,
+  they still create no file.
+- All tools keep a layer hidden if the PDF writes its name with lower-case character codes,
+  such as `/In#6b` for `/Ink`.
+- Remove Metadata also removes values that the PDF stores as separate objects, unless
+  something else in the PDF uses them, and fields whose own names are written with
+  character codes.
+
+### Fixed
+
+- Pictures and other content no longer disappear from new files if their names are written
+  with lower-case character codes.
+- A PDF with an invalid date no longer makes the whole page go blank in Remove Metadata,
+  which lost the other files and results. A PDF whose date or title is not even text can
+  now be opened. Remove Metadata says which fields it cannot read, and still removes them.
+- Merge PDF no longer offers the previous merged PDF while more PDFs are being opened.
+
+### Changed
+
+- `PRIVACY.md` is more precise about what Clear files, Remove Metadata, and leaving out
+  pages do not do.
+- Some PDFs with damaged or ambiguous page content are now refused when pages are left out,
+  because PDF viewers read them in different ways.
 
 ## 1.7.0 - 2026-12-31
 
