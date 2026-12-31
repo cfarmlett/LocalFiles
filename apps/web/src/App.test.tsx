@@ -48,10 +48,10 @@ describe("App shell", () => {
         ([, statement]) => statement,
       ),
     ).toEqual([
-      "Files are processed locally in your browser.",
-      "The app has no accounts, tracking, analytics, or telemetry.",
-      "Files are not uploaded to a LocalFiles server.",
+      "Files are processed locally in your browser and never uploaded to a server.",
+      "No accounts, tracking, analytics, or telemetry.",
     ]);
+    expect(markup).toContain("Free to use. No ads. No subscriptions.");
     expect(markup).toContain(
       "Cloudflare hosts this site. It receives connection information, such as your IP address and connection errors, but not your files.",
     );
