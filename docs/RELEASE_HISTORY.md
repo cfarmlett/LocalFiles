@@ -6,19 +6,25 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. The current version is `1.7.0`.
+the latest `main`. The current version is `1.7.1`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
 
-## Unreleased: Corrections for 1.7.1
+## 1.7.1
 
-Not released. An independent review of 1.7.0 found these defects. A second one reviewed the
-corrections as of `2a44e93`, and a third one those as of `133ebcb`. Neither passed them, for
-the reasons given below. The third one accepted all but how patterns are treated. What was
-changed since then has not been reviewed independently.
+Corrects defects that an independent review of 1.7.0 found. Some of them left content in new
+files that these do not show. A second review covered the corrections as of `2a44e93`, and a
+third one those as of `133ebcb`. Neither passed them, for the reasons given below. The third
+one accepted all but how patterns are treated. After that was corrected, the independent
+closure review of `18f58ec` (`18f58ec484111f91cc78d3bcf34cc57a42f29586`) passed on 2026-12-31,
+with no finding that prevents a release. Since then, only documents and the version number have
+changed.
+
+Files made with earlier versions are not corrected. They have to be made again from the
+originals.
 
 "Confirmed" means that a local build of that version, or of its PDF code, showed the defect
 with synthetic PDFs, in the project's own tests, an independent review, or both. The
@@ -78,7 +84,8 @@ inline image is certain only if the size that follows from its entries, its enco
 first text that looks like an end all agree. After an image for which they do not, nothing
 counts as certain. The tools know where one stream ends and the next one starts, and read the
 page in both ways if a comment may go on. As before, they create no file if a removed page
-uses something that a kept page uses only perhaps.
+uses something that a kept page uses only perhaps, unless another kept page certainly uses the
+same object. Then it belongs in the new file anyway.
 
 The third review showed that `133ebcb` did not follow this rule for patterns, which fill an
 area with a repeated drawing or a shading. A page selects one by its name, after a color space
@@ -92,8 +99,9 @@ is selected in one of the usual ways: one with colors, or a shading, in the colo
 patterns without a number; one without colors in a color space for patterns that is based on
 gray, RGB, or CMYK, with as many numbers as that has. The color space has to be set in the same
 content, with no other color and no return to an earlier state since. In every other case the
-pattern is only perhaps used. It stays if no removed page uses it, and otherwise no file is
-created. Three related mistakes, found while this was corrected, are corrected as well:
+pattern is only perhaps used. It stays if no removed page uses it, or if another kept page
+certainly does. Otherwise no file is created. Three related mistakes, found while this was
+corrected, are corrected as well:
 
 - A name that a pattern uses but does not have in its own list of resources counted as
   certainly used. PDFium and Poppler show nothing for it.
@@ -152,6 +160,11 @@ be read. Before, Chrome showed March 2 for February 30, and Safari could not rea
   keeps more of its own page. The correction for patterns changed the result for 49 others: all
   are now refused, because a pattern lacks what it uses in its own list, or is used within a
   character of a font.
+- The closure review made its own 59 PDFs with two pages and checked 104 files that the
+  application had created in Split PDF, its ZIP, and Organize Pages. None had content
+  of the removed page that it should not have, and all kept pages looked the same in PDFium and
+  Poppler. It accepted two of the limitations below: content that is validly selected but
+  cannot be seen, and PDF.js stopping at a pattern that does not exist.
 
 Known limitations:
 
@@ -168,15 +181,19 @@ Known limitations:
 - What a kept page refers to by a valid command stays, also if nothing of it can be seen, for
   example, because it is outside the page, or because a pattern is selected but nothing is
   painted with it or its own area is empty.
-- PDF.js stops at some damaged resources, such as a pattern that does not exist. What follows on
-  that page still counts as certainly used, because the other viewers show it.
+- A damaged PDF may display less content in the preview than in other PDF viewers. Content
+  referenced by pages you keep can remain in the exported file even when the preview stops
+  displaying it. PDF.js, which draws the preview, stops at some damaged resources, such as a
+  pattern that does not exist. This does not make it unclear what the page uses: the other
+  viewers show what follows, so it counts as certainly used. In the review, the new file looked
+  the same as the original in PDF.js, PDFium, and Poppler.
 - More PDFs are refused when pages are left out. This only happens if a page that is left out
-  uses a picture, drawing, pattern, or other such object that a kept page might use as well, but
-  not certainly. Both pages have to refer to the same object. It does not matter whether they do
-  so in one list of resources that they share, or each in its own. Then a kept page is refused
-  if it selects a pattern in an unusual way, as described above. This includes some valid ways,
-  such as a color space based on an ICC profile or a pattern within a character of a font. It
-  is also refused if something follows
+  uses a picture, drawing, pattern, or other such object that a kept page might use as well,
+  but not certainly, and no other kept page certainly uses it. Both pages have to refer to the
+  same object. It does not matter whether they do so in one list of resources that they share,
+  or each in its own. Then a kept page is refused if it selects a pattern in an unusual way, as
+  described above. This includes some valid ways, such as a color space based on an ICC profile
+  or a pattern within a character of a font. It is also refused if something follows
   - an inline image that is compressed in the way of a photo or a fax, with LZW or run
     lengths, or with prediction, that has colors that the page defines, whose data starts
     after a line break of two characters, has another size than it should, or contains what
@@ -351,7 +368,7 @@ Known limitations:
 - Found after the release: Split PDF and Organize Pages can keep recoverable content of
   pages that were left out, every tool can show hidden layers if internal names in the PDF
   contain lower-case character codes, and Remove Metadata can keep recoverable values. See
-  [the corrections for 1.7.1](#unreleased-corrections-for-171).
+  [the corrections for 1.7.1](#171).
 
 ## 1.6.0
 
@@ -482,7 +499,7 @@ Known limitations:
 - Found after the release: if the name of something that only a removed page uses appears in
   text, a comment, or picture data on a kept page, it can still stay in the new file, not
   shown but recoverable. See
-  [the corrections for 1.7.1](#unreleased-corrections-for-171).
+  [the corrections for 1.7.1](#171).
 - Found after the release and corrected in 1.7.0: if the button that creates the file is
   pressed within milliseconds after another PDF was chosen, every tool except Merge PDF
   can use the previous one. If it is pressed that soon after a PDF was added, the file from

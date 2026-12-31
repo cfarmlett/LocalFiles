@@ -15,7 +15,7 @@ limits.
 ## Project Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org). The current
-version is `1.7.0`.
+version is `1.7.1`.
 
 ## Implemented Features
 

@@ -82,14 +82,17 @@ the PDF. Any of them can have the very value that was removed, and it can be rec
 not a forensic sanitization guarantee.
 
 Split PDF and Organize Pages are made to leave out content that only the pages you remove
-use, and to stop without creating a file if they cannot tell which shared content that is,
-or if PDF viewers are known to read a page in different ways that matter for it.
+use, and to stop without creating a file if they cannot tell which shared content that is.
 This is tested with many kinds of PDFs, but it is not a guarantee for every PDF. They do
 not redact or sanitize a document. Everything that belongs to a page you keep stays
 in the new file, even if it is hidden or cropped. What stays can include traces of other
 pages, such as the fonts they shared or editing data that another program stored with
 the page. Do not rely on these tools to remove hidden information from a sensitive
 document.
+
+A damaged PDF may display less content in the preview than in other PDF viewers. Content
+referenced by pages you keep can remain in the exported file even when the preview stops
+displaying it.
 
 Some PDFs hide content on layers. LocalFiles is made to keep the settings that hide them,
 but the content stays in the new file. Anyone who has the file can make it visible, and PDF
