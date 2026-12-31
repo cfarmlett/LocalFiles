@@ -66,8 +66,15 @@ described below.
   name of the previous one, which does not help if both PDFs have the same filename. If the
   PDFs had different numbers of pages, an error appeared instead, and the chosen PDF was
   not opened.
-- Organize Pages also creates nothing from the previous PDF if Create PDF is pressed just
-  after another PDF was chosen, before the tool has taken it in.
+- Organize Pages, Split PDF, and Remove Metadata no longer use the previous PDF if the
+  button that creates the file is pressed just after another PDF was chosen, before the
+  tool has taken it in. The gap is normally a few milliseconds. In 1.5.1 and 1.6.0, a file
+  made from the previous PDF could then appear under the name of the chosen one. This also
+  applied to Reorder Pages, Rotate Pages, and Delete Pages in 1.5.1. Versions before 1.5.1
+  were not checked.
+- In the same gap, no tool offers a file any more that it made before the choice of PDFs
+  changed. Merge PDF could briefly offer a merged PDF without the one that had just been
+  added.
 - Deleting pages in Organize Pages no longer creates an unreadable PDF, or keeps data that
   does not belong there, if the layer settings of a PDF refer to unexpected things such
   as a page.
