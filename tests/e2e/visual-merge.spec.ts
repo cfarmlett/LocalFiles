@@ -1050,7 +1050,7 @@ test("no page is shown if the two libraries count them differently", async ({
 
 test("hidden layers stay hidden, or nothing is merged", async ({ page }) => {
   /** One page with a red square that is always shown and a blue one on a layer. */
-  const layered = (name: string, configuration: string) => {
+  const layered = (name: string, configuration: string, alternatives = "") => {
     const content =
       "1 0 0 rg 0 0 100 100 re f /OC /L BDC 0 0 1 rg 100 0 100 100 re f EMC";
     const objects = [
@@ -1059,7 +1059,7 @@ test("hidden layers stay hidden, or nothing is merged", async ({ page }) => {
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R
          /Resources << /Properties << /L 6 0 R >> >> >>`,
       `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
-      `<< /OCGs [6 0 R] /D << ${configuration} >> >>`,
+      `<< /OCGs [6 0 R] /D << ${configuration} >> ${alternatives} >>`,
       "<< /Type /OCG /Name (notes) >>",
     ];
 
@@ -1085,8 +1085,23 @@ test("hidden layers stay hidden, or nothing is merged", async ({ page }) => {
   );
   await expect(downloadLink(page)).toHaveCount(0);
 
+  // Chrome would hide the layer of this one, although the default does not.
+  await openMerge(page, [
+    hidden,
+    shown,
+    layered("d.pdf", "", "/Configs [<< /Intent /View /OFF [6 0 R] >>]"),
+  ]);
+  await button(page, "Merge PDFs").click();
+  await expect(tool(page).getByRole("alert")).toContainText(
+    "“d.pdf” has alternative layer settings that can't be kept",
+  );
+  await expect(tool(page).getByRole("alert")).toContainText(
+    "No file was created.",
+  );
+  await expect(downloadLink(page)).toHaveCount(0);
+
   // The advice in the message works.
-  await button(page, "Remove c.pdf").click();
+  await button(page, "Remove d.pdf").click();
   await expect(tool(page).getByRole("alert")).toHaveCount(0);
   await button(page, "Merge PDFs").click();
 
