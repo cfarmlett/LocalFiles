@@ -139,6 +139,9 @@ Now both keep them, in the same way as Organize Pages:
 
 - Split PDF copies the settings of the layers that the pages of each file use, and no
   names of other layers.
+- Only entries that layer settings are made of are copied. Private entries and metadata
+  are not, nor is a page or a stream that a setting refers to by mistake. They could make
+  the file unreadable or bring along content of removed pages.
 - Merge PDF keeps the settings of a PDF that is the only one with layers. For several, it
   gives each layer the state it has in its own document, and joins the lists of layers,
   exclusive groups, locks, and rules for the screen and for print.

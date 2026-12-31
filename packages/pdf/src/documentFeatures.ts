@@ -6,7 +6,10 @@ import {
   PDFName,
   PDFNull,
   PDFNumber,
+  PDFPageLeaf,
+  PDFPageTree,
   PDFRef,
+  PDFStream,
   PDFString,
   type PDFContext,
   type PDFDocument,
@@ -67,6 +70,15 @@ const fileEntries = [
 ];
 const windowsLaunchEntries = ["F", "D", "O", "P"];
 const formEntries = ["DA", "NeedAppearances", "Q", "SigFlags"].map(name);
+/** What the settings of layers consist of, at any depth. */
+const layerSettingEntries = new Set(
+  [
+    ...["OCGs", "D", "Configs"],
+    ...["Name", "Creator", "BaseState", "ON", "OFF", "Intent", "AS", "Order"],
+    ...["ListMode", "RBGroups", "Locked"],
+    ...["Event", "Category"],
+  ].map(name),
+);
 
 /**
  * Adds what the source has besides its pages, as far as it belongs to the copied
@@ -714,7 +726,11 @@ class FeatureCopier {
   private readonly isKeptLayer = (layer: PDFObject): boolean =>
     layer instanceof PDFRef && this.pages.hasCopied(layer);
 
-  /** Takes removed layers out of settings, which can be made of many objects. */
+  /**
+   * Takes removed layers out of settings, which can be made of many objects. The copy
+   * is one object, so it must not take in anything else that a setting refers to: a
+   * stream inside it is invalid, and a page can be one that was removed.
+   */
   private withKeptLayers(
     object: PDFObject,
     outer: ReadonlySet<PDFObject>,
@@ -725,7 +741,13 @@ class FeatureCopier {
 
     const value = this.context.lookup(object);
 
-    if (value === undefined || outer.has(value)) {
+    if (
+      value === undefined ||
+      value instanceof PDFStream ||
+      value instanceof PDFPageLeaf ||
+      value instanceof PDFPageTree ||
+      outer.has(value)
+    ) {
       return undefined;
     }
 
@@ -749,6 +771,10 @@ class FeatureCopier {
       const copy = PDFDict.withContext(this.context);
 
       for (const [key, item] of value.entries()) {
+        if (!layerSettingEntries.has(key)) {
+          continue;
+        }
+
         const kept =
           key === name("Order")
             ? this.withKeptLayersInOrder(item, inner)

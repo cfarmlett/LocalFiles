@@ -31,6 +31,9 @@ original PDFs.** Updating does not change files you already have.
   they are, and names the PDFs. This applies if one of them has alternative layer
   configurations, or if they take different kinds of layers into account. Merging such a
   PDF with PDFs that have no layers works.
+- Deleting pages in Organize Pages no longer creates an unreadable PDF, or keeps data that
+  does not belong there, if the layer settings of a PDF refer to unexpected things such
+  as a page.
 
 ### Security and Privacy
 
