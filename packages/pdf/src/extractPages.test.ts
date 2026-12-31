@@ -671,6 +671,30 @@ describe("resources shared below the pages", () => {
     expect(findPagesWithContent(first)).toEqual([1, 4]);
   });
 
+  it.each([
+    ["text", "(C/Im2 Document) Tj"],
+    ["text with parentheses", String.raw`(a (b /Im2 Do) c \) /Im2 Do) Tj`],
+    ["text in an array", "[(/Im2 Do) -20 (more)] TJ"],
+    ["text as codes", "<2F496D3220446F> Tj"],
+    ["a comment", "% /Im2 Do\n"],
+    ["a comment that ends with a carriage return", "% /Im2 Do\r"],
+    ["a list of properties", "/Span << /A /Im2 /B (/Im2 Do) >> BDC EMC"],
+    ["an inline image", "BI /W 8 /H 1 /BPC 8 /CS /G ID /Im2 Do \nEI"],
+  ])("are left out if only %s looks like their use", async (_, content) => {
+    const objects = sharedResources([
+      `BT /F1 9 Tf ${content} ET /Im1 Do`,
+      "/Im2 Do",
+      "/Im3 Do",
+    ]);
+    const [first] = await splitPages(objects);
+    const organized = await deletePages(createPdf(objects), 3, [2]);
+
+    expect(findPagesWithContent(first)).toEqual([1]);
+    expect(findPagesWithContent(organized)).toEqual([1, 3]);
+    // The text itself, or what looks like it, is part of the kept page.
+    expect(readRawContent(first)).toContain(content);
+  });
+
   it("are found when operators are not separated", async () => {
     // This is invalid, but some viewers accept it.
     const [first] = await splitPages(
@@ -1132,6 +1156,21 @@ describe("content that cannot be parsed", () => {
   });
 });
 
+/** Kept pages that name a picture of page 2 in a way that viewers differ on. */
+const unclearContent: Record<string, string> = {
+  "an operator that some viewers divide": "/Im2 DoQ",
+  "an unknown word before an operator": "/Im2 foo Do",
+  "a name that no operator takes": "/Im2 f Do",
+  "too many names": "/Im2 /Im1 Do",
+  "an inline image that seems to end twice":
+    "BI /W 14 /H 1 /BPC 8 /CS /G ID a EI /Im2 Do b EI",
+  "an inline image without a size": "BI /BPC 8 /CS /G ID /Im2 Do EI",
+  "text without an end": "(a /Im2 Do",
+  "brackets that do not match": "[(a) /Im2 Do",
+  "bytes that are no command": "\x80\x81 /Im1 Do",
+  "a name with an invalid code": "/Im#2 Do",
+};
+
 describe("pages that cannot be separated safely", () => {
   const refusal = { code: "inseparable-pages", name: "PdfProcessingError" };
   /** Encodings that the content below does not have or that are not supported. */
@@ -1146,6 +1185,19 @@ describe("pages that cannot be separated safely", () => {
       document: createPdf(objects),
       ranges: [{ end: 1, start: 1 }],
     });
+
+  for (const [reason, content] of Object.entries(unclearContent)) {
+    it(`are refused when a kept page has ${reason}`, async () => {
+      const objects = sharedResources([content, "/Im2 Do", "/Im3 Do"]);
+
+      await expect(splitPages(objects)).rejects.toMatchObject(refusal);
+      await expect(deletePage(objects, 2)).rejects.toMatchObject(refusal);
+      // It does not matter once that page is removed.
+      expect(findPagesWithContent(await deletePage(objects, 1))).toEqual([
+        2, 3,
+      ]);
+    });
+  }
 
   it("are refused when a kept page cannot be read", async () => {
     for (const encoding of unreadable) {
