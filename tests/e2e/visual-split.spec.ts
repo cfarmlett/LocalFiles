@@ -724,6 +724,8 @@ test.describe("on a phone", () => {
     test(`everything fits a ${width}px screen`, async ({ page }) => {
       await page.setViewportSize({ height: 640, width });
       await openSplit(page, pdf("a-rather-long-file-name.pdf", 40));
+      // Phones have fonts of about this width. That of Linux on GitHub is much wider.
+      await page.addStyleTag({ content: ":root { font-family: Arial; }" });
 
       const expectFit = async () => {
         expect(

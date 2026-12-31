@@ -87,6 +87,13 @@ Known limitations:
 - If the part of the site that draws pages cannot be loaded, for example without a
   connection, Split PDF and Merge PDF say that the pages of the PDF cannot be shown,
   although nothing is wrong with the PDF.
+- On a narrow screen with a font much wider than those of phones, the bar at the bottom of
+  Merge PDF can cover the lower edge of the form that moves a PDF to a position. Scrolling
+  uncovers it.
+- Very rarely, choosing a different PDF in Organize Pages at the moment the previous one is
+  being opened again shows an error that names the previous PDF, and the new one is not
+  opened. Choosing it again helps, and no file is created. This was seen once in a test, and
+  1.6.0 opens files in the same way.
 - For about a tenth of a second after returning to a tool, the control that magnifies a
   page does nothing.
 - Splitting a PDF with thousands of pages into very many files can freeze the page for

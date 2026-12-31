@@ -1243,6 +1243,8 @@ test.describe("on a phone", () => {
         pdf(`a-rather-long-file-name-${"without-any-spaces".repeat(4)}.pdf`, 9),
         ...letters,
       ]);
+      // Phones have fonts of about this width. That of Linux on GitHub is much wider.
+      await page.addStyleTag({ content: ":root { font-family: Arial; }" });
 
       const expectFit = async () => {
         expect(await getOverflow(page)).toBe(0);
