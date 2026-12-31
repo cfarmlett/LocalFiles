@@ -1,6 +1,6 @@
 {
   "name": "localfiles",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Privacy-first local file tools.",
   "private": true,
   "type": "module",

@@ -13,12 +13,36 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
+No changes yet.
+
+## 1.7.0
+
+Split PDF and Merge PDF now show the pages they work on, and keep hidden layers hidden.
+
 **If a PDF hides content on layers and you split or merged it in an earlier version,
 the hidden content may be visible in the new file. Make such files again from the
 original PDFs.** Updating does not change files you already have.
 
+### Added
+
+- Split PDF shows every page as a thumbnail. Click or tap a page to start a new file
+  there, and leave out groups of pages that are not needed. Splitting at an interval and
+  by typed ranges still works, and the result is shown on the pages.
+- Merge PDF shows the first page of every PDF. PDFs can be dragged into order, or moved
+  with buttons or to a position, and all pages of a PDF can be looked at.
+- A PDF removed in Merge PDF keeps its place and can be restored. It stays selected for
+  the other tools.
+- Split PDF and Merge PDF have undo and redo.
+- Thumbnails in Organize Pages, Split PDF, and Merge PDF can be made larger or smaller,
+  and each page can be magnified.
+
 ### Changed
 
+- Split PDF starts with the whole PDF as one group instead of one file per page. For one
+  file per page, choose Split every 1 page.
+- Every tool offers Open PDF and Download PDF for a new PDF in the same way.
+- Split PDF and Merge PDF now also download the part of the site that draws pages when
+  they first show a PDF, as Organize Pages does. `PRIVACY.md` describes that request.
 - The privacy section on every page now has two statements instead of three, and the
   top of the page says that LocalFiles is free to use, without ads or subscriptions.
 
@@ -44,6 +68,8 @@ original PDFs.** Updating does not change files you already have.
 
 - Split PDF and Merge PDF do not keep actions or scripts of the document. A layer that
   only such an action hides is shown.
+- If the pages of a PDF cannot be shown, Split PDF works by page numbers only and has no
+  undo. The release history lists all known limitations.
 
 ## 1.6.0 - 2026-12-30
 
