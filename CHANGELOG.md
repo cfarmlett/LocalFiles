@@ -24,7 +24,8 @@ the hidden content may be visible in the new file. Make such files again from th
 original PDFs.** Updating does not change files you already have.
 
 **If you switched from one PDF to another in Organize Pages in version 1.6.0, check that
-the new file was made from the right PDF.** In rare cases it was not, as described below.
+the new file was made from the right PDF.** In rare cases it may not have been, as
+described below.
 
 ### Added
 
@@ -59,10 +60,14 @@ the new file was made from the right PDF.** In rare cases it was not, as describ
   configurations, or if they take different kinds of layers into account. Merging such a
   PDF with PDFs that have no layers works.
 - Organize Pages no longer creates a file from the wrong PDF. In 1.6.0, this could happen
-  if another PDF was chosen just as the previous one finished opening again after returning
-  to the tool. The page showed the chosen PDF, but the new file was made from the previous
-  one and usually had its name. If the PDFs had different numbers of pages, an error appeared
-  instead, and the chosen PDF was not opened.
+  if another PDF was chosen, in Organize Pages or in another tool, just as the previous one
+  finished opening, for the first time or again. The page showed the chosen PDF, but the new
+  file was made from the previous one. In all cases that were reproduced, it also had the
+  name of the previous one, which does not help if both PDFs have the same filename. If the
+  PDFs had different numbers of pages, an error appeared instead, and the chosen PDF was
+  not opened.
+- Organize Pages also creates nothing from the previous PDF if Create PDF is pressed just
+  after another PDF was chosen, before the tool has taken it in.
 - Deleting pages in Organize Pages no longer creates an unreadable PDF, or keeps data that
   does not belong there, if the layer settings of a PDF refer to unexpected things such
   as a page.
