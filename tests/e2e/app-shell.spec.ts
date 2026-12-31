@@ -1253,9 +1253,10 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
   await expect(
     page.getByText("Only PDF files are currently supported."),
   ).toBeVisible();
+  // Nothing was added, so the merged PDF is still right.
   await expect(
     page.locator("#merge").getByRole("link", { name: "Download PDF" }),
-  ).toHaveCount(0);
+  ).toBeVisible();
 
   const firstRow = page.locator(".merge-file").filter({
     hasText: "second.pdf",
