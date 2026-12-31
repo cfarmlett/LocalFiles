@@ -131,6 +131,121 @@ describe("split session", () => {
     expect(back.ranges).toBe("4-6, 1-5, 1-5");
   });
 
+  it.each([
+    ["overlap", "1-8, 5-13, 2, 4"],
+    ["are out of page order", "11-13, 1-5"],
+    ["are not finished", "1-5, 6-"],
+  ])("can bring back typed ranges that %s", (_, ranges) => {
+    const typed = run(
+      open(13),
+      typeInterval("5"),
+      { choice: "custom-ranges", type: "choose" },
+      typeRanges(ranges),
+      { type: "stop-typing" },
+    );
+    const looked = splitSessionReducer(typed, {
+      choice: "interval",
+      type: "choose",
+    });
+
+    expect(looked.ranges).toBe("1-5, 6-10, 11-13");
+    expect(looked.past).toHaveLength(typed.past.length + 1);
+
+    // Going back to the ranges changes nothing more.
+    const back = splitSessionReducer(looked, {
+      choice: "custom-ranges",
+      type: "choose",
+    });
+
+    expect(back.past).toHaveLength(looked.past.length);
+
+    for (const session of [looked, back]) {
+      const undone = splitSessionReducer(session, { type: "undo" });
+
+      expect(undone.choice).toBe("custom-ranges");
+      expect(undone.ranges).toBe(ranges);
+      expect(getSplitPreview(undone)).toEqual(getSplitPreview(typed));
+
+      const redone = splitSessionReducer(undone, { type: "redo" });
+
+      expect(redone.ranges).toBe("1-5, 6-10, 11-13");
+      expect(plannedRanges(redone)).toBe("1-5 6-10 11-13");
+    }
+  });
+
+  it("can bring back typed ranges while the pages are chosen", () => {
+    const session = run(
+      open(13),
+      typeInterval("5"),
+      typeRanges("1-8, 5-13"),
+      { choice: "pages", type: "choose" },
+      { choice: "interval", type: "choose" },
+      typeInterval("4"),
+      start(3),
+      { type: "undo" },
+      { type: "undo" },
+    );
+
+    // Choosing the number of pages and typing it are one change, as always.
+    expect(session.choice).toBe("pages");
+    expect(session.ranges).toBe("1-8, 5-13");
+    expect(plannedRanges(session)).toBe("1-5 6-10 11-13");
+  });
+
+  it("can bring back a typed range of all pages", () => {
+    const typed = run(open(13), typeInterval("13"), typeRanges("1-13"));
+    const looked = splitSessionReducer(typed, {
+      choice: "interval",
+      type: "choose",
+    });
+
+    expect(looked.ranges).toBe("");
+
+    const undone = splitSessionReducer(looked, { type: "undo" });
+
+    expect(undone.ranges).toBe("1-13");
+    expect(plannedRanges(undone)).toBe("1-13");
+  });
+
+  it("has nothing to undo if other ranges mean the same", () => {
+    const typed = run(
+      open(10),
+      typeInterval("5"),
+      { choice: "custom-ranges", type: "choose" },
+      typeRanges("1-5,6 - 10"),
+    );
+
+    for (const choice of ["interval", "pages", "custom-ranges"] as const) {
+      const looked = splitSessionReducer(typed, { choice, type: "choose" });
+
+      expect(looked.past).toBe(typed.past);
+      expect(plannedRanges(looked)).toBe("1-5 6-10");
+    }
+  });
+
+  it("keeps typed ranges if there are no pages, and so no undo", () => {
+    const typed = run(
+      open(13),
+      { type: "lose-pages" },
+      typeInterval("5"),
+      typeRanges("1-8, 5-13, 2, 4"),
+      { choice: "interval", type: "choose" },
+      typeInterval("4"),
+    );
+
+    expect(typed.past).toEqual([]);
+    expect(plannedRanges(typed)).toBe("1-4 5-8 9-12 13-13");
+    expect(requestedRanges(typed)).toBe("1-4 5-8 9-12 13-13");
+
+    const back = splitSessionReducer(typed, {
+      choice: "custom-ranges",
+      type: "choose",
+    });
+
+    expect(back.ranges).toBe("1-8, 5-13, 2, 4");
+    expect(plannedRanges(back)).toBe("1-8 5-13 2-2 4-4");
+  });
+
   it("asks for nothing while numbers are missing or wrong", () => {
     for (const action of [
       typeRanges(""),
