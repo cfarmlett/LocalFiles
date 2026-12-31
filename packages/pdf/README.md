@@ -39,8 +39,9 @@ Which layers are hidden is a setting of a document, so pages alone would show wh
 source hides. `copyLayerSettings` in `documentFeatures.ts` copies it for the layers that
 the copied pages use. Splitting, deleting pages, and merging all use it. If several merged
 documents have layers, `mergeLayers.ts` combines their settings into one configuration
-that gives each layer the state it has in its own document. Documents with different
-intents fail with the code `incompatible-layers`. Hidden content stays in the file.
+that gives each layer the state it has in its own document. That fails with the code
+`incompatible-layers` if one of these documents has alternative configurations, which
+cannot be kept, or if their intents differ. Hidden content stays in the file.
 
 `StubLocalPdfAdapter` is a safe test and placeholder adapter. It validates obvious bad inputs and then reports unsupported operations.
 

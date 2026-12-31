@@ -7,8 +7,9 @@ to a document-processing server.
 
 When you choose a file, the LocalFiles application reads and processes it in your
 browser. The implemented Organize Pages, Split, Merge, and Metadata Removal tools
-operate in browser memory. Organize Pages also draws small pictures of the pages
-there. It does not run scripts that a PDF contains.
+operate in browser memory. Organize Pages, Split, and Merge also draw pictures of the
+pages there, small ones and, if you magnify a page, a large one. They do not run
+scripts that a PDF contains.
 
 The basic flow is:
 
@@ -25,9 +26,10 @@ the browser and saved only when you choose to download them.
 Your browser must download the LocalFiles HTML, CSS, and JavaScript files when
 you open the hosted site. Those normal page requests do not contain your files.
 
-When you first open a PDF in Organize Pages, your browser downloads one more
-application file, which draws the pages. It is the same file for every PDF. The
-request can show the host that the tool is used, but nothing about your PDF.
+When you first open a PDF in Organize Pages, Split, or Merge, your browser downloads one
+more application file, which draws the pages. In Merge, that is as soon as it has PDFs, to show their first pages. It is the same file for all three tools and for
+every PDF. The request can show the host that one of these tools is used, but nothing
+about your PDF.
 
 The current application code does not send file data or workflow activity
 to remote APIs. It includes no analytics, telemetry, advertising, tracking,
@@ -83,7 +85,8 @@ Some PDFs hide content on layers. LocalFiles keeps the settings that hide them, 
 content stays in the new file. Anyone who has the file can make it visible, and PDF
 programs do not all follow these settings in the same way. Split PDF and Merge PDF do not
 keep actions or scripts of a document, so a layer that only those hide is shown. If Merge
-PDF cannot combine the layer settings of the PDFs, it stops and creates no file.
+PDF cannot be sure to keep the layers of several PDFs as they are, it stops and creates no
+file.
 
 Split PDF and Merge PDF before version 1.7.0, and the former Delete Pages and Reorder
 Pages tools, did not keep these settings. Content that was hidden in the original can be

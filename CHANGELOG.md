@@ -17,13 +17,20 @@ retained as historical metadata, not treated as a separate release. Version
 the hidden content may be visible in the new file. Make such files again from the
 original PDFs.** Updating does not change files you already have.
 
+### Changed
+
+- The privacy section on every page now has two statements instead of three, and the
+  top of the page says that LocalFiles is free to use, without ads or subscriptions.
+
 ### Fixed
 
 - Split PDF and Merge PDF now keep the layer settings of the original PDFs. Content on
   a hidden layer stays hidden, layers meant only for the screen or only for print stay
   that way, and the list of layers is kept.
-- Merge PDF names the two PDFs and creates no file if their layer settings cannot be
-  combined.
+- Merge PDF creates no file if it cannot be sure to keep the layers of several PDFs as
+  they are, and names the PDFs. This applies if one of them has alternative layer
+  configurations, or if they take different kinds of layers into account. Merging such a
+  PDF with PDFs that have no layers works.
 
 ### Security and Privacy
 
@@ -32,9 +39,6 @@ original PDFs.** Updating does not change files you already have.
 
 ### Known Limitations
 
-- When several PDFs with layers are merged, alternative layer configurations that a PDF
-  offers besides its default are not kept. Chrome uses certain alternatives instead of
-  the default, so there a layer can be shown differently than in the original.
 - Split PDF and Merge PDF do not keep actions or scripts of the document. A layer that
   only such an action hides is shown.
 

@@ -34,14 +34,9 @@ hidden layers below came after it.
 
 Before the release:
 
-- Update [PRIVACY.md](PRIVACY.md). It says that only Organize Pages draws pages and
-  downloads the extra application file for it. Split PDF and Merge PDF do so too.
-  Merge PDF does it as soon as PDFs are selected, for their first pages.
-- Update the [threat model](docs/security/threat-model.md), which names Organize
-  Pages as the only tool that reads documents with PDF.js.
-- Have the correction for hidden layers, PDF-LAYERS-001 in the
-  [backlog](docs/FEATURE_BACKLOG.md), reviewed independently, and check a split and a
-  merged PDF in Adobe Acrobat.
+- Have the complete candidate reviewed independently, above all the correction for hidden
+  layers, PDF-LAYERS-001 in the [backlog](docs/FEATURE_BACKLOG.md).
+- Check a split and a merged PDF with layers in Adobe Acrobat.
 
 ## Next: Strengthen the Core PDF Toolkit
 

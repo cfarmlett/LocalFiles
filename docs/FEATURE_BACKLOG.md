@@ -49,6 +49,22 @@ of the screen at once. During the acceptance test of 1.6.0 in Chrome on Android,
 sometimes filled only part of the width until further swiping. The cause has not been
 investigated.
 
+### UX-009: Visual Design and Recognizable Actions
+
+**Status:** Deferred until after 1.7.0. The owner proposed it on 2026-12-30.
+
+Make actions easier to recognize and give LocalFiles a more distinctive, professional
+look, without losing its calm:
+
+- Consistent, recognizable icons for actions.
+- A restrained but more distinctive color palette.
+- A clearer hierarchy of primary, secondary, and potentially disruptive actions.
+- A warmer, distinct treatment for Clear files.
+- Refined typography, spacing, backgrounds, borders, and interaction states.
+
+Explore design references and mockups first, then implement one cohesive refresh instead
+of separate changes. The [UX design brief](UX_DESIGN_BRIEF.md) still applies.
+
 ### FN-001: Consistent Output Filenames
 
 **Status:** Candidate
@@ -126,14 +142,16 @@ Now both keep them, in the same way as Organize Pages:
 - Merge PDF keeps the settings of a PDF that is the only one with layers. For several, it
   gives each layer the state it has in its own document, and joins the lists of layers,
   exclusive groups, locks, and rules for the screen and for print.
-- PDFs with different layer intents, the setting that says which layers count at all,
-  are not merged. The message names two of them.
+- Merge PDF refuses to combine several PDFs with layers if one of them has alternative
+  layer configurations. They cannot be kept, and Chrome uses an alternative instead of
+  the default if its intent is explicitly "View", so hidden content could become visible
+  there. PDFs with different layer intents, the setting that says which layers count at
+  all, are refused as well. The message names the PDFs and says what to do.
 
 This is not redaction: hidden content stays in the file. Known limitations:
 
-- Alternative configurations are kept only if one of the merged PDFs has layers. Chrome
-  uses an alternative instead of the default if its intent is explicitly "View", so after
-  such a merge it follows the default, as other viewers do.
+- The refusal covers every alternative configuration, also those that would change
+  nothing. Joining alternatives of several PDFs is not planned without a real need.
 - Actions and scripts of a document are not kept, so a layer that only they hide is
   shown. The page previews show it too.
 - Viewers differ. For example, Chrome shows annotations on hidden layers, also in the
