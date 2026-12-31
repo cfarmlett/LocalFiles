@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.7.1
 
-Released on 2026-12-31, tagged `v1.7.1`.
+Released on 2026-12-31 from `2bf8846`, tagged `v1.7.1`.
 
 Corrects defects that an independent review of 1.7.0 found. Some of them left content in new
 files that these do not show. A second review covered the corrections as of `2a44e93`, and a
@@ -173,6 +173,11 @@ added scripts. All four tools worked there in Chromium, Firefox, and WebKit, req
 the site's own files, and stored nothing in the browser. In Chromium and Firefox, the new files
 were created with the network switched off once the tool had loaded. The owner's own checks
 passed as well, and the owner accepted the preview for release.
+
+After the release, localfiles.org served files identical to the reviewed build, with no
+added scripts. All four tools created their files there in the same three browsers, under
+the same conditions and with the same results as in the preview. Split PDF and Organize Pages
+refused the PDF for which it is unclear what the kept page uses, and created no file.
 
 Known limitations:
 
