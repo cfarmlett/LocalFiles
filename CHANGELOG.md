@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.7.0
+## 1.7.0 - 2026-12-30
 
 Split PDF and Merge PDF now show the pages they work on, and keep hidden layers hidden.
 

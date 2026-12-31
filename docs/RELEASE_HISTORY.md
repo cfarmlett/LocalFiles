@@ -15,6 +15,8 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.7.0
 
+Released on 2026-12-30, tagged `v1.7.0`.
+
 Split PDF and Merge PDF show pages in the same way as Organize Pages:
 
 - In Split PDF, a click or tap on a page starts a new file there, and groups of pages can
@@ -63,6 +65,10 @@ The owner checked pages 1 and 4 of a merged PDF with hidden layers in Adobe Acro
 they were displayed as expected. A separate check with Ghostscript 10.05.1 also passed:
 the pages looked exactly like those of the originals, on the screen and in print, each
 layer could be switched on by itself, and the layers and their locks were right.
+
+The files of the Cloudflare preview were identical to those of a local build, with no added
+scripts. All tools requested only the site's own files there and stored nothing in the
+browser. The owner then accepted the preview for release.
 
 Known limitations:
 
