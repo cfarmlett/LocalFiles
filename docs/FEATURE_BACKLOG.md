@@ -4,7 +4,8 @@ This backlog preserves user-visible capabilities worth considering. Inclusion
 does not imply approval, scheduling, or commitment.
 
 A candidate belongs here only if completing it could reasonably produce a
-release-note entry. Implementation sketches, architecture choices, release
+release-note entry. The section on assurance and hardening is an exception that the owner
+approved. Implementation sketches, architecture choices, release
 chores, and completed work belong elsewhere.
 
 Statuses:
@@ -65,6 +66,45 @@ If a short PDF finishes opening while the list of Use a different PDF is shown, 
 again can leave the area for its pages empty. Changing the size of the window brings the
 pages back. No wrong file is created.
 
+### UX-011: Override a Protective Refusal
+
+**Status:** Investigating. The owner approved it for 1.7.2 on 2026-12-31.
+
+Sometimes LocalFiles could create a file, but refuses because it cannot establish its usual
+assurances about confidentiality or document integrity. For example, it may be unclear whether
+a page that is kept uses content of a page that is left out. Investigate whether the user can
+go on in such a case after an explicit, appropriately worded warning.
+
+- Safe behavior stays the default. Existing protections stay unless they are explicitly
+  overridden.
+- The warning explains the specific risk in understandable terms.
+- The user confirms it explicitly for the current operation. Nothing turns the protections
+  off for good or everywhere.
+- Protective refusals are kept apart from operations that are technically impossible, which
+  cannot be overridden.
+- All tools handle this in the same way.
+
+### UX-012: Tell PDFs With the Same Name Apart
+
+**Status:** Deferred. Found in the review of 1.7.0 (F7).
+
+**Priority:** Medium
+
+Where a tool offers the selected PDFs, two with the same name and number of pages look alike
+and have the same accessible name, also on their buttons for removal. The tools use the PDF
+that was chosen, but users cannot tell which one that is. Show further details, as Merge PDF
+does, and something else that differs if size and date are the same too.
+
+### UX-013: Consistent Focus After Creating a File
+
+**Status:** Deferred. Found in the review of 1.7.0 (F10).
+
+**Priority:** Low
+
+When a file is created with the keyboard, Organize Pages and Merge PDF move the focus to
+Download PDF. Split PDF and Remove Metadata do not. Use one convention that also suits several
+files and a ZIP, and check it with a screen reader.
+
 ### FN-001: Consistent Output Filenames
 
 **Status:** Candidate
@@ -104,6 +144,42 @@ fills in single pages, such as `1, 2, 3`, instead of `1-5, 6-10, 11-13`. The fie
 keeps the ranges that Split PDF filled in itself, as if they had been typed. The summary
 and the new files match the field, so no file is wrong. Keep only ranges that the user
 typed.
+
+## Assurance and Hardening
+
+### PRIV-001: Keep Less in Memory After Clear Files
+
+**Status:** Deferred. Found in the review of 1.7.0 (F6).
+
+**Priority:** Medium
+
+After Clear files, the browser's reference to a file chosen before a tool can stay for a while,
+and names from inside a PDF stay in the PDF library until the page is closed or reloaded. The
+review found no storage, no transmission, and no way for a user to get a cleared document back.
+[PRIVACY.md](../PRIVACY.md) describes this since 1.7.1. Investigate both causes, and whether to
+read documents in a worker that can be ended. Do not promise secure erasure.
+
+### PRIV-002: Stricter Automated Privacy Checks
+
+**Status:** Deferred. Found in the review of 1.7.0 (F8).
+
+**Priority:** Medium
+
+The browser tests of Split PDF and Merge PDF would miss some unintended requests to the site
+itself, such as one with document data but without the filename. No such request was observed.
+Check all four tools in the built application against an exact list of allowed requests and
+methods, with workers and browser storage included.
+
+### SEC-001: Content Security Policy
+
+**Status:** Deferred. Found in the review of 1.7.0 (F9).
+
+**Priority:** Medium
+
+The site sends no content security policy, framing restriction, or HSTS header. The review
+found no sign that this caused harm. Evaluate a restrictive policy as a further layer of
+protection, with the production build and a preview. Give particular attention to workers,
+WebAssembly, opening PDFs, and downloads.
 
 ## New Local Capabilities
 

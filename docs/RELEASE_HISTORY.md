@@ -15,6 +15,8 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.7.1
 
+Released on 2026-12-31, tagged `v1.7.1`.
+
 Corrects defects that an independent review of 1.7.0 found. Some of them left content in new
 files that these do not show. A second review covered the corrections as of `2a44e93`, and a
 third one those as of `133ebcb`. Neither passed them, for the reasons given below. The third
@@ -165,6 +167,12 @@ be read. Before, Chrome showed March 2 for February 30, and Safari could not rea
   of the removed page that it should not have, and all kept pages looked the same in PDFium and
   Poppler. It accepted two of the limitations below: content that is validly selected but
   cannot be seen, and PDF.js stopping at a pattern that does not exist.
+
+The files of the Cloudflare preview were identical to those of the reviewed build, with no
+added scripts. All four tools worked there in Chromium, Firefox, and WebKit, requested only
+the site's own files, and stored nothing in the browser. In Chromium and Firefox, the new files
+were created with the network switched off once the tool had loaded. The owner's own checks
+passed as well, and the owner accepted the preview for release.
 
 Known limitations:
 
