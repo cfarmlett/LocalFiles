@@ -433,7 +433,7 @@ test("the landing page shows no tool interfaces", async ({ page }) => {
 
   await expect(page.getByText("Works with PDFs")).toBeVisible();
   await expect(page.locator(".landing .privacy-note")).toHaveCount(0);
-  await expect(page.locator("#privacy .privacy-note")).toHaveCount(3);
+  await expect(page.locator("#privacy .privacy-note")).toHaveCount(2);
   await expectOnlyVisibleSections(page, ["privacy"]);
   await expect(page.locator(".drop-zone:visible")).toHaveCount(0);
   await expect(page.locator("main a:visible")).toHaveText([
@@ -851,9 +851,10 @@ test("LocalFiles web shell supports local-first PDF workflows", async ({
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Files are processed locally in your browser.", {
-      exact: true,
-    }),
+    page.getByText(
+      "Files are processed locally in your browser and never uploaded to a server.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Source code" })).toHaveAttribute(
     "href",

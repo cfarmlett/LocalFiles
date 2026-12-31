@@ -281,6 +281,9 @@ export function App() {
               Privacy
             </a>
           </div>
+          <p className="topbar__offer">
+            Free to use. No ads. No subscriptions.
+          </p>
           <ToolMenu openToolId={openTool?.id} />
         </div>
       </header>
@@ -374,13 +377,11 @@ export function App() {
       <Section headingRef={privacyHeadingRef} id="privacy" title="Privacy">
         <div className="privacy-grid">
           <PrivacyNote>
-            Files are processed locally in your browser.
+            Files are processed locally in your browser and never uploaded to a
+            server.
           </PrivacyNote>
           <PrivacyNote>
-            The app has no accounts, tracking, analytics, or telemetry.
-          </PrivacyNote>
-          <PrivacyNote>
-            Files are not uploaded to a LocalFiles server.
+            No accounts, tracking, analytics, or telemetry.
           </PrivacyNote>
         </div>
         <p className="privacy-hosting">
