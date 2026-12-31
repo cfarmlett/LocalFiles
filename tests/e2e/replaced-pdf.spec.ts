@@ -7,7 +7,10 @@ const { PDFDocument } = createRequire(
   join(process.cwd(), "packages/pdf/package.json"),
 )("pdf-lib") as {
   PDFDocument: {
-    load(bytes: Uint8Array): Promise<{ getPages(): { getWidth(): number }[] }>;
+    load(bytes: Uint8Array): Promise<{
+      getPages(): { getWidth(): number }[];
+      getTitle(): string | undefined;
+    }>;
   };
 };
 
@@ -30,7 +33,7 @@ const blue = (name: string, pageCount: number): Source => ({
   pageCount,
 });
 
-/** A synthetic PDF whose pages are full of its color, and have widths of their own. */
+/** A synthetic PDF whose pages are full of its color, and have widths of their own. Its title is the color. */
 function pdf({ color, name, pageCount }: Source) {
   const fill = `${color === "red" ? "1 0 0" : "0 0 1"} rg 0 0 400 400 re f`;
   const kids = Array.from({ length: pageCount }, (_, index) => index + 4);
@@ -57,8 +60,11 @@ ${kids
 endobj
 `,
   )
-  .join("")}trailer
-<< /Size ${pageCount + 4} /Root 1 0 R >>
+  .join("")}${pageCount + 4} 0 obj
+<< /Title (${color}) >>
+endobj
+trailer
+<< /Size ${pageCount + 5} /Root 1 0 R /Info ${pageCount + 4} 0 R >>
 %%EOF`,
       "latin1",
     ),
@@ -167,13 +173,12 @@ async function download(page: Page, link: Locator) {
   await link.click();
 
   const file = await downloadPromise;
-  const { getPages } = await PDFDocument.load(
-    await readFile(await file.path()),
-  ).then((document) => ({ getPages: () => document.getPages() }));
+  const document = await PDFDocument.load(await readFile(await file.path()));
 
   return {
     name: file.suggestedFilename(),
-    pages: getPages().map((page) => page.getWidth()),
+    pages: document.getPages().map((page) => page.getWidth()),
+    title: document.getTitle(),
   };
 }
 
@@ -187,7 +192,7 @@ async function expectOrganized(page: Page, source: Source) {
   // A PDF made from the previous one is gone.
   await expect(tool.locator("a[download]")).toHaveCount(0);
   await tool.getByRole("button", { name: /^Create PDF/ }).click();
-  expect(await download(page, tool.locator("a[download]"))).toEqual({
+  expect(await download(page, tool.locator("a[download]"))).toMatchObject({
     name: source.name.replace(".pdf", "-organized.pdf"),
     pages: pagesOf(source),
   });
@@ -361,7 +366,7 @@ for (const reading of [300, 900]) {
     await tool.getByRole("button", { name: /^Show pages/ }).click();
     await expectPicturesOf(tool.locator(".merge-pages canvas"), second);
     await tool.getByRole("button", { name: "Merge PDFs" }).click();
-    expect(await download(page, tool.locator("a[download]"))).toEqual({
+    expect(await download(page, tool.locator("a[download]"))).toMatchObject({
       name: "localfiles-merged.pdf",
       pages: pagesOf(second),
     });
@@ -369,48 +374,240 @@ for (const reading of [300, 900]) {
 }
 
 type CreatingTool = Readonly<{
-  /** Creates files for the source and checks where they come from. */
-  create: (page: Page, source: Source) => Promise<void>;
+  /** Creates files for the sources and checks where they come from. */
+  create: (page: Page, ...sources: Source[]) => Promise<void>;
   hash: string;
   label: string;
   /** Buttons that create something, as far as the tool shows them. */
   press: RegExp;
+  /** Waits until the tool shows the sources, ready to create something. */
+  show: (page: Page, ...sources: Source[]) => Promise<void>;
 }>;
 
-async function expectSplitZip(page: Page, source: Source) {
-  const tool = page.locator("#split");
+const organizeTool: CreatingTool = {
+  create: expectOrganized,
+  hash: "#organize",
+  label: "Organize Pages",
+  press: /^Create PDF/,
+  show: (page, source) =>
+    expectPicturesOf(page.locator("#organize [data-drag-page] canvas"), source),
+};
 
-  await expectPicturesOf(tool.locator("[data-split-page] canvas"), source);
-  await expect(tool.locator("a[download]")).toHaveCount(0);
-  await tool.getByRole("radio", { name: /^Split every/ }).click();
-  await tool.getByRole("button", { exact: true, name: "Split PDF" }).click();
-  await expect(tool.locator("a[download]")).toHaveCount(source.pageCount);
+const splitTool: CreatingTool = {
+  async create(page, source) {
+    const tool = page.locator("#split");
 
-  const widthsOfFiles = [];
+    await splitTool.show(page, source);
+    await expect(tool.locator("a[download]")).toHaveCount(0);
+    await tool.getByRole("button", { exact: true, name: "Split PDF" }).click();
+    await expect(tool.locator("a[download]")).toHaveCount(source.pageCount);
 
-  for (const link of await tool.locator("a[download]").all()) {
-    widthsOfFiles.push(...(await download(page, link)).pages);
-  }
+    const widthsOfFiles = [];
 
-  expect(widthsOfFiles).toEqual(pagesOf(source));
+    for (const link of await tool.locator("a[download]").all()) {
+      widthsOfFiles.push(...(await download(page, link)).pages);
+    }
+
+    expect(widthsOfFiles).toEqual(pagesOf(source));
+  },
+  hash: "#split",
+  label: "Split PDF",
+  press: /^(Split PDF|Download ZIP)$/,
+  async show(page, source) {
+    const tool = page.locator("#split");
+
+    await expectPicturesOf(tool.locator("[data-split-page] canvas"), source);
+    await tool.getByRole("radio", { name: /^Split every/ }).click();
+  },
+};
+
+const metadataTool: CreatingTool = {
+  async create(page, source) {
+    const tool = page.locator("#metadata");
+
+    await metadataTool.show(page, source);
+    await expect(tool.locator("a[download]")).toHaveCount(0);
+    await tool.getByRole("button", { name: "Remove Metadata" }).click();
+    expect(await download(page, tool.locator("a[download]"))).toEqual({
+      name: source.name.replace(".pdf", "-metadata-removed.pdf"),
+      pages: pagesOf(source),
+      title: undefined,
+    });
+  },
+  hash: "#metadata",
+  label: "Remove Metadata",
+  press: /^Remove Metadata$/,
+  async show(page, source) {
+    const tool = page.locator("#metadata");
+
+    await expect(tool.locator(".file-list__item")).toHaveText([
+      `Title${source.color}`,
+    ]);
+    await expect(tool.getByText("Reading PDF locally...")).toHaveCount(0);
+    await expect(
+      tool.getByRole("button", { name: "Remove Metadata" }),
+    ).toBeEnabled();
+  },
+};
+
+const mergeTool: CreatingTool = {
+  async create(page, ...sources) {
+    const tool = page.locator("#merge");
+
+    await mergeTool.show(page, ...sources);
+    await expect(tool.locator("a[download]")).toHaveCount(0);
+    await tool.getByRole("button", { name: "Merge PDFs" }).click();
+    expect(await download(page, tool.locator("a[download]"))).toMatchObject({
+      name: "localfiles-merged.pdf",
+      pages: pagesOf(...sources),
+    });
+  },
+  hash: "#merge",
+  label: "Merge PDF",
+  press: /^Merge PDFs$/,
+  show: (page, ...sources) =>
+    expectPictures(
+      page.locator("#merge .merge-document canvas"),
+      sources.map(({ color }) => color),
+    ),
+};
+
+const singleTools = [organizeTool, splitTool, metadataTool];
+
+type Change = Readonly<
+  | { type: "add"; name: string; bytes: string }
+  | { type: "choose" }
+  | { type: "open" }
+  | { type: "remove" }
+>;
+
+/**
+ * Changes the files of a tool, and presses what creates something as soon as the page
+ * names the new ones, before the tool can take them in. Somebody could do this on a slow
+ * device. Everything happens at once, because the page is hardly able to react.
+ */
+async function pressBeforeTakenIn(
+  page: Page,
+  { hash, label, press }: Pick<CreatingTool, "hash" | "label" | "press">,
+  change: Change,
+  heading: string | null,
+) {
+  // Work that React has already planned would not be slowed down.
+  await page.waitForTimeout(300);
+
+  return page.evaluate(
+    async ({ change, hash, heading, label, press }) => {
+      Object.assign((window as unknown as { delays: Delays }).delays, {
+        rendering: 1500,
+      });
+
+      const section = document.querySelector(hash)!;
+
+      if (change.type === "add") {
+        const input = document.querySelector<HTMLInputElement>(
+          "#workspace-file-input",
+        )!;
+        const files = new DataTransfer();
+
+        files.items.add(
+          new File(
+            [Uint8Array.from(atob(change.bytes), (byte) => byte.charCodeAt(0))],
+            change.name,
+            { type: "application/pdf" },
+          ),
+        );
+        input.files = files.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (change.type === "choose") {
+        document
+          .querySelectorAll<HTMLButtonElement>(".file-choices button")[1]
+          .click();
+      } else {
+        if (change.type === "remove") {
+          document
+            .querySelector<HTMLButtonElement>('button[aria-label^="Remove "]')!
+            .click();
+        }
+        location.hash = hash;
+      }
+
+      const isShown = () =>
+        !(section as HTMLElement).hidden &&
+        (document.querySelector(".carried-files h1")?.textContent ?? null) ===
+          heading &&
+        document.querySelector(".current-section")!.textContent ===
+          `Current section: ${label}`;
+
+      for (const end = performance.now() + 10000; !isShown(); ) {
+        if (performance.now() > end) {
+          throw new Error("The page did not name the new files.");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+
+      const results = section.querySelectorAll("a[download]").length;
+      let pressed = 0;
+
+      for (const button of section.querySelectorAll("button")) {
+        if (
+          new RegExp(press).test(button.textContent.trim()) &&
+          !button.disabled
+        ) {
+          button.click();
+          pressed += 1;
+        }
+      }
+
+      return { pressed, results };
+    },
+    { change, hash, heading, label, press: press.source },
+  );
 }
 
-const creatingTools: readonly CreatingTool[] = [
-  {
-    create: expectOrganized,
-    hash: "#organize",
-    label: "Organize Pages",
-    press: /^Create PDF/,
-  },
-  {
-    create: expectSplitZip,
-    hash: "#split",
-    label: "Split PDF",
-    press: /^(Split PDF|Download ZIP)$/,
-  },
-];
+/** Lets the tool take in everything. It must not have made anything by itself. */
+async function expectNothingCreated(
+  page: Page,
+  { hash }: CreatingTool,
+  downloads: readonly string[],
+) {
+  await page.waitForTimeout(3500);
+  await setDelays(page, { reading: 0, rendering: 0 });
+  // What was delayed before still has to arrive.
+  await page.waitForTimeout(1800);
+  expect.soft(downloads).toEqual([]);
 
-for (const { create, hash, label, press } of creatingTools) {
+  const files = [];
+
+  for (const link of await page.locator(`${hash} a[download]`).all()) {
+    files.push(await download(page, link));
+  }
+  expect(files).toEqual([]);
+}
+
+function watchDownloads(page: Page): readonly string[] {
+  const downloads: string[] = [];
+
+  page.on("download", (file) => downloads.push(file.suggestedFilename()));
+
+  return downloads;
+}
+
+async function openWith(
+  page: Page,
+  tool: CreatingTool,
+  sources: readonly Source[],
+) {
+  await allowDelays(page);
+  await page.goto("/");
+  await page.locator("#workspace-file-input").setInputFiles(sources.map(pdf));
+  await openTool(page, tool.hash);
+}
+
+const nothing = { pressed: 0, results: 0 };
+
+for (const tool of singleTools) {
+  const { create, hash, label, press, show } = tool;
+
   for (const { hasResult, isElsewhere } of [
     { hasResult: false, isElsewhere: false },
     { hasResult: true, isElsewhere: false },
@@ -422,118 +619,68 @@ for (const { create, hash, label, press } of creatingTools) {
     }${hasResult ? ", also with a result" : ""}`, async ({ page }) => {
       const first = red("report.pdf", 3);
       const second = blue("report.pdf", 3);
-      const tool = page.locator(hash);
-      const other = hash === "#split" ? "#organize" : "#split";
-      const downloads: string[] = [];
 
-      await allowDelays(page);
-      await page.goto("/");
-      await page
-        .locator("#workspace-file-input")
-        .setInputFiles([pdf(first), pdf(second)]);
-      await page.locator(".tool-option", { hasText: label }).click();
+      await openWith(page, tool, [first, second]);
       await chooserButton(page, first).click();
-
-      if (hasResult) {
-        await create(page, first);
-      } else {
-        await expectPicturesOf(tool.locator("li canvas"), first);
-        if (hash === "#split") {
-          await tool.getByRole("radio", { name: /^Split every/ }).click();
-        }
-      }
-
+      await (hasResult ? create : show)(page, first);
       if (isElsewhere) {
-        await openTool(page, other);
+        await openTool(page, hash === "#split" ? "#organize" : "#split");
       }
       await page.getByRole("button", { name: "Use a different PDF" }).click();
       if (isElsewhere) {
         await chooserButton(page, second, 1).click();
         await expect(usingHeading(page, second)).toBeVisible();
       }
-      page.on("download", (file) => downloads.push(file.suggestedFilename()));
-      // Work that React has already planned would not be slowed down.
-      await page.waitForTimeout(300);
 
-      // All at once, before the tool can take in the choice. What is on screen then
-      // is pressed, as somebody could on a slow device.
-      const seen = await page.evaluate(
-        async ({ hash, isElsewhere, label, press }) => {
-          Object.assign((window as unknown as { delays: Delays }).delays, {
-            rendering: 1500,
-          });
-          if (isElsewhere) {
-            location.hash = hash;
-          } else {
-            document
-              .querySelectorAll<HTMLButtonElement>(".file-choices button")[1]
-              .click();
-          }
+      const downloads = watchDownloads(page);
 
-          const section = document.querySelector(hash)!;
-          const isShown = () =>
-            document.querySelector(".carried-files h1")!.textContent ===
-              "Using report.pdf" &&
-            document.querySelector(".current-section")!.textContent ===
-              `Current section: ${label}`;
-
-          while (!isShown()) {
-            await new Promise((resolve) => setTimeout(resolve, 1));
-          }
-
-          const results = section.querySelectorAll("a[download]").length;
-          let pressed = 0;
-
-          for (const button of section.querySelectorAll("button")) {
-            if (
-              new RegExp(press).test(button.textContent.trim()) &&
-              !button.disabled
-            ) {
-              button.click();
-              pressed += 1;
-            }
-          }
-
-          return { pressed, results };
-        },
-        { hash, isElsewhere, label, press: press.source },
-      );
-
-      expect.soft(seen).toEqual({ pressed: 0, results: 0 });
-      await page.waitForTimeout(4000);
-      await setDelays(page, { reading: 0, rendering: 0 });
-      await expect(tool.locator("li canvas")).toHaveCount(second.pageCount);
-      expect.soft(downloads).toEqual([]);
-
-      // Nobody asked for a file made from this PDF yet.
-      const files = [];
-
-      for (const link of await tool.locator("a[download]").all()) {
-        files.push(await download(page, link));
-      }
-      expect(files).toEqual([]);
+      expect
+        .soft(
+          await pressBeforeTakenIn(
+            page,
+            tool,
+            { type: isElsewhere ? "open" : "choose" },
+            "Using report.pdf",
+          ),
+        )
+        .toEqual(nothing);
+      await expectNothingCreated(page, tool, downloads);
       await create(page, second);
     });
   }
+
+  test(`${label} can be reset before it has taken in another PDF`, async ({
+    page,
+  }) => {
+    const first = red("report.pdf", 3);
+    const second = blue("report.pdf", 3);
+
+    await openWith(page, tool, [first, second]);
+    await chooserButton(page, first).click();
+    await create(page, first);
+    await page.getByRole("button", { name: "Use a different PDF" }).click();
+
+    const downloads = watchDownloads(page);
+
+    await pressBeforeTakenIn(
+      page,
+      { ...tool, press: /^Reset( tool)?$/ },
+      { type: "choose" },
+      "Using report.pdf",
+    );
+    await expectNothingCreated(page, tool, downloads);
+    await create(page, second);
+  });
 
   test(`${label} never shows what it was creating from the previous PDF`, async ({
     page,
   }) => {
     const first = red("report.pdf", 3);
     const second = blue("report.pdf", 3);
-    const tool = page.locator(hash);
 
-    await allowDelays(page);
-    await page.goto("/");
-    await page
-      .locator("#workspace-file-input")
-      .setInputFiles([pdf(first), pdf(second)]);
-    await page.locator(".tool-option", { hasText: label }).click();
+    await openWith(page, tool, [first, second]);
     await chooserButton(page, first).click();
-    await expectPicturesOf(tool.locator("li canvas"), first);
-    if (hash === "#split") {
-      await tool.getByRole("radio", { name: /^Split every/ }).click();
-    }
+    await show(page, first);
 
     // The files are created while React takes in the choice, which is slow here.
     const mostResults = await page.evaluate(
@@ -574,3 +721,242 @@ for (const { create, hash, label, press } of creatingTools) {
     await create(page, second);
   });
 }
+
+for (const tool of [...singleTools, mergeTool]) {
+  const { create, hash, label, press, show } = tool;
+  const isMerge = tool === mergeTool;
+
+  test(`${label} creates nothing from a PDF that was removed from the files`, async ({
+    page,
+  }) => {
+    const first = red("report.pdf", 3);
+    const second = blue("report.pdf", 3);
+
+    await openWith(page, tool, [first, second]);
+    if (isMerge) {
+      await create(page, first, second);
+    } else {
+      await chooserButton(page, first).click();
+      await create(page, first);
+    }
+    await openTool(page, "#home");
+    await expect(
+      page.getByRole("button", { name: "Remove report.pdf" }),
+    ).toHaveCount(2);
+
+    const downloads = watchDownloads(page);
+    const seen = await pressBeforeTakenIn(
+      page,
+      tool,
+      { type: "remove" },
+      "Using report.pdf",
+    );
+
+    expect.soft(seen.results).toBe(0);
+    if (isMerge && seen.pressed > 0) {
+      // Nothing has to be opened to merge what is left, so that may start at once.
+      const result = page.locator("#merge a[download]");
+
+      await setDelays(page, { reading: 0, rendering: 0 });
+      expect((await download(page, result)).pages).toEqual(pagesOf(second));
+    } else {
+      expect.soft(seen.pressed).toBe(0);
+      await expectNothingCreated(page, tool, downloads);
+      await create(page, second);
+    }
+  });
+
+  test(`${label} creates nothing from the last PDF once it was removed`, async ({
+    page,
+  }) => {
+    const first = red("report.pdf", 3);
+    const second = blue("report.pdf", 3);
+
+    await openWith(page, tool, [first]);
+    await create(page, first);
+    await openTool(page, "#home");
+    await expect(
+      page.getByRole("button", { name: "Remove report.pdf" }),
+    ).toHaveCount(1);
+
+    const downloads = watchDownloads(page);
+
+    expect
+      .soft(await pressBeforeTakenIn(page, tool, { type: "remove" }, null))
+      .toEqual(nothing);
+    await expectNothingCreated(page, tool, downloads);
+    // The tool's own picker works again.
+    await page.locator(`${hash}-file-input`).setInputFiles(pdf(second));
+    await create(page, second);
+  });
+
+  test(`${label} forgets what it was creating when the files are cleared, and keeps it when another tool is opened`, async ({
+    page,
+  }) => {
+    const first = red("report.pdf", 3);
+    const second = blue("report.pdf", 3);
+    const results = page.locator(`${hash} a[download]`);
+    const start = () =>
+      page.locator(hash).getByRole("button", { name: press }).first().click();
+
+    await openWith(page, tool, [first]);
+    await show(page, first);
+    await setDelays(page, { reading: 1000, rendering: 0 });
+    await start();
+    await openTool(page, hash === "#split" ? "#merge" : "#split");
+    await page.waitForTimeout(1500);
+    await openTool(page, hash);
+    await expect(results.first()).toBeVisible();
+    expect((await download(page, results.first())).pages[0]).toBe(widths.red);
+
+    // Again, now without letting it finish.
+    await setDelays(page, { reading: 0, rendering: 0 });
+    await page
+      .locator(hash)
+      .getByRole("button", { name: /^Reset/ })
+      .click();
+    await show(page, first);
+    await setDelays(page, { reading: 1000, rendering: 0 });
+    await start();
+    await page.getByRole("button", { name: "Clear files" }).first().click();
+    await openTool(page, hash);
+    await page.waitForTimeout(1500);
+    await expect(results).toHaveCount(0);
+    await expect(page.locator(hash).getByText(/locally\.\.\.$/)).toHaveCount(0);
+    await setDelays(page, { reading: 0, rendering: 0 });
+    await page.locator(`${hash}-file-input`).setInputFiles(pdf(second));
+    await create(page, second);
+  });
+}
+
+for (const reading of [300, 900]) {
+  test(`Remove Metadata works on the chosen PDF, opened after ${reading} ms`, async ({
+    page,
+  }) => {
+    const first = red("report.pdf", 3);
+    const second = blue("report.pdf", 3);
+
+    await openWith(page, metadataTool, [first, second]);
+    await replaceWhileOpening(
+      page,
+      reading,
+      async () => {
+        await chooserButton(page, first).click();
+        await page.getByRole("button", { name: "Use a different PDF" }).click();
+      },
+      () => chooserButton(page, second, 1).click(),
+    );
+    await metadataTool.create(page, second);
+    await page
+      .locator("#metadata")
+      .getByRole("button", { name: "Reset tool" })
+      .click();
+    await metadataTool.create(page, second);
+  });
+}
+
+for (const hasResult of [false, true]) {
+  test(`Merge PDF creates nothing from the previous PDFs once another is added${
+    hasResult ? ", also with a result" : ""
+  }`, async ({ page }) => {
+    const first = red("first.pdf", 2);
+    const left = blue("left-out.pdf", 1);
+    const added = blue("second.pdf", 3);
+    const tool = page.locator("#merge");
+
+    await openWith(page, mergeTool, [first, left]);
+    await mergeTool.show(page, first, left);
+    // Left out of the new PDF, but still one of the files of this tool.
+    await tool.getByRole("button", { name: "Remove left-out.pdf" }).click();
+    if (hasResult) {
+      await tool.getByRole("button", { name: "Merge PDFs" }).click();
+      expect((await download(page, tool.locator("a[download]"))).pages).toEqual(
+        pagesOf(first),
+      );
+    }
+
+    const downloads = watchDownloads(page);
+
+    expect
+      .soft(
+        await pressBeforeTakenIn(
+          page,
+          mergeTool,
+          {
+            bytes: pdf(added).buffer.toString("base64"),
+            name: added.name,
+            type: "add",
+          },
+          "Using 3 PDFs",
+        ),
+      )
+      .toEqual(nothing);
+    await expectNothingCreated(page, mergeTool, downloads);
+    await tool.getByRole("button", { name: "Merge PDFs" }).click();
+    expect((await download(page, tool.locator("a[download]"))).pages).toEqual(
+      pagesOf(first, added),
+    );
+    // What was left out can come back.
+    await tool.getByRole("button", { name: "Restore left-out.pdf" }).click();
+    await expect(tool.locator("a[download]")).toHaveCount(0);
+    await tool.getByRole("button", { name: "Merge PDFs" }).click();
+    expect((await download(page, tool.locator("a[download]"))).pages).toEqual(
+      pagesOf(first, left, added),
+    );
+  });
+}
+
+test("Merge PDF never shows what it was creating once another PDF is added", async ({
+  page,
+}) => {
+  const first = red("first.pdf", 2);
+  const added = blue("second.pdf", 3);
+
+  await openWith(page, mergeTool, [first]);
+  await mergeTool.show(page, first);
+  await page.waitForTimeout(300);
+
+  const mostResults = await page.evaluate(
+    async ({ bytes, name }) => {
+      const section = document.querySelector("#merge")!;
+      const input = document.querySelector<HTMLInputElement>(
+        "#workspace-file-input",
+      )!;
+      const files = new DataTransfer();
+      let most = 0;
+
+      files.items.add(
+        new File(
+          [Uint8Array.from(atob(bytes), (byte) => byte.charCodeAt(0))],
+          name,
+          { type: "application/pdf" },
+        ),
+      );
+      Object.assign((window as unknown as { delays: Delays }).delays, {
+        rendering: 1000,
+      });
+      [...section.querySelectorAll("button")]
+        .find((button) => button.textContent.trim() === "Merge PDFs")!
+        .click();
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+
+      for (const end = performance.now() + 5000; performance.now() < end; ) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (
+          document.querySelector(".carried-files h1")!.textContent ===
+          "Using 2 PDFs"
+        ) {
+          most = Math.max(most, section.querySelectorAll("a[download]").length);
+        }
+      }
+
+      return most;
+    },
+    { bytes: pdf(added).buffer.toString("base64"), name: added.name },
+  );
+
+  expect(mostResults).toBe(0);
+  await setDelays(page, { reading: 0, rendering: 0 });
+  await mergeTool.create(page, first, added);
+});

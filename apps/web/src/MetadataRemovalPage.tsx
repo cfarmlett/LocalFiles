@@ -4,6 +4,7 @@ import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
 import {
+  isReplacedFile,
   useCarriedFiles,
   useSingleToolFile,
   type CarriedFiles,
@@ -39,15 +40,18 @@ export function MetadataRemovalPage({
   onClearFiles,
   onFilesPicked,
 }: MetadataRemovalPageProps) {
-  const [file, setFile] = useState<MetadataRemovalFileItem>();
+  const [heldFile, setFile] = useState<MetadataRemovalFileItem>();
   const [errors, setErrors] = useState<string[]>([]);
   const [readingFile, setReadingFile] = useState<File>();
   const [isRemoving, setIsRemoving] = useState(false);
-  const [removalResult, setRemovalResult] = useState<MetadataRemovalResult>();
+  const [heldResult, setRemovalResult] = useState<MetadataRemovalResult>();
   const inputRef = useRef<HTMLInputElement>(null);
   const asyncOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
-  const isReading = readingFile !== undefined;
+  const isReplaced = isReplacedFile(heldFile?.file, carried);
+  const file = isReplaced ? undefined : heldFile;
+  const removalResult = isReplaced ? undefined : heldResult;
+  const isReading = isReplaced || readingFile !== undefined;
   const toolFiles = useSingleToolFile(file, readingFile);
 
   useCarriedFiles({

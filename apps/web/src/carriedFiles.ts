@@ -131,6 +131,23 @@ export function isReplacedFile(
   );
 }
 
+/**
+ * The same for a tool that works on several files: whether it still holds one that is no
+ * longer chosen, or has not received one that is. A file that it received but could not
+ * open is not held, and changes nothing.
+ */
+export function hasReplacedFiles(
+  heldFiles: readonly ToolFile[],
+  receivedFiles: readonly File[],
+  carried: CarriedFiles | undefined,
+): boolean {
+  return (
+    heldFiles.some(({ file }) => isReplacedFile(file, carried)) ||
+    (carried?.isOpen === true &&
+      carried.files.some((file) => !receivedFiles.includes(file)))
+  );
+}
+
 // Order is ignored: a tool may let the user arrange its files.
 function hasSameFiles(left: readonly File[], right: readonly File[]): boolean {
   return (
