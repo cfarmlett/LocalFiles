@@ -16,7 +16,8 @@ as historical tag metadata rather than treated as a separate release. The root
 ## Unreleased: Corrections for 1.7.1
 
 Not released. An independent review of 1.7.0 found these defects. A second one reviewed the
-corrections as of `2a44e93` and did not pass them, for the reasons given below. What was
+corrections as of `2a44e93`, and a third one those as of `133ebcb`. Neither passed them, for
+the reasons given below. The third one accepted all but how patterns are treated. What was
 changed since then has not been reviewed independently.
 
 "Confirmed" means that a local build of that version, or of its PDF code, showed the defect
@@ -71,13 +72,35 @@ in PDFs made for that purpose:
   could stay, and a drawing that the kept page shows in PDFium and Poppler could be missing
   from the new file without a message. 1.7.0 does not lose drawings in this way.
 
-The rule is now stricter. A name counts as used if any viewer would use it, but as certainly
-used only if all of them do. The end of an inline image is certain only if the size that
-follows from its entries, its encoding, and the first text that looks like an end all agree.
-After an image for which they do not, nothing counts as certain. The tools know where one
-stream ends and the next one starts, and read the page in both ways if a comment may go on.
-As before, they create no file if a removed page uses something that a kept page uses only
-perhaps.
+The rule became stricter. A name is meant to count as used if any of the viewers that were
+compared would use it, but as certainly used only if all of them are known to. The end of an
+inline image is certain only if the size that follows from its entries, its encoding, and the
+first text that looks like an end all agree. After an image for which they do not, nothing
+counts as certain. The tools know where one stream ends and the next one starts, and read the
+page in both ways if a comment may go on. As before, they create no file if a removed page
+uses something that a kept page uses only perhaps.
+
+The third review showed that `133ebcb` did not follow this rule for patterns, which fill an
+area with a repeated drawing or a shading. A page selects one by its name, after a color space
+for patterns and, for a pattern without colors of its own, a color. The tools took any such
+name as certainly used, whatever the color space was and however many numbers preceded it. With
+32 numbers in a color space for gray, no viewer in the review showed the pattern, but the
+drawing stayed in the new file. With one number too many, viewers differed.
+
+The tools do not interpret colors in general. A pattern now counts as certainly used only if it
+is selected in one of the usual ways: one with colors, or a shading, in the color space for
+patterns without a number; one without colors in a color space for patterns that is based on
+gray, RGB, or CMYK, with as many numbers as that has. The color space has to be set in the same
+content, with no other color and no return to an earlier state since. In every other case the
+pattern is only perhaps used. It stays if no removed page uses it, and otherwise no file is
+created. Three related mistakes, found while this was corrected, are corrected as well:
+
+- A name that a pattern uses but does not have in its own list of resources counted as
+  certainly used. PDFium and Poppler show nothing for it.
+- So did a pattern within a pattern without colors, or within a character of a font that has
+  none.
+- A pattern that is selected with `sc` or `SC`, which only MuPDF accepts, was missing from the
+  new file.
 
 **Names with lower-case codes.** PDF allows `/In#6b` and `/In#6B` for `/Ink`. pdf-lib 1.17.1
 understands only the second. It wrote the first as a different name, so what referred to
@@ -108,19 +131,33 @@ be read. Before, Chrome showed March 2 for February 30, and Safari could not rea
   Split PDF. No new file had a drawing of the removed page that the kept page does not show,
   and all kept pages looked the same.
 - What the reader finds was compared with the drawings that PDFium, Poppler, MuPDF, and
-  PDF.js paint, on random pages full of misleading and invalid content. In earlier runs, this
-  found faults, which were corrected. In the last 20,000 pages, the reader missed nothing that
-  any of them painted, and nothing that it treated as certain was missing in one of them. The
-  reader of `2a44e93` had 818 faults on 2,500 pages. It had only been compared with what at
-  least one viewer found, which does not show that all agree.
-- About 7,400 older synthetic PDFs gave exactly the same files, or the same refusals, as with
-  `2a44e93`, except for five with an invalid command, `/Im1 (a) Do`. PDFium takes the text for
-  the name of the picture. Four of them are now refused, and one new file keeps more of its own
-  page.
+  PDF.js paint, on random pages full of misleading and invalid content, but without patterns.
+  In earlier runs, this found faults, which were corrected. In the last 20,000 pages, the
+  reader missed nothing that any of them painted, and nothing that it treated as certain was
+  missing in one of them. The reader of `2a44e93` had 818 faults on 2,500 pages. It had only
+  been compared with what at least one viewer found, which does not show that all agree.
+- The use of patterns was compared in the same four viewers in 93 ways to select one, valid and
+  invalid. `133ebcb` took 39 of them as certain although a viewer did not show the pattern. The
+  corrected version still does for two of them, which are named below. 32 pairs of PDFs, with
+  the examples of the third review among them, went through both tools and through the
+  application in Chromium and WebKit, once with one list of resources for both pages and once
+  with separate lists that refer to the same pattern. If the removed page uses the pattern as
+  well, no new file had it unless both PDFium and Poppler show it on the kept page.
+- 14 PDFs with ordinary patterns on three pages, six of them made by Chromium, were separated
+  in every way. All pages looked the same in PDFium and Poppler. One of them is now refused, with
+  a pattern in a color space based on an ICC profile.
+- About 7,400 older synthetic PDFs gave exactly the same files, or the same refusals, in
+  `133ebcb` as in `2a44e93`, except for five with an invalid command, `/Im1 (a) Do`. PDFium
+  takes the text for the name of the picture. Four of them are now refused, and one new file
+  keeps more of its own page. The correction for patterns changed the result for 49 others: all
+  are now refused, because a pattern lacks what it uses in its own list, or is used within a
+  character of a font.
 
 Known limitations:
 
-- None of this is redaction, sanitization, or a forensic guarantee. That viewers agree was
+- None of this is redaction, sanitization, or a forensic guarantee. "Certain" describes what
+  the tools assume. It is based on tests with the kinds of content named here, not a proof for
+  every PDF, and two reviews found content for which it was wrong. That viewers agree was
   tried with the four named above. Adobe Acrobat and Apple's viewers were not compared. That
   they read such content in one of the same ways is an assumption.
 - Remove Metadata clears eight common fields. Other fields, XMP metadata, and data of other
@@ -128,9 +165,18 @@ Known limitations:
   earlier saved version of the PDF, if that version is still in the file. That can be the
   same value that the tool showed. Organize Pages keeps earlier versions as well if no page is
   deleted.
-- More PDFs are refused when pages are left out. This only happens if the pages share a list of
-  pictures and drawings, and a page that is left out uses something that a kept page does not
-  certainly use. Then a kept page is refused if something follows
+- What a kept page refers to by a valid command stays, also if nothing of it can be seen, for
+  example, because it is outside the page, or because a pattern is selected but nothing is
+  painted with it or its own area is empty.
+- PDF.js stops at some damaged resources, such as a pattern that does not exist. What follows on
+  that page still counts as certainly used, because the other viewers show it.
+- More PDFs are refused when pages are left out. This only happens if a page that is left out
+  uses a picture, drawing, pattern, or other such object that a kept page might use as well, but
+  not certainly. Both pages have to refer to the same object. It does not matter whether they do
+  so in one list of resources that they share, or each in its own. Then a kept page is refused
+  if it selects a pattern in an unusual way, as described above. This includes some valid ways,
+  such as a color space based on an ICC profile or a pattern within a character of a font. It
+  is also refused if something follows
   - an inline image that is compressed in the way of a photo or a fax, with LZW or run
     lengths, or with prediction, that has colors that the page defines, whose data starts
     after a line break of two characters, has another size than it should, or contains what
@@ -140,7 +186,9 @@ Known limitations:
   - or an invalid command.
 - An inline image without a valid size makes the whole page unclear, because some viewers run
   its data as commands.
-- Reading page content takes longer. A PDF with 63 MB of it took 3.8 seconds instead of 1.8.
+- Leaving out pages takes longer, up to about twice as long as in 1.7.0 for PDFs with very much
+  page content. 20 MB of it took 2.3 seconds instead of 1.4 in one test, and 63 MB took 3.8
+  seconds instead of 1.8 in another, before the correction for patterns.
 
 ## 1.7.0
 

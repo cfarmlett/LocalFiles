@@ -35,7 +35,8 @@ Consider also who else has the old file.
   its name appears in a text, a comment, or picture data on a page that was kept. They now
   read the content of pages by the rules of PDF. If they cannot tell what a kept page uses, or
   if PDF viewers are known to read it in different ways, and a page that is left out uses the
-  same, they create no file.
+  same, they create no file. This was tested with many kinds of PDFs, but is not a guarantee for
+  every PDF.
 - All tools keep a layer hidden if the PDF writes internal names or settings of its layers
   with lower-case character codes, such as `/#4fFF` for `/OFF`.
 - Remove Metadata also removes values that the PDF stores as separate objects, unless
@@ -62,9 +63,10 @@ Consider also who else has the old file.
 - `PRIVACY.md` is more precise about what Clear files, Remove Metadata, and leaving out
   pages do not do.
 - More PDFs are refused when pages are left out, because PDF viewers read their content in
-  different ways or it is damaged. Some of them are valid, for example, if a page that shares
-  its list of pictures with others has a photo written directly into its content. The release
-  history lists the cases.
+  different ways or it is damaged. This only happens if a kept page might use the same picture,
+  drawing, or pattern as a page that is left out. Some of these PDFs are valid, for example, if
+  such a page also has a photo written directly into its content, or selects a pattern in an
+  unusual way. The release history lists the cases.
 
 ## 1.7.0 - 2026-12-31
 
