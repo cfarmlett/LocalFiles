@@ -86,6 +86,9 @@ export function OrganizePagesPage({
   const [focusRequest, setFocusRequest] = useState(0);
   const [sizeStep, setSizeStep] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  // The PDF to work on, known at once. `file` follows only when React renders again,
+  // and until then, a PDF that is no longer wanted can still finish opening.
+  const chosenFile = useRef<File>(undefined);
   const creation = useRef<AbortController>(undefined);
   const isCarried = carried !== undefined;
   const isOpen = carried?.isOpen ?? true;
@@ -139,6 +142,10 @@ export function OrganizePagesPage({
   );
 
   function onOpened(nextFile: File, preview: PdfPreview): boolean {
+    if (nextFile !== chosenFile.current) {
+      return false;
+    }
+
     if (
       carriedPageCount !== undefined &&
       carriedPageCount !== preview.pageCount
@@ -169,6 +176,10 @@ export function OrganizePagesPage({
   }
 
   function onOpenFailed(failedFile: File, error: unknown) {
+    if (failedFile !== chosenFile.current) {
+      return;
+    }
+
     clearSelection();
     setErrors([`${failedFile.name}: ${getOrganizeErrorMessage(error)}`]);
   }
@@ -195,6 +206,7 @@ export function OrganizePagesPage({
     const validation = validatePdfFile(selected[0]);
 
     if (validation.valid) {
+      chosenFile.current = selected[0];
       setFile(selected[0]);
     } else {
       setErrors([validation.message]);
@@ -203,6 +215,7 @@ export function OrganizePagesPage({
 
   function clearSelection() {
     discardResult();
+    chosenFile.current = undefined;
     setFile(undefined);
     setOpenedFile(undefined);
     setFeatures(undefined);
