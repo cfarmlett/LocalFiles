@@ -171,8 +171,19 @@ describe("mergeFiles", () => {
     );
 
     expect(
-      getMergeErrorMessage(new IncompatibleLayersError([0, 2]), files),
+      getMergeErrorMessage(
+        new IncompatibleLayersError("intent", [0, 2]),
+        files,
+      ),
     ).toMatch(/“a\.pdf” and “c\.pdf” have layers.*No file was created\./);
+    expect(
+      getMergeErrorMessage(
+        new IncompatibleLayersError("alternatives", [2, 0]),
+        files,
+      ),
+    ).toMatch(
+      /“c\.pdf” has alternative layer settings .* “a\.pdf”.*No file was created\. Remove “c\.pdf”/,
+    );
     expect(
       getMergeErrorMessage(
         new PdfProcessingError("encrypted-document", "encrypted"),

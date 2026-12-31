@@ -15,6 +15,7 @@ import { mergeLayerSettings, type CopiedLayerSettings } from "./mergeLayers";
 export {
   IncompatibleLayersError,
   PdfProcessingError,
+  type IncompatibleLayersReason,
   type PdfProcessingErrorCode,
 } from "./errors";
 

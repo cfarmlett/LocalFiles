@@ -22,6 +22,8 @@ type SourceLayers = Readonly<{
   documentIndex: number;
   layers: readonly PDFObject[];
   configuration: PDFDict | undefined;
+  /** Other configurations of the same layers, besides the default one. */
+  alternatives: readonly PDFObject[];
 }>;
 
 const name = (text: string) => PDFName.of(text);
@@ -34,9 +36,8 @@ const listEntries = ["RBGroups", "Locked", "AS"].map(name);
  * that the sources hide.
  *
  * If only one source has layers, its settings stay as they are. Otherwise, one
- * configuration has to give every layer the state it has in its own document.
- * Configurations that viewers offer as alternatives are left out then, because each
- * is about the layers of one source only.
+ * configuration has to give every layer the state it has in its own document. If that
+ * is not possible for certain, merging fails.
  */
 export function mergeLayerSettings(
   context: PDFContext,
@@ -50,12 +51,14 @@ export function mergeLayerSettings(
     const dict = toDict(context, settings);
 
     return {
+      alternatives: getItems(context, dict, name("Configs")),
       configuration: toDict(context, dict?.get(name("D"))),
       documentIndex,
       layers: getItems(context, dict, name("OCGs")),
     };
   });
 
+  assertNoAlternatives(layered);
   assertSameIntent(context, layered);
 
   const layers = layered.flatMap((source) => source.layers);
@@ -92,6 +95,23 @@ export function mergeLayerSettings(
 }
 
 /**
+ * An alternative is about the layers of one source only, so it cannot stay. Leaving it
+ * out is not safe: some viewers, such as Chrome, can use it instead of the default, and
+ * would then show content that they hide in the source.
+ */
+function assertNoAlternatives(layered: readonly SourceLayers[]): void {
+  const source = layered.find(({ alternatives }) => alternatives.length > 0);
+  const other = layered.find((item) => item !== source);
+
+  if (source !== undefined && other !== undefined) {
+    throw new IncompatibleLayersError("alternatives", [
+      source.documentIndex,
+      other.documentIndex,
+    ]);
+  }
+}
+
+/**
  * The intent says which layers a document takes into account at all. A merged
  * document has only one, so with another intent a layer could stop hiding content.
  */
@@ -105,7 +125,7 @@ function assertSameIntent(
   );
 
   if (different !== undefined) {
-    throw new IncompatibleLayersError([
+    throw new IncompatibleLayersError("intent", [
       first.documentIndex,
       different.documentIndex,
     ]);

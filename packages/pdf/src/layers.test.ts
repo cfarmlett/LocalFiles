@@ -390,22 +390,62 @@ describe("layers of several merged documents", () => {
     expect(await readVisible(bytes)).toEqual(["BC", "BC"]);
   });
 
-  it("have no alternative configurations, in contrast to a single one", async () => {
+  // With the intent "View", Chrome uses an alternative instead of the default. Without
+  // it, content that Chrome hides in the source would become visible, or the reverse.
+  it.each([
+    ["shows more", "/D << /OFF [51 0 R] >>", "/Intent /View /ON [51 0 R]", ""],
+    ["hides more", "/D << >>", "/Intent /View /OFF [51 0 R]", "A"],
+    ["has no intent", "/D << /OFF [51 0 R] >>", "/ON [51 0 R]", ""],
+  ])("are refused if an alternative configuration %s", async (...values) => {
+    const [, defaults, alternative, expected] = values;
     const source = layeredPdf(
       [{ content: drawOn("L", "A"), entries: useLayers("/L 51 0 R") }],
-      `<< /OCGs [51 0 R] /D << /OFF [51 0 R] >> /Configs [55 0 R] >>`,
-      { 55: "<< /Name (alternative) /ON [51 0 R] >>" },
+      `<< /OCGs [51 0 R] ${defaults} /Configs [55 0 R] >>`,
+      { 55: `<< /Name (alternative) ${alternative} >>` },
     );
-    const single = await merge(source, plainPdf);
-    const several = await merge(source, off);
 
-    expect((await readSettings(single))?.Configs).toEqual([
-      { Name: "(alternative)", ON: ["(one)"] },
-    ]);
-    expect(await readVisible(single)).toEqual(["", "x"]);
-    expect((await readSettings(several))?.Configs).toBeUndefined();
-    expect(readRawContent(several)).not.toContain("(alternative)");
-    expect(await readVisible(several)).toEqual(["", "BC"]);
+    for (const [documents, documentIndexes] of [
+      [
+        [source, off],
+        [0, 1],
+      ],
+      [
+        [plainPdf, allOn, off, source],
+        [3, 1],
+      ],
+      [
+        [source, source],
+        [0, 1],
+      ],
+    ] as const) {
+      const refusal = merge(...documents);
+
+      await expect(refusal).rejects.toBeInstanceOf(IncompatibleLayersError);
+      await expect(refusal).rejects.toMatchObject({
+        documentIndexes,
+        reason: "alternatives",
+      });
+    }
+
+    // With only one layered PDF, nothing about its layers changes.
+    for (const [output, pages] of [
+      [await merge(source, plainPdf), [expected, "x"]],
+      [await merge(plainPdf, source), ["x", expected]],
+      [await splitPages(source, 1), [expected]],
+    ] as const) {
+      expect(await readSettings(output)).toEqual(await readSettings(source));
+      expect((await readSettings(output))?.Configs).toHaveLength(1);
+      expect(await readVisible(output)).toEqual(pages);
+    }
+  });
+
+  it("are merged if the list of alternatives is empty", async () => {
+    const source = layeredPdf(
+      [{ content: drawOn("L", "A"), entries: useLayers("/L 51 0 R") }],
+      "<< /OCGs [51 0 R] /D << /OFF [51 0 R] >> /Configs [] >>",
+    );
+
+    expect(await readVisible(await merge(source, off))).toEqual(["", "BC"]);
   });
 
   it("are refused if the documents consider different layers", async () => {
@@ -416,6 +456,7 @@ describe("layers of several merged documents", () => {
     await expect(refusal).rejects.toMatchObject({
       code: "incompatible-layers",
       documentIndexes: [1, 3],
+      reason: "intent",
     });
 
     // The same intent can be written in several ways, and "View" is the default.

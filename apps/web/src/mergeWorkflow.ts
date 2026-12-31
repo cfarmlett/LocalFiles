@@ -172,6 +172,10 @@ export function getMergeErrorMessage(
       (index) => files[index].file.name,
     );
 
+    if (error.reason === "alternatives") {
+      return `We couldn't safely merge these PDFs. “${first}” has alternative layer settings that can't be kept next to the layers of “${second}”, so hidden content could become visible. No file was created. Remove “${first}” to merge the others.`;
+    }
+
     return `We couldn't safely merge these PDFs, because “${first}” and “${second}” have layers with settings that can't be combined. Content that is hidden in one of them could become visible. No file was created. Remove one of the two to merge the others.`;
   }
 
