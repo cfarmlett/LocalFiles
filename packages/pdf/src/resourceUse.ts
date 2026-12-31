@@ -14,7 +14,11 @@ import {
   type PDFPageLeaf,
 } from "pdf-lib";
 
-import { findNamedUses, type NamingOperator } from "./contentStream";
+import {
+  findNamedUses,
+  type NamingOperator,
+  type PatternColor,
+} from "./contentStream";
 
 /** What a page uses from lists of resources: its own and those of its drawings. */
 export type ResourceUse = Readonly<{
@@ -35,6 +39,8 @@ type ResourceName = Readonly<{
   key: PDFName;
   /** Whether all viewers take it as a use of the resource. */
   isCertain: boolean;
+  /** For a pattern, how it is selected. The use is certain only if this suits it. */
+  color?: PatternColor;
 }>;
 
 /** What a list of resources has under a name. */
@@ -60,9 +66,11 @@ const operatorCategories: Readonly<Record<NamingOperator, PDFName>> = {
   BDC: name("Properties"),
   DP: name("Properties"),
   Do: name("XObject"),
+  SC: name("Pattern"),
   SCN: name("Pattern"),
   Tf: name("Font"),
   gs: name("ExtGState"),
+  sc: name("Pattern"),
   scn: name("Pattern"),
   sh: name("Shading"),
 };
@@ -71,6 +79,16 @@ export const contentCategories: ReadonlySet<PDFName> = new Set(
   Object.values(operatorCategories),
 );
 const layerTypes = new Set<PDFObject | undefined>(["OCG", "OCMD"].map(name));
+/** The color spaces in which a pattern without colors gets one, and their components. */
+const deviceComponents: ReadonlyMap<PDFObject | undefined, number> = new Map([
+  [name("DeviceGray"), 1],
+  [name("DeviceRGB"), 3],
+  [name("DeviceCMYK"), 4],
+]);
+/** Some viewers use these in place of the color spaces above. */
+const defaultColorSpaces = ["DefaultGray", "DefaultRGB", "DefaultCMYK"].map(
+  name,
+);
 
 /** Finds out which resources the pages of a document use, and remembers it. */
 export class ResourceUseReader {
@@ -169,12 +187,19 @@ class ResourceTrace implements ResourceUse {
    * drawing.
    */
   private readonly anyList: PDFDict;
+  /**
+   * An empty list. It is around all that might get its color from outside: patterns
+   * without colors, and the characters of fonts, some of which have their own. Viewers
+   * differ in whether something without colors shows a pattern.
+   */
+  private readonly colorlessList: PDFDict;
 
   constructor(
     private readonly context: PDFContext,
     private readonly reader: ResourceUseReader,
   ) {
     this.anyList = PDFDict.withContext(context);
+    this.colorlessList = PDFDict.withContext(context);
   }
 
   follow(
@@ -186,7 +211,7 @@ class ResourceTrace implements ResourceUse {
 
     this.addPossibleUse(names, pageList, new Set());
     drawings.forEach((drawing) =>
-      this.possibleDrawings.add(drawing, pageLists),
+      this.addPossibleDrawing(drawing, pageLists, false),
     );
 
     let listCount: number;
@@ -249,14 +274,32 @@ class ResourceTrace implements ResourceUse {
         this.uncertainContent.add(object),
       );
       getDrawings(this.context, resource).forEach((drawing) =>
-        this.possibleDrawings.add(
+        this.addPossibleDrawing(
           drawing,
-          isPaintedElsewhere(category, drawing)
-            ? withList(innerLists, this.anyList)
-            : innerLists,
+          innerLists,
+          isPaintedElsewhere(category, drawing),
         ),
       );
     }
+  }
+
+  private addPossibleDrawing(
+    drawing: Drawing,
+    outerLists: ReadonlySet<PDFDict>,
+    isPaintedElsewhere: boolean,
+  ): void {
+    const isColorless =
+      drawing instanceof PDFDict ||
+      (isPattern(drawing) && takesColor(this.context, drawing) !== false);
+
+    this.possibleDrawings.add(
+      drawing,
+      new Set([
+        ...outerLists,
+        ...(isPaintedElsewhere ? [this.anyList] : []),
+        ...(isColorless ? [this.colorlessList] : []),
+      ]),
+    );
   }
 
   /** Adds what some content uses, whichever entry a viewer finds for a name. */
@@ -276,6 +319,13 @@ class ResourceTrace implements ResourceUse {
 
       const entries = this.findEntries(item, ownList, [...possibleLists]);
 
+      if (
+        item.color !== undefined &&
+        !this.isPatternSuited(item.color, entries, ownList, possibleLists)
+      ) {
+        continue;
+      }
+
       this.addContent(
         getShared(
           entries.map(({ category, resource }) =>
@@ -286,9 +336,46 @@ class ResourceTrace implements ResourceUse {
       getShared(
         entries.map(({ resource }) => getDrawings(this.context, resource)),
       ).forEach((drawing) =>
-        this.certainDrawings.add(drawing, withList(outerLists, ownList)),
+        this.certainDrawings.add(
+          drawing,
+          // Some viewers do not look around a pattern for what its own list lacks.
+          isPattern(drawing) ? new Set() : withList(outerLists, ownList),
+        ),
       );
     }
+  }
+
+  /**
+   * Whether all viewers show a pattern that is selected in this way, whichever entry they
+   * find. This knows only the ways that software normally uses, and does not interpret
+   * colors any further. In other ways, viewers often differ, or show nothing.
+   */
+  private isPatternSuited(
+    { colorSpace, componentCount }: PatternColor,
+    entries: readonly ResourceEntry[],
+    ownList: PDFDict | undefined,
+    possibleLists: ReadonlySet<PDFDict>,
+  ): boolean {
+    const patternSpace = {
+      category: name("ColorSpace"),
+      key: name("Pattern"),
+    };
+    const isBuiltIn =
+      colorSpace === "Pattern" &&
+      this.findEntries(patternSpace, ownList, [...possibleLists]).length === 0;
+    const expectedCount = isBuiltIn
+      ? 0
+      : countPatternComponents(this.context, ownList, colorSpace);
+
+    const hasComponents = componentCount > 0;
+
+    return (
+      componentCount === expectedCount &&
+      !possibleLists.has(this.colorlessList) &&
+      entries.every(
+        ({ resource }) => takesColor(this.context, resource) === hasComponents,
+      )
+    );
   }
 
   private addContent(objects: readonly PDFObject[]): void {
@@ -316,7 +403,7 @@ class ResourceTrace implements ResourceUse {
    * the lists around the drawing. They differ in which, so all of those count.
    */
   private findEntries(
-    { category, key }: ResourceName,
+    { category, key }: Pick<ResourceName, "category" | "key">,
     ownList: PDFDict | undefined,
     outerLists: readonly PDFDict[],
   ): ResourceEntry[] {
@@ -394,6 +481,64 @@ function isContent(object: PDFObject | undefined): object is Content {
 
 function isPattern(drawing: Drawing): boolean {
   return drawing instanceof PDFStream && drawing.dict.has(name("PatternType"));
+}
+
+/**
+ * Whether a pattern has no colors, so that it needs one when it is selected. This is
+ * `undefined` if it lacks something without which only some viewers show it, or none.
+ */
+function takesColor(
+  context: PDFContext,
+  pattern: PDFObject,
+): boolean | undefined {
+  const resource = context.lookup(pattern);
+  const dict = resource instanceof PDFStream ? resource.dict : resource;
+  const readNumber = (key: string) => {
+    const value =
+      dict instanceof PDFDict ? context.lookup(dict.get(name(key))) : undefined;
+
+    return value instanceof PDFNumber ? value.asNumber() : 0;
+  };
+  const type = readNumber("PatternType");
+  const paintType = readNumber("PaintType");
+
+  // A shading, which always has colors.
+  if (resource instanceof PDFDict && type === 2) {
+    return false;
+  }
+
+  const isComplete =
+    resource instanceof PDFStream &&
+    type === 1 &&
+    resource.dict.has(name("BBox")) &&
+    ["TilingType", "XStep", "YStep"].every((key) => readNumber(key) !== 0);
+
+  return isComplete && [1, 2].includes(paintType) ? paintType === 2 : undefined;
+}
+
+/**
+ * How many components a color space takes in front of a pattern, if it is one for
+ * patterns, and a simple one.
+ */
+function countPatternComponents(
+  context: PDFContext,
+  list: PDFDict | undefined,
+  colorSpace: string,
+): number | undefined {
+  const colorSpaces = toDict(context, list?.get(name("ColorSpace")));
+  const value = context.lookup(colorSpaces?.get(name(colorSpace)));
+  const [family, base, ...others] =
+    value instanceof PDFArray ? value.asArray() : [value];
+
+  if (
+    context.lookup(family) !== name("Pattern") ||
+    others.length > 0 ||
+    defaultColorSpaces.some((key) => colorSpaces?.has(key))
+  ) {
+    return undefined;
+  }
+
+  return base === undefined ? 0 : deviceComponents.get(context.lookup(base));
 }
 
 /**
@@ -529,9 +674,13 @@ function findNames(
       return undefined;
     }
 
-    for (const { isCertain, name: text, operator } of uses) {
-      names.set(`${operator} ${isCertain} ${text}`, {
+    for (const { color, isCertain, name: text, operator } of uses) {
+      const { colorSpace, componentCount } = color ?? {};
+      const use = [operator, isCertain, text, colorSpace, componentCount];
+
+      names.set(use.join(" "), {
         category: operatorCategories[operator],
+        color,
         isCertain,
         key: name(text),
       });

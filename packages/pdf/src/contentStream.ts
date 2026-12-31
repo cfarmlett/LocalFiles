@@ -5,20 +5,32 @@ const namingOperators = [
   "BDC",
   "DP",
   "Do",
+  "SC",
   "SCN",
   "Tf",
   "gs",
+  "sc",
   "scn",
   "sh",
 ] as const;
 
 export type NamingOperator = (typeof namingOperators)[number];
 
+/** How a pattern is selected. Viewers agree only if this suits the pattern. */
+export type PatternColor = Readonly<{
+  /** The name of the color space set before, without the slash. */
+  colorSpace: string;
+  /** How many numbers precede the name of the pattern. */
+  componentCount: number;
+}>;
+
 /** A place in content that names a resource. */
 export type NamedUse = Readonly<{
   operator: NamingOperator;
   /** As it is written, without the slash. */
   name: string;
+  /** Every certain use of a pattern has it. Whether it suits the pattern is open. */
+  color?: PatternColor;
   /**
    * Whether all viewers take this as a use. They differ if content is invalid, or if
    * it has a picture whose end is unclear.
@@ -51,6 +63,19 @@ const operators: ReadonlySet<string> = new Set([
   // A color can have any number of components.
   ...["SC", "SCN", "sc", "scn"],
 ]);
+/** Which colors an operator changes, by the operators that select a pattern as one. */
+const changedColors = new Map<string, readonly string[]>([
+  ...["CS", "G", "K", "RG", "SC", "SCN"].map(
+    (word) => [word, ["SCN"]] as const,
+  ),
+  ...["cs", "g", "k", "rg", "sc", "scn"].map(
+    (word) => [word, ["scn"]] as const,
+  ),
+  // This brings back the colors that were set before "q".
+  ["Q", ["SCN", "scn"]],
+]);
+/** Only MuPDF takes a pattern from "SC" and "sc", which are for other colors. */
+const patternOperator = /^scn?$/i;
 
 const space = String.raw`\0\t\n\f\r `;
 const delimiter = String.raw`()<>[\]{}/%`;
@@ -62,6 +87,8 @@ const regularText = new RegExp(`[^${space}${delimiter}]*`, "y");
 /** In text, only these matter: a character after a backslash, and parentheses. */
 const textPart = /\\[^]|[()]/g;
 const number = /^[-+]?(\d+\.?\d*|\.\d+)$/;
+/** A name that is written without codes. */
+const plainName = /^\/[!-"$-~]+$/;
 /**
  * Some software writes numbers such as "--5", "5-3", or "1e-5", which viewers read in
  * different ways, or not at all.
@@ -77,7 +104,10 @@ class UnreadableContentError extends Error {}
  * `undefined` if that is impossible to tell.
  *
  * Whoever uses this relies on two things, also for invalid content: the result has
- * every use that any viewer finds, and a use is certain only if all viewers find it.
+ * every use that any viewer finds, and a use is certain only if all viewers find it. This
+ * was compared with PDFium, Poppler, MuPDF, and PDF.js for the content that the tests
+ * describe. For a pattern, it also depends on the pattern and its color space, which are
+ * not known here.
  *
  * This reads all content from the start by the lexical rules of PDF (ISO 32000-2,
  * 7.2 and 7.8.2), because "/D Do" is a command only between other commands. In a text,
@@ -134,7 +164,8 @@ function combineReadings(
     return readings[0];
   }
 
-  const describe = ({ name, operator }: NamedUse) => `${operator} ${name}`;
+  const describe = ({ color, name, operator }: NamedUse) =>
+    [operator, name, color?.colorSpace, color?.componentCount].join(" ");
   const certainUses = readings.map(
     (uses) => new Set(uses.filter(({ isCertain }) => isCertain).map(describe)),
   );
@@ -161,6 +192,8 @@ class ContentReader {
    * not take, and gives it to a later one that has too little in front of it.
    */
   private readonly leftoverNames = new Set<Operand>();
+  /** The color spaces that are set for certain, by the operator for patterns. */
+  private readonly colorSpaces = new Map<string, string>();
   /** The arrays and dictionaries that have been opened, and how they end. */
   private readonly openings: Readonly<{ closing: string; start: number }>[] =
     [];
@@ -342,6 +375,8 @@ class ContentReader {
     // Poppler shows nothing after an operator that lacks an operand.
     this.isDoubtful ||= this.operands.length < (operandCounts.get(word) ?? 0);
 
+    this.followColorSpace(word);
+
     const operator = namingOperators.find((item) => item === word);
 
     // PDFium takes a text as the name.
@@ -358,8 +393,16 @@ class ContentReader {
     ) {
       // Before a property list there can be another name, which is only a tag.
       const [operand] = this.operands.slice(operator === "Tf" ? 0 : -1);
+      const colorSpace = this.colorSpaces.get(operator);
 
-      this.addUses(operator, [operand], true);
+      if (colorSpace !== undefined) {
+        const componentCount = this.operands.length - 1;
+
+        this.addUses(operator, [operand], true, { colorSpace, componentCount });
+      } else {
+        this.addUses(operator, [operand], !patternOperator.test(operator));
+      }
+
       this.operands = [];
 
       return;
@@ -369,6 +412,28 @@ class ContentReader {
 
     if (operator !== undefined) {
       this.addUses(operator, this.leftoverNames, false);
+    }
+  }
+
+  /**
+   * Without a color space for patterns, only some viewers show a pattern. The color space
+   * is known until any other color is set, and no attempt is made to go back to one.
+   */
+  private followColorSpace(word: string): void {
+    if (/^scn$/i.test(word) && this.operands.some(isName)) {
+      return;
+    }
+
+    for (const select of changedColors.get(word) ?? []) {
+      this.colorSpaces.delete(select);
+
+      if (
+        /^cs$/i.test(word) &&
+        this.operands.length === 1 &&
+        plainName.test(this.operands[0])
+      ) {
+        this.colorSpaces.set(select, this.operands[0].slice(1));
+      }
     }
   }
 
@@ -385,6 +450,7 @@ class ContentReader {
 
     // Some viewers divide "5g" into a number and an operator.
     this.isDoubtful ||= /^\d/.test(word);
+    this.colorSpaces.clear();
     this.keepOperands();
     namingOperators
       .filter((operator) => word.includes(operator))
@@ -402,10 +468,12 @@ class ContentReader {
     operator: NamingOperator,
     operands: Iterable<Operand | undefined>,
     isCertain: boolean,
+    color?: PatternColor,
   ): void {
     for (const operand of operands) {
       if (operand !== undefined && isName(operand)) {
         this.uses.push({
+          ...(color && { color }),
           isCertain: isCertain && !this.isDoubtful,
           name: operand.slice(1),
           operator,
@@ -519,7 +587,9 @@ function hasExpectedOperands(
     case "DP":
       return operands.length === 2 && isName(operands[0]);
     // A color can have a pattern, components, or both.
+    case "SC":
     case "SCN":
+    case "sc":
     case "scn":
       return operands.slice(0, -1).every((operand) => number.test(operand));
     default:

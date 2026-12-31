@@ -519,6 +519,10 @@ function resourceList(
     .join(" ")} >>`;
 }
 
+/** The entries of a pattern with colors. Some viewers show nothing without them. */
+const tiling =
+  "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9";
+
 type Drawing = Readonly<{
   /** Its entry in a resource dictionary. */
   entry: readonly [category: string, entry: string];
@@ -539,7 +543,7 @@ const drawings: Record<
   "a pattern": (number, content, resources) => ({
     draw: `/Pattern cs /D${number} scn 0 0 9 9 re f`,
     entry: ["Pattern", `/D${number} ${number} 0 R`],
-    objects: { [number]: [`/PatternType 1 ${resources}`, content] },
+    objects: { [number]: [`${tiling} ${resources}`, content] },
   }),
   "a font that draws its characters": (number, content, resources) => ({
     draw: `BT /D${number} -12.5 Tf (a) Tj ET`,
@@ -892,9 +896,9 @@ describe("names that the list of a drawing lacks", () => {
 /** What page 1 sets before it paints a form, by its own list. */
 const setBeforeForm = {
   "a pattern": {
-    dictionary: "/PatternType 1",
+    dictionary: tiling,
     entry: "/Pattern << /P1 92 0 R >>",
-    set: "/P1 scn",
+    set: "/Pattern cs /P1 scn",
   },
   "a mask": {
     dictionary: "/Type /XObject /Subtype /Form /BBox [0 0 100 50]",
@@ -970,6 +974,175 @@ for (const [kind, { dictionary, entry, set }] of Object.entries(
     });
   });
 }
+
+describe("patterns that pages share", () => {
+  const paint = "0 0 9 9 re f";
+  const colorless = tiling.replace("PaintType 1", "PaintType 2");
+  const colorSpaces = `/ColorSpace << /C1 [/Pattern /DeviceRGB] /C2 [/Pattern /DeviceGray]
+    /C3 [/Pattern /DeviceCMYK] /C4 [/Pattern] >>`;
+  const patterns = "/P1 91 0 R /P2 92 0 R /P3 93 0 R /P4 94 0 R /P5 95 0 R";
+  const list = `<< /Pattern << ${patterns} >> /Font << /F1 3 0 R /F2 5 0 R >> ${colorSpaces} >>`;
+  const objects: PdfObjects = {
+    4: list,
+    // Page 2 shows all patterns, each in the usual way.
+    22: [
+      "",
+      `/Pattern cs /P1 scn ${paint} /C1 cs 1 0 0 /P2 scn ${paint}
+       /Pattern cs /P3 scn ${paint} /P4 scn ${paint} /P5 scn ${paint}`,
+    ],
+    91: [`${tiling} /Resources << >>`, "(value-1) Tj"],
+    92: [`${colorless} /Resources << >>`, "(value-2) Tj"],
+    93: `<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray
+      /Coords [0 0 9 9] /Function << /FunctionType 2 /Domain [0 1] /N 1 >>
+      /Title (value-3) >> >>`,
+    // This one shows another pattern.
+    94: [
+      `${tiling} /Resources << /Pattern << /P1 91 0 R >> >>`,
+      `/Pattern cs /P1 scn ${paint} (value-4) Tj`,
+    ],
+    95: [tiling.replace("/XStep 9", "/XStep 0"), "(value-5) Tj"],
+    ...drawings["a font that draws its characters"](
+      5,
+      `9 0 0 0 9 9 d1 /Pattern cs /P1 scn ${paint}`,
+      "/Resources 4 0 R",
+    ).objects,
+  };
+  /** Page 1 has the given content, and the same list as page 2 or one of its own. */
+  const sharing = (content: string, firstList = "4 0 R") =>
+    threePages(
+      { 1: `/Resources ${firstList}`, 2: "/Resources 4 0 R" },
+      { ...objects, 21: ["", content], 23: ["", ""] },
+    );
+  const ownList = list.replace("/P1 91 0 R", "/Own 91 0 R");
+
+  it.each([
+    ["with colors", `/Pattern cs /P1 scn ${paint}`, ["value-1"]],
+    [
+      "with colors, for strokes",
+      "/Pattern CS /P1 SCN 0 0 9 9 re S",
+      ["value-1"],
+    ],
+    [
+      "as Chrome does",
+      `/Pattern CS/Pattern cs/P1 SCN/P1 scn ${paint}`,
+      ["value-1"],
+    ],
+    [
+      "one after another",
+      `/Pattern cs /P1 scn ${paint} /P3 scn ${paint}`,
+      ["value-1", "value-3"],
+    ],
+    ["in a named color space", `/C4 cs /P1 scn ${paint}`, ["value-1"]],
+    ["without colors, in RGB", `/C1 cs 1 0 0 /P2 scn ${paint}`, ["value-2"]],
+    ["without colors, in gray", `/C2 cs 0.5 /P2 scn ${paint}`, ["value-2"]],
+    [
+      "without colors, for strokes",
+      "/C3 CS 0 1 1 0 /P2 SCN 0 0 9 9 re S",
+      ["value-2"],
+    ],
+    ["that are shadings", `/Pattern cs /P3 scn ${paint}`, ["value-3"]],
+    [
+      "that show others",
+      `/Pattern cs /P4 scn ${paint}`,
+      ["value-1", "value-4"],
+    ],
+  ])("stay if a kept page shows them %s", async (_, content, expected) => {
+    const document = sharing(content);
+    const [first, , third] = await splitPages(document);
+
+    expect(findContent(first)).toEqual(expected);
+    expect(findContent(third)).toEqual([]);
+    expect(findContent(await deletePage(document, 2))).toEqual(expected);
+  });
+
+  it.each([
+    ["with a color that it does not take", `/Pattern cs 0 /P1 scn ${paint}`],
+    ["with such a color, for strokes", "/Pattern CS 0 /P1 SCN 0 0 9 9 re S"],
+    ["with many colors", `/Pattern cs ${"0 ".repeat(32)}/P1 scn ${paint}`],
+    [
+      "with many colors, in gray",
+      `/DeviceGray cs ${"0 ".repeat(32)}/P1 scn ${paint}`,
+    ],
+    ["in gray", `/DeviceGray cs /P1 scn ${paint}`],
+    ["in RGB", `/DeviceRGB cs 0 0 0 /P1 scn ${paint}`],
+    ["without a color space", `/P1 scn ${paint}`],
+    ["in an unknown color space", `/C9 cs /P1 scn ${paint}`],
+    ["in the color space for strokes", `/Pattern CS /P1 scn ${paint}`],
+    ["after another color", `/Pattern cs 0 g /P1 scn ${paint}`],
+    ["after its color space ended", `q /Pattern cs Q /P1 scn ${paint}`],
+    ["without the color that it takes", `/Pattern cs /P2 scn ${paint}`],
+    ["with too few colors", `/C1 cs 1 0 /P2 scn ${paint}`],
+    ["with too many colors", `/C1 cs 1 0 0 0 /P2 scn ${paint}`],
+    ["with a color although it has its own", `/C1 cs 1 0 0 /P1 scn ${paint}`],
+    ["with an operator for other colors", `/Pattern cs /P1 sc ${paint}`],
+    ["although it has no width", `/Pattern cs /P5 scn ${paint}`],
+    ["in a character without colors", "BT /F2 9 Tf (a) Tj ET"],
+  ])("are refused if a kept page selects one %s", async (_, content) => {
+    const refusal = { code: "inseparable-pages" };
+    const document = sharing(content);
+    // The pages have different lists, and refer to the same pattern by other names.
+    const withOwnList = sharing(
+      content.replaceAll("/P1", "/Own"),
+      ownList.replace("/F2 5 0 R", ""),
+    );
+
+    await expect(splitPages(document)).rejects.toMatchObject(refusal);
+    await expect(deletePage(document, 2)).rejects.toMatchObject(refusal);
+
+    if (!content.includes("/F2")) {
+      await expect(splitPages(withOwnList)).rejects.toMatchObject(refusal);
+      await expect(deletePage(withOwnList, 2)).rejects.toMatchObject(refusal);
+    }
+
+    // Without a page that is removed, nothing has to be separated.
+    expect(findContent(await deletePage(document, 3))).toContain("value-1");
+  });
+
+  it.each([
+    `/Pattern cs 0 /P1 scn ${paint}`,
+    `/DeviceGray cs /P1 scn ${paint}`,
+    `/Pattern cs /P1 sc ${paint}`,
+    "BT /F2 9 Tf (a) Tj ET",
+  ])("stay if only a kept page might show them: %s", async (content) => {
+    const document = { ...sharing(content), 22: ["", ""] as const };
+    const [first, second] = await splitPages(document);
+
+    expect(findContent(first)).toEqual(["value-1"]);
+    expect(findContent(second)).toEqual([]);
+    expect(findContent(await deletePage(document, 2))).toEqual(["value-1"]);
+  });
+
+  it.each(["DefaultRGB", "Pattern"])(
+    "are refused if the list has another color space as %s",
+    async (key) => {
+      const document = sharing(
+        `/Pattern cs /P1 scn ${paint} /C1 cs 1 0 0 /P2 scn ${paint}`,
+        list.replace("/C1", `/${key} /DeviceGray /C1`),
+      );
+
+      await expect(deletePage(document, 2)).rejects.toMatchObject({
+        code: "inseparable-pages",
+      });
+    },
+  );
+
+  it("are refused if they show what only the list of the page has", async () => {
+    // PDFium and Poppler do not look there, so they do not show the picture.
+    const document = sharedResources(
+      [`/Pattern cs /P1 scn ${paint}`, "/Im2 Do", "/Im3 Do"],
+      "",
+      { 91: [tiling, "/Im2 Do"] },
+    );
+    const withPattern = {
+      ...document,
+      4: String(document[4]).replace(/>>$/, "/Pattern << /P1 91 0 R >> >>"),
+    };
+
+    await expect(deletePage(withPattern, 2)).rejects.toMatchObject({
+      code: "inseparable-pages",
+    });
+  });
+});
 
 describe("a font that a graphics state sets", () => {
   it("keeps the pictures it draws, but not those of removed pages", async () => {
@@ -1386,7 +1559,7 @@ describe("pages that cannot be separated safely", () => {
       ...objects,
     });
   const mask = "<< /SMask << /S /Alpha /G 92 0 R >> >>";
-  const pattern: readonly [string, string] = ["/PatternType 1", "/Im0 Do"];
+  const pattern: readonly [string, string] = [tiling, "/Im0 Do"];
   const ambiguousNames: Record<string, PdfObjects> = {
     "a form in a form": ambiguousName("/Fm2 Do", "", {
       92: form("/Im0 Do", "/Resources << >>"),
@@ -1399,7 +1572,7 @@ describe("pages that cannot be separated safely", () => {
       },
     ),
     "a pattern in a form": ambiguousName(
-      "/P1 scn",
+      "/Pattern cs /P1 scn",
       "/Pattern << /P1 92 0 R >>",
       { 92: pattern },
     ),
@@ -1428,7 +1601,7 @@ describe("pages that cannot be separated safely", () => {
       },
       {
         4: "<< /XObject << /Im0 82 0 R >> >>",
-        21: ["", "/P1 scn /Fm1 Do"],
+        21: ["", "/Pattern cs /P1 scn /Fm1 Do"],
         22: ["", "/Im0 Do"],
         81: picture(1),
         82: picture(2),

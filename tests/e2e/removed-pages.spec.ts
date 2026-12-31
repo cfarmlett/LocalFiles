@@ -1,15 +1,18 @@
 import { expect, test, type Locator, type Page } from "playwright/test";
 import { readFile } from "node:fs/promises";
 
+const ordinaryPattern = "q /Pattern cs /P1 scn 20 20 90 50 re f Q";
+
 /**
  * Three pages that link to each other and share one list of pictures. The text
  * and picture of each page are marked with its number and are not compressed.
  * The content of page 1 can be given an encoding that it does not have, and streams
- * in front of what it shows.
+ * in front of what it shows. The list can have a pattern, which page 2 shows.
  */
 function makeLinkedPdf(
   firstPageEncoding = "",
   firstPageStart: readonly string[] = [],
+  hasPattern = false,
 ): Buffer {
   const stream = (dictionary: string, content: string) =>
     `<< ${dictionary} /Length ${content.length} >>\nstream\n${content}\nendstream`;
@@ -18,7 +21,8 @@ function makeLinkedPdf(
     `<< /Type /Pages /Count 3 /Kids [5 0 R 6 0 R 7 0 R]
         /MediaBox [0 0 200 300] /Resources 3 0 R >>`,
     `<< /Font << /F1 4 0 R >>
-        /XObject << /Im1 11 0 R /Im2 12 0 R /Im3 13 0 R >> >>`,
+        /XObject << /Im1 11 0 R /Im2 12 0 R /Im3 13 0 R >>
+        ${hasPattern ? `/Pattern << /P1 ${14 + firstPageStart.length} 0 R >>` : ""} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ...[1, 2, 3].map(
       (page) => `<< /Type /Page /Parent 2 0 R /Contents [${(page === 1
@@ -33,7 +37,8 @@ function makeLinkedPdf(
     ...[1, 2, 3].map((page) =>
       stream(
         page === 1 ? firstPageEncoding : "",
-        `BT /F1 20 Tf 20 200 Td (text-${page}) Tj ET 50 0 0 50 20 100 cm /Im${page} Do`,
+        `${hasPattern && page === 2 ? ordinaryPattern : ""}
+          BT /F1 20 Tf 20 200 Td (text-${page}) Tj ET 50 0 0 50 20 100 cm /Im${page} Do`,
       ),
     ),
     ...[1, 2, 3].map((page) =>
@@ -44,6 +49,15 @@ function makeLinkedPdf(
       ),
     ),
     ...firstPageStart.map((content) => stream("", content)),
+    ...(hasPattern
+      ? [
+          stream(
+            `/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9]
+              /XStep 9 /YStep 9 /Resources << >>`,
+            "1 0 0 rg 0 0 5 9 re f % pattern-2",
+          ),
+        ]
+      : []),
   ];
   const offsets: number[] = [];
   let body = "%PDF-1.4\n";
@@ -75,10 +89,10 @@ const inseparablePdf = {
   name: "inseparable.pdf",
 };
 
-/** The text and pictures anywhere in a file, whether shown or not. */
+/** The text, pictures, and pattern anywhere in a file, whether shown or not. */
 function findContent(bytes: Buffer): string[] {
   return [
-    ...new Set(bytes.toString("latin1").match(/(?:text|picture)-\d/g)),
+    ...new Set(bytes.toString("latin1").match(/(?:text|picture|pattern)-\d/g)),
   ].sort();
 }
 
@@ -279,8 +293,16 @@ test("Split PDF gives no files or ZIP if one of them might hold other pages", as
   await expect(splitPdf).toBeEnabled();
 });
 
-/** What page 1 starts with. It never needs the picture of page 2. */
-const starts = [
+/**
+ * What page 1 starts with. It never needs the picture of page 2, but might need the
+ * pattern, if there is one.
+ */
+const starts: readonly Readonly<{
+  hasPattern?: true;
+  isClear: boolean;
+  label: string;
+  start: readonly string[];
+}>[] = [
   {
     isClear: true,
     label: "an image as text that seems to end early",
@@ -305,14 +327,34 @@ const starts = [
     label: "a comment that some viewers go on with in the next stream",
     start: ["% page", "(a\n/Im2 Do % ) pop\n"],
   },
+  {
+    hasPattern: true,
+    isClear: true,
+    label: "a pattern that page 2 shows as well",
+    start: [ordinaryPattern],
+  },
+  {
+    hasPattern: true,
+    isClear: false,
+    label: "a pattern that is given a color it does not take",
+    start: ["q /Pattern cs 0 /P1 scn 20 20 90 50 re f Q"],
+  },
+  {
+    hasPattern: true,
+    isClear: false,
+    label: "a pattern in gray that is given too many colors",
+    start: [`q /DeviceGray cs ${"0 ".repeat(32)}/P1 scn 20 20 90 50 re f Q`],
+  },
 ];
 
-for (const { isClear, label, start } of starts) {
+for (const { hasPattern, isClear, label, start } of starts) {
+  const pattern = hasPattern ? ["pattern-2"] : [];
+
   test(`a page with ${label} ${
-    isClear ? "takes nothing of others with it" : "gives no file"
+    isClear ? "takes no more of others than it shows" : "gives no file"
   }`, async ({ page }) => {
     const source = {
-      buffer: makeLinkedPdf("", start),
+      buffer: makeLinkedPdf("", start, hasPattern),
       mimeType: "application/pdf",
       name: "start.pdf",
     };
@@ -330,8 +372,8 @@ for (const { isClear, label, start } of starts) {
       );
 
       expect(Object.values(readZip(zip.bytes)).map(findContent)).toEqual([
-        ["picture-1", "text-1"],
-        ["picture-2", "text-2"],
+        [...pattern, "picture-1", "text-1"],
+        [...pattern, "picture-2", "text-2"],
         ["picture-3", "text-3"],
       ]);
     } else {
@@ -354,6 +396,7 @@ for (const { isClear, label, start } of starts) {
       const { bytes } = await download(page, () => link.click());
 
       expect(findContent(bytes)).toEqual([
+        ...pattern,
         "picture-1",
         "picture-3",
         "text-1",
