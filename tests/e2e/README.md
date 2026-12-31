@@ -9,6 +9,9 @@ choosing files before a tool, files that open slowly or fail, changes made while
 a tool is running, whether files still contain pages that were removed, and PDFs
 whose pages cannot be separated safely.
 
+The tests run in Chromium, except `webkit-dragging.spec.ts`. It needs WebKit, the engine
+of Safari, because only there does a drag also select text.
+
 These tests are part of release validation alongside format, typecheck, lint,
 and unit tests. They should preserve LocalFiles' local-first assumptions and keep
 the no-external-request guarantee: no backend services, cloud uploads,

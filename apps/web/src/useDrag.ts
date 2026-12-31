@@ -3,6 +3,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type DragEvent,
   type MouseEvent,
   type PointerEvent,
   type RefObject,
@@ -251,6 +252,11 @@ export function useDrag<Place extends DropPlace>({
         }
       },
       onPointerCancel: end,
+      // A press on selected text, which WebKit selects during a drag, would start the
+      // browser's own drag. It takes the pointer away, so nothing would move.
+      onDragStart(event: DragEvent<HTMLElement>) {
+        event.preventDefault();
+      },
       // The click that follows a drag must not also press what is there.
       onClickCapture(event: MouseEvent<HTMLElement>) {
         // A click made with the keyboard has no detail and always counts.
