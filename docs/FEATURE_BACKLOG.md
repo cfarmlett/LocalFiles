@@ -110,14 +110,34 @@ context.
 
 ### PDF-LAYERS-001: Keep Hidden Layers Hidden
 
-**Status:** Candidate
+**Status:** Planned for 1.7.0. Implemented on a local branch, waiting for an independent
+review.
 
 A PDF can contain layers that viewers hide, such as notes or alternative versions.
-Which layers are hidden is a setting of the document, not of its pages. Split PDF
-and Merge PDF do not copy these settings, so content on a hidden layer can become
-visible in the new file. Organize Pages keeps them. Keep the settings of the layers
-that the copied pages use, without adding names or content of other pages. Merging
-needs a rule for documents whose settings differ.
+Which layers are hidden is a setting of the document, not of its pages. Up to 1.6.0,
+Split PDF and Merge PDF do not copy these settings, so content on a hidden layer can
+become visible in the new file. Files made that way have to be made again from the
+originals.
+
+Now both keep them, in the same way as Organize Pages:
+
+- Split PDF copies the settings of the layers that the pages of each file use, and no
+  names of other layers.
+- Merge PDF keeps the settings of a PDF that is the only one with layers. For several, it
+  gives each layer the state it has in its own document, and joins the lists of layers,
+  exclusive groups, locks, and rules for the screen and for print.
+- PDFs with different layer intents, the setting that says which layers count at all,
+  are not merged. The message names two of them.
+
+This is not redaction: hidden content stays in the file. Known limitations:
+
+- Alternative configurations are kept only if one of the merged PDFs has layers. Chrome
+  uses an alternative instead of the default if its intent is explicitly "View", so after
+  such a merge it follows the default, as other viewers do.
+- Actions and scripts of a document are not kept, so a layer that only they hide is
+  shown. The page previews show it too.
+- Viewers differ. For example, Chrome shows annotations on hidden layers, also in the
+  original.
 
 ## New Local Capabilities
 

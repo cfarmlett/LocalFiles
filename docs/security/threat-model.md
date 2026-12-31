@@ -50,6 +50,8 @@ The current architecture should treat files selected by users as local browser d
 - Users misunderstanding whether a feature is local or server-side
 - Content of removed pages staying in a generated file, where it is not shown but
   can be recovered
+- Content that a PDF hides on a layer becoming visible in a generated file, or users
+  taking a hidden layer for removed content
 
 ## Dependency Risks
 
@@ -99,6 +101,9 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
   project's definition of successful redaction.
 - When pages are left out of a file, do not follow references to them, and test
   what the file contains, not only what it shows.
+- Copy the settings that hide layers together with the pages that use them, and create
+  no file if the settings of merged documents contradict each other. Say plainly that
+  hidden layers stay in the file.
 - Avoid rendering untrusted filenames or metadata as HTML.
 - Keep PDF processing behind adapter interfaces.
 - Keep dependencies small, reviewable, and documented.

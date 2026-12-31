@@ -77,7 +77,7 @@ Pages, Split PDF, and Merge PDF.
 | Order of merged PDFs     | `apps/web/src/merge`                                                                        | Order and its history, first pages, list, and bar        |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
-| PDF processing           | `packages/pdf/src/index.ts`, `organize.ts`, `extractPages.ts`, `resourceUse.ts`             | Adapter contracts and local PDF operations               |
+| PDF processing           | `packages/pdf/src`, apart from `preview.ts`                                                 | Adapter contracts and local PDF operations               |
 | PDF thumbnails           | `packages/pdf/src/preview.ts`                                                               | Drawing pages with PDF.js                                |
 | Shared UI                | `packages/ui/src/index.tsx`                                                                 | Small app-shell components                               |
 | Tests                    | colocated `*.test.*`, `tests/e2e`, `tests/smoke.test.ts`                                    | Unit, component, browser, and workspace coverage         |

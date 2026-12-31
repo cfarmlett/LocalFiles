@@ -13,7 +13,30 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
-No changes yet.
+**If a PDF hides content on layers and you split or merged it in an earlier version,
+the hidden content may be visible in the new file. Make such files again from the
+original PDFs.** Updating does not change files you already have.
+
+### Fixed
+
+- Split PDF and Merge PDF now keep the layer settings of the original PDFs. Content on
+  a hidden layer stays hidden, layers meant only for the screen or only for print stay
+  that way, and the list of layers is kept.
+- Merge PDF names the two PDFs and creates no file if their layer settings cannot be
+  combined.
+
+### Security and Privacy
+
+- Keeping a layer hidden is not redaction. Its content stays in the PDF, and anyone who
+  has the file can make it visible. `PRIVACY.md` describes this.
+
+### Known Limitations
+
+- When several PDFs with layers are merged, alternative layer configurations that a PDF
+  offers besides its default are not kept. Chrome uses certain alternatives instead of
+  the default, so there a layer can be shown differently than in the original.
+- Split PDF and Merge PDF do not keep actions or scripts of the document. A layer that
+  only such an action hides is shown.
 
 ## 1.6.0 - 2026-12-30
 

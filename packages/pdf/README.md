@@ -7,7 +7,7 @@ PDF implementation details stay in this package so app code does not depend dire
 ## Current API
 
 - `@localfiles/pdf`: `PdfAdapter`, `LocalPdfAdapter`, `StubLocalPdfAdapter`,
-  `PdfDocumentMetadata`, and `PdfProcessingError`
+  `PdfDocumentMetadata`, `PdfProcessingError`, and `IncompatibleLayersError`
 - `@localfiles/pdf/organize`: `organizePages`
 - `@localfiles/pdf/preview`: `openPdfPreview`
 
@@ -34,6 +34,13 @@ resources the kept pages use, so that the rest can be left out. If that cannot b
 established, because a page is unreadable or viewers differ in what a name stands
 for, the operation fails with the code `inseparable-pages`. This leaves out other
 pages; it does not sanitize the pages that are kept.
+
+Which layers are hidden is a setting of a document, so pages alone would show what the
+source hides. `copyLayerSettings` in `documentFeatures.ts` copies it for the layers that
+the copied pages use. Splitting, deleting pages, and merging all use it. If several merged
+documents have layers, `mergeLayers.ts` combines their settings into one configuration
+that gives each layer the state it has in its own document. Documents with different
+intents fail with the code `incompatible-layers`. Hidden content stays in the file.
 
 `StubLocalPdfAdapter` is a safe test and placeholder adapter. It validates obvious bad inputs and then reports unsupported operations.
 
