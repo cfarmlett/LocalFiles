@@ -10,7 +10,7 @@ and unresolved technical questions live in `docs/investigations`.
 
 ## Current: Learn From V1.7
 
-Version `1.7.0` is public at [localfiles.org](https://localfiles.org).
+Version `1.7.1` is public at [localfiles.org](https://localfiles.org).
 
 - Fix trust, correctness, accessibility, and workflow issues found through
   feedback.
@@ -20,19 +20,6 @@ Version `1.7.0` is public at [localfiles.org](https://localfiles.org).
 - Finish turning off Cloudflare's network error reporting. It was turned off in
   the dashboard, but the site still advertised it on 2026-12-29. Once the `NEL`
   response header is gone, update [PRIVACY.md](PRIVACY.md).
-
-## Now: Release Version 1.7.1
-
-Version `1.7.1` corrects what independent reviews of 1.7.0 found: files that kept content of
-pages that were left out, hidden layers that became visible, and metadata that stayed. It is
-prepared but not released. The [release history](docs/RELEASE_HISTORY.md) describes it. The
-final independent review passed.
-
-Before the release:
-
-- Have CI pass on Linux.
-- Check the Cloudflare preview of the release candidate, and have the owner accept it.
-- Get the owner's authorization, because merging to `main` publishes the site.
 
 ## Next: Strengthen the Core PDF Toolkit
 

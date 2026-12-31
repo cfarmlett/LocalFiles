@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.7.1
+## 1.7.1 - 2026-12-31
 
 Corrects defects that could leave content of removed pages, or removed metadata, in new files,
 or make hidden layers visible, and some smaller ones. Independent reviews found them.
