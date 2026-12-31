@@ -52,9 +52,12 @@ Selected documents, page pictures, and generated results are held in browser mem
 for the current page session. The application does not put documents into local
 storage, session storage, IndexedDB, cloud storage, or a LocalFiles account.
 
-Using Clear files, or closing or reloading the page, removes the application's
-references to that in-memory data. Reset tool discards one tool's changes and
-results but keeps your files selected.
+Using Clear files takes your documents, page pictures, and results out of the
+application. The browser then frees that memory when it chooses. Until you close or
+reload the page, small parts can stay in memory: the browser's reference to a file you
+chose, and names that a PDF uses inside, such as those of fonts, which the PDF library
+keeps. LocalFiles does not overwrite memory and cannot promise secure erasure. Reset
+tool discards one tool's changes and results but keeps your files selected.
 
 If you clear files, reset a tool, or change its files while it is processing,
 the work already started may finish in the background, in your browser. Until
@@ -69,20 +72,25 @@ downloaded files for you.
 
 Local processing cannot protect documents from a compromised device, a
 malicious browser extension, browser or operating-system vulnerabilities, or
-someone who already has access to your files. Metadata Removal clears the
-common fields supported by the current PDF adapter; it is not a forensic
-sanitization guarantee.
+someone who already has access to your files.
 
-Split PDF and Organize Pages leave out content that only the pages you remove use. If
-they cannot tell which shared content that is, they stop and create no file. They do
+Remove Metadata clears the title, author, subject, keywords, creator, producer, and the
+dates of creation and change. A value stays if another part of the PDF uses it too, such
+as a bookmark with the same text. Everything else stays: other properties, XMP metadata,
+data that other programs stored, and properties left over from an earlier saved version of
+the PDF. It is not a forensic sanitization guarantee.
+
+Split PDF and Organize Pages are made to leave out content that only the pages you remove
+use, and to stop without creating a file if they cannot tell which shared content that is.
+This is tested with many kinds of PDFs, but it is not a guarantee for every PDF. They do
 not redact or sanitize a document. Everything that belongs to a page you keep stays
 in the new file, even if it is hidden or cropped. What stays can include traces of other
 pages, such as the fonts they shared or editing data that another program stored with
 the page. Do not rely on these tools to remove hidden information from a sensitive
 document.
 
-Some PDFs hide content on layers. LocalFiles keeps the settings that hide them, but the
-content stays in the new file. Anyone who has the file can make it visible, and PDF
+Some PDFs hide content on layers. LocalFiles is made to keep the settings that hide them,
+but the content stays in the new file. Anyone who has the file can make it visible, and PDF
 programs do not all follow these settings in the same way. Split PDF and Merge PDF do not
 keep actions or scripts of a document, so a layer that only those hide is shown. If Merge
 PDF cannot be sure to keep the layers of several PDFs as they are, it stops and creates no
@@ -90,7 +98,9 @@ file.
 
 Split PDF and Merge PDF before version 1.7.0, and the former Delete Pages and Reorder
 Pages tools, did not keep these settings. Content that was hidden in the original can be
-visible in files made with them; make them again from the original.
+visible in files made with them; make them again from the original. Before version 1.7.1,
+every tool could also show such content if the PDF writes the names of its layers in an
+unusual way.
 
 When you delete pages, Organize Pages also leaves out files attached to the document
 and scripts of the document. This does not clean the pages you keep: files attached to
@@ -99,8 +109,11 @@ links. The title, author, and other document properties stay too, and can mentio
 you deleted. If you only move or rotate pages, all content of the PDF stays, including
 attached files and scripts.
 
-Files made with Split PDF or the former Delete Pages tool before version 1.5.1 can
-contain more of the pages you left out; make them again from the original.
+Files made with Split PDF, Organize Pages, or the former Delete Pages tool before version
+1.7.1 can contain more of the pages you left out. This is most likely in files made
+before version 1.5.1. Files made with Remove Metadata before version 1.7.1 can still
+contain values that it removed from view. In both cases, the content is not shown but can
+be recovered; make such files again from the original.
 
 Browser redaction is intentionally unavailable. Hiding content visually is not
 enough to guarantee that sensitive information has been removed from a PDF.

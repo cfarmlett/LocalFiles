@@ -50,6 +50,7 @@ The current architecture should treat files selected by users as local browser d
 - Users misunderstanding whether a feature is local or server-side
 - Content of removed pages staying in a generated file, where it is not shown but
   can be recovered
+- Metadata values staying in a generated file after their fields were removed
 - Content that a PDF hides on a layer becoming visible in a generated file, or users
   taking a hidden layer for removed content
 
@@ -71,6 +72,11 @@ the application; its fonts and decoders are included, so that a document cannot 
 request. The browser requests PDF.js itself once, as one file of the application, when
 one of these tools first shows a PDF. Like any request for the site, the host sees it,
 and it contains nothing about the document.
+
+The project patches `pdf-lib` (`patches/pdf-lib@1.17.1.patch`), because it wrote some valid
+names as different ones, which could show hidden layers. The patch is part of the
+repository, the lockfile records its hash, and pnpm applies it on every install. Any
+update of `pdf-lib` has to keep that correction.
 
 Mitigations should include limiting dependencies, reviewing PDF-related packages carefully, pinning versions through the lockfile, keeping dependencies updated, and isolating PDF adapters behind internal interfaces.
 
@@ -105,6 +111,11 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
   project's definition of successful redaction.
 - When pages are left out of a file, do not follow references to them, and test
   what the file contains, not only what it shows.
+- Decide what a kept page uses by reading its content by the rules of PDF, never by
+  searching it for text. If viewers can read it in different ways, treat it as unclear, and
+  create no file if a removed page uses what is unclear.
+- When metadata is removed, delete the values too, but only those that nothing else in the
+  document refers to. Do not describe this as sanitization.
 - Copy the settings that hide layers together with the pages that use them, and create
   no file if several merged documents have layer settings that cannot all be kept. Say
   plainly that hidden layers stay in the file.
