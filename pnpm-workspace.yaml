@@ -5,3 +5,9 @@ packages:
 # PDF.js uses this only to draw in Node. The browser build does not need it.
 ignoredOptionalDependencies:
   - "@napi-rs/canvas"
+
+# pdf-lib writes names with lower-case codes, such as "/In#6b", as different names. That
+# can show hidden layers and lose pictures. layers.test.ts covers the patch. A new
+# version of pdf-lib needs it too, unless that version corrects this itself.
+patchedDependencies:
+  pdf-lib@1.17.1: patches/pdf-lib@1.17.1.patch

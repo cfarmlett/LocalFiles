@@ -1,0 +1,110 @@
+diff --git a/cjs/core/objects/PDFName.js b/cjs/core/objects/PDFName.js
+index ed8d717aa447cfe2dd634ce411fd22dcf9cdc9d3..21bf52db3cf4ff9dda77af8093a2e53a5a900823 100644
+--- a/cjs/core/objects/PDFName.js
++++ b/cjs/core/objects/PDFName.js
+@@ -7,7 +7,12 @@ var CharCodes_1 = tslib_1.__importDefault(require("../syntax/CharCodes"));
+ var Irregular_1 = require("../syntax/Irregular");
+ var utils_1 = require("../../utils");
+ var decodeName = function (name) {
+-    return name.replace(/#([\dABCDEF]{2})/g, function (_, hex) { return utils_1.charFromHexCode(hex); });
++    return name.replace(/#([\dA-Fa-f]{2})/g, function (_, hex) { return utils_1.charFromHexCode(hex); });
++};
++// Patched by LocalFiles. A name can have a "#" that no code follows, as in "A#zz".
++// Viewers differ in how they read it, so it has to be written as it was.
++var isMalformed = function (name) {
++    return /#(?![\dA-Fa-f]{2})/.test(name);
+ };
+ var isRegularChar = function (charCode) {
+     return charCode >= CharCodes_1.default.ExclamationPoint &&
+@@ -16,9 +21,10 @@ var isRegularChar = function (charCode) {
+ };
+ var ENFORCER = {};
+ var pool = new Map();
++var malformedPool = new Map();
+ var PDFName = /** @class */ (function (_super) {
+     tslib_1.__extends(PDFName, _super);
+-    function PDFName(enforcer, name) {
++    function PDFName(enforcer, name, isVerbatim) {
+         var _this = this;
+         if (enforcer !== ENFORCER)
+             throw new errors_1.PrivateConstructorError('PDFName');
+@@ -27,7 +33,8 @@ var PDFName = /** @class */ (function (_super) {
+         for (var idx = 0, len = name.length; idx < len; idx++) {
+             var character = name[idx];
+             var code = utils_1.toCharCode(character);
+-            encodedName += isRegularChar(code) ? character : "#" + utils_1.toHexString(code);
++            encodedName += isRegularChar(code) ||
++                (isVerbatim && (code === CharCodes_1.default.Hash || !Irregular_1.IsIrregular[code])) ? character : "#" + utils_1.toHexString(code);
+         }
+         _this.encodedName = encodedName;
+         return _this;
+@@ -98,6 +105,14 @@ var PDFName = /** @class */ (function (_super) {
+         return this.encodedName.length;
+     };
+     PDFName.of = function (name) {
++        if (isMalformed(name)) {
++            var malformed = malformedPool.get(name);
++            if (!malformed) {
++                malformed = new PDFName(ENFORCER, name, true);
++                malformedPool.set(name, malformed);
++            }
++            return malformed;
++        }
+         var decodedValue = decodeName(name);
+         var instance = pool.get(decodedValue);
+         if (!instance) {
+diff --git a/es/core/objects/PDFName.js b/es/core/objects/PDFName.js
+index 30916a2223b856418d2e100f128122488524c899..5f7fb6feee6e954569939d64d8f8de0e760fc101 100644
+--- a/es/core/objects/PDFName.js
++++ b/es/core/objects/PDFName.js
+@@ -5,7 +5,12 @@ import CharCodes from "../syntax/CharCodes";
+ import { IsIrregular } from "../syntax/Irregular";
+ import { charFromHexCode, copyStringIntoBuffer, toCharCode, toHexString, } from "../../utils";
+ var decodeName = function (name) {
+-    return name.replace(/#([\dABCDEF]{2})/g, function (_, hex) { return charFromHexCode(hex); });
++    return name.replace(/#([\dA-Fa-f]{2})/g, function (_, hex) { return charFromHexCode(hex); });
++};
++// Patched by LocalFiles. A name can have a "#" that no code follows, as in "A#zz".
++// Viewers differ in how they read it, so it has to be written as it was.
++var isMalformed = function (name) {
++    return /#(?![\dA-Fa-f]{2})/.test(name);
+ };
+ var isRegularChar = function (charCode) {
+     return charCode >= CharCodes.ExclamationPoint &&
+@@ -14,9 +19,10 @@ var isRegularChar = function (charCode) {
+ };
+ var ENFORCER = {};
+ var pool = new Map();
++var malformedPool = new Map();
+ var PDFName = /** @class */ (function (_super) {
+     __extends(PDFName, _super);
+-    function PDFName(enforcer, name) {
++    function PDFName(enforcer, name, isVerbatim) {
+         var _this = this;
+         if (enforcer !== ENFORCER)
+             throw new PrivateConstructorError('PDFName');
+@@ -25,7 +31,8 @@ var PDFName = /** @class */ (function (_super) {
+         for (var idx = 0, len = name.length; idx < len; idx++) {
+             var character = name[idx];
+             var code = toCharCode(character);
+-            encodedName += isRegularChar(code) ? character : "#" + toHexString(code);
++            encodedName += isRegularChar(code) ||
++                (isVerbatim && (code === CharCodes.Hash || !IsIrregular[code])) ? character : "#" + toHexString(code);
+         }
+         _this.encodedName = encodedName;
+         return _this;
+@@ -96,6 +103,14 @@ var PDFName = /** @class */ (function (_super) {
+         return this.encodedName.length;
+     };
+     PDFName.of = function (name) {
++        if (isMalformed(name)) {
++            var malformed = malformedPool.get(name);
++            if (!malformed) {
++                malformed = new PDFName(ENFORCER, name, true);
++                malformedPool.set(name, malformed);
++            }
++            return malformed;
++        }
+         var decodedValue = decodeName(name);
+         var instance = pool.get(decodedValue);
+         if (!instance) {

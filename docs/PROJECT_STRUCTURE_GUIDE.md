@@ -59,6 +59,9 @@ load only when a tool needs them: `@localfiles/pdf/organize`, which Organize Pag
 runs in a worker, and `@localfiles/pdf/preview`, which draws the pages for Organize
 Pages, Split PDF, and Merge PDF.
 
+pnpm applies `patches/pdf-lib@1.17.1.patch` to pdf-lib. `pnpm-workspace.yaml` says why. After
+switching to a branch or version without it, run `pnpm install`.
+
 ## Where Relevant Code Lives
 
 | Area                     | Location                                                                                    | Responsibility                                           |
