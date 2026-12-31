@@ -906,6 +906,55 @@ for (const hasResult of [false, true]) {
   });
 }
 
+for (const isAccepted of [true, false]) {
+  test(`Merge PDF does not offer its PDF while another is opened that ${
+    isAccepted ? "is added" : "cannot be read"
+  }`, async ({ page }) => {
+    const first = red("first.pdf", 2);
+    const added = blue("second.pdf", 3);
+    const tool = page.locator("#merge");
+    const input = page.locator("#workspace-file-input");
+    const links = tool.locator("a[href^='blob:']");
+    const merge = tool.getByRole("button", { name: "Merge PDFs" });
+
+    await openWith(page, mergeTool, [first]);
+    await mergeTool.show(page, first);
+    await merge.click();
+    await expect(links).toHaveCount(2);
+
+    await setDelays(page, { reading: 1500, rendering: 0 });
+    await input.setInputFiles(
+      isAccepted
+        ? pdf(added)
+        : { ...pdf(added), buffer: Buffer.from("%PDF-1.7 not a PDF") },
+    );
+    await expect(links).toHaveCount(0);
+    await expect(merge).toBeDisabled();
+    await expect(page.getByText("Opening your files")).toBeVisible();
+
+    if (isAccepted) {
+      await expect(merge).toBeEnabled({ timeout: 10_000 });
+      await expect(links).toHaveCount(0);
+      await setDelays(page, { reading: 0, rendering: 0 });
+      await merge.click();
+      expect((await download(page, links.first())).pages).toEqual(
+        pagesOf(first, added),
+      );
+    } else {
+      // Nothing was added, so what was created is still right.
+      await expect(page.getByText("second.pdf could not be read")).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(links).toHaveCount(2);
+      await expect(links.first()).not.toBeFocused();
+      await expect(links.last()).not.toBeFocused();
+      expect((await download(page, tool.locator("a[download]"))).pages).toEqual(
+        pagesOf(first),
+      );
+    }
+  });
+}
+
 test("Merge PDF never shows what it was creating once another PDF is added", async ({
   page,
 }) => {

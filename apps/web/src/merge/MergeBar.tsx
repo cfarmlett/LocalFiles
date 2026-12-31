@@ -18,6 +18,11 @@ export type MergeBarProps = Readonly<{
   /** PDFs that will be merged, without the removed ones. */
   fileCount: number;
   isMerging: boolean;
+  /**
+   * More PDFs are being opened. What was created is not offered until it is known
+   * whether they are added, because it would lack them.
+   */
+  isOpening: boolean;
   onMerge: () => void;
   onRedo: () => void;
   onReset: () => void;
@@ -37,6 +42,7 @@ export function MergeBar({
   created,
   fileCount,
   isMerging,
+  isOpening,
   onMerge,
   onRedo,
   onReset,
@@ -46,12 +52,13 @@ export function MergeBar({
   removedCount,
 }: MergeBarProps) {
   const { barRef, downloadRef } = useBarNews({ problem, url: created?.url });
+  const offered = isOpening ? undefined : created;
 
   return (
     <div className="organize-bar" ref={barRef}>
       <div className="organize-bar__pages">
-        {created !== undefined ? (
-          <CreatedPdfMessage {...created} pageCount={pageCount} />
+        {offered !== undefined ? (
+          <CreatedPdfMessage {...offered} pageCount={pageCount} />
         ) : problem !== undefined ? (
           <p
             className="organize-bar__message organize-bar__message--problem"
@@ -89,7 +96,7 @@ export function MergeBar({
         >
           Reset tool
         </button>
-        {created === undefined ? (
+        {offered === undefined ? (
           <button
             className="organize-bar__primary"
             disabled={!canMerge}
@@ -102,8 +109,8 @@ export function MergeBar({
           <PdfOutputActions
             detail={formatCount(pageCount, "page")}
             downloadRef={downloadRef}
-            filename={created.filename}
-            url={created.url}
+            filename={offered.filename}
+            url={offered.url}
           />
         )}
       </div>
