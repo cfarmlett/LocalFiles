@@ -367,3 +367,210 @@ for (const reading of [300, 900]) {
     });
   });
 }
+
+type CreatingTool = Readonly<{
+  /** Creates files for the source and checks where they come from. */
+  create: (page: Page, source: Source) => Promise<void>;
+  hash: string;
+  label: string;
+  /** Buttons that create something, as far as the tool shows them. */
+  press: RegExp;
+}>;
+
+async function expectSplitZip(page: Page, source: Source) {
+  const tool = page.locator("#split");
+
+  await expectPicturesOf(tool.locator("[data-split-page] canvas"), source);
+  await expect(tool.locator("a[download]")).toHaveCount(0);
+  await tool.getByRole("radio", { name: /^Split every/ }).click();
+  await tool.getByRole("button", { exact: true, name: "Split PDF" }).click();
+  await expect(tool.locator("a[download]")).toHaveCount(source.pageCount);
+
+  const widthsOfFiles = [];
+
+  for (const link of await tool.locator("a[download]").all()) {
+    widthsOfFiles.push(...(await download(page, link)).pages);
+  }
+
+  expect(widthsOfFiles).toEqual(pagesOf(source));
+}
+
+const creatingTools: readonly CreatingTool[] = [
+  {
+    create: expectOrganized,
+    hash: "#organize",
+    label: "Organize Pages",
+    press: /^Create PDF/,
+  },
+  {
+    create: expectSplitZip,
+    hash: "#split",
+    label: "Split PDF",
+    press: /^(Split PDF|Download ZIP)$/,
+  },
+];
+
+for (const { create, hash, label, press } of creatingTools) {
+  for (const { hasResult, isElsewhere } of [
+    { hasResult: false, isElsewhere: false },
+    { hasResult: true, isElsewhere: false },
+    { hasResult: false, isElsewhere: true },
+    { hasResult: true, isElsewhere: true },
+  ]) {
+    test(`${label} creates nothing from the previous PDF once another is chosen${
+      isElsewhere ? " in another tool" : ""
+    }${hasResult ? ", also with a result" : ""}`, async ({ page }) => {
+      const first = red("report.pdf", 3);
+      const second = blue("report.pdf", 3);
+      const tool = page.locator(hash);
+      const other = hash === "#split" ? "#organize" : "#split";
+      const downloads: string[] = [];
+
+      await allowDelays(page);
+      await page.goto("/");
+      await page
+        .locator("#workspace-file-input")
+        .setInputFiles([pdf(first), pdf(second)]);
+      await page.locator(".tool-option", { hasText: label }).click();
+      await chooserButton(page, first).click();
+
+      if (hasResult) {
+        await create(page, first);
+      } else {
+        await expectPicturesOf(tool.locator("li canvas"), first);
+        if (hash === "#split") {
+          await tool.getByRole("radio", { name: /^Split every/ }).click();
+        }
+      }
+
+      if (isElsewhere) {
+        await openTool(page, other);
+      }
+      await page.getByRole("button", { name: "Use a different PDF" }).click();
+      if (isElsewhere) {
+        await chooserButton(page, second, 1).click();
+        await expect(usingHeading(page, second)).toBeVisible();
+      }
+      page.on("download", (file) => downloads.push(file.suggestedFilename()));
+      // Work that React has already planned would not be slowed down.
+      await page.waitForTimeout(300);
+
+      // All at once, before the tool can take in the choice. What is on screen then
+      // is pressed, as somebody could on a slow device.
+      const seen = await page.evaluate(
+        async ({ hash, isElsewhere, label, press }) => {
+          Object.assign((window as unknown as { delays: Delays }).delays, {
+            rendering: 1500,
+          });
+          if (isElsewhere) {
+            location.hash = hash;
+          } else {
+            document
+              .querySelectorAll<HTMLButtonElement>(".file-choices button")[1]
+              .click();
+          }
+
+          const section = document.querySelector(hash)!;
+          const isShown = () =>
+            document.querySelector(".carried-files h1")!.textContent ===
+              "Using report.pdf" &&
+            document.querySelector(".current-section")!.textContent ===
+              `Current section: ${label}`;
+
+          while (!isShown()) {
+            await new Promise((resolve) => setTimeout(resolve, 1));
+          }
+
+          const results = section.querySelectorAll("a[download]").length;
+          let pressed = 0;
+
+          for (const button of section.querySelectorAll("button")) {
+            if (
+              new RegExp(press).test(button.textContent.trim()) &&
+              !button.disabled
+            ) {
+              button.click();
+              pressed += 1;
+            }
+          }
+
+          return { pressed, results };
+        },
+        { hash, isElsewhere, label, press: press.source },
+      );
+
+      expect.soft(seen).toEqual({ pressed: 0, results: 0 });
+      await page.waitForTimeout(4000);
+      await setDelays(page, { reading: 0, rendering: 0 });
+      await expect(tool.locator("li canvas")).toHaveCount(second.pageCount);
+      expect.soft(downloads).toEqual([]);
+
+      // Nobody asked for a file made from this PDF yet.
+      const files = [];
+
+      for (const link of await tool.locator("a[download]").all()) {
+        files.push(await download(page, link));
+      }
+      expect(files).toEqual([]);
+      await create(page, second);
+    });
+  }
+
+  test(`${label} never shows what it was creating from the previous PDF`, async ({
+    page,
+  }) => {
+    const first = red("report.pdf", 3);
+    const second = blue("report.pdf", 3);
+    const tool = page.locator(hash);
+
+    await allowDelays(page);
+    await page.goto("/");
+    await page
+      .locator("#workspace-file-input")
+      .setInputFiles([pdf(first), pdf(second)]);
+    await page.locator(".tool-option", { hasText: label }).click();
+    await chooserButton(page, first).click();
+    await expectPicturesOf(tool.locator("li canvas"), first);
+    if (hash === "#split") {
+      await tool.getByRole("radio", { name: /^Split every/ }).click();
+    }
+
+    // The files are created while React takes in the choice, which is slow here.
+    const mostResults = await page.evaluate(
+      async ({ hash, press }) => {
+        const section = document.querySelector(hash)!;
+        const click = (root: ParentNode, name: RegExp, index = 0) => {
+          const buttons = [...root.querySelectorAll("button")].filter(
+            (button) => name.test(button.textContent.trim()),
+          );
+
+          buttons[index].click();
+        };
+        const wait = (time: number) =>
+          new Promise((resolve) => setTimeout(resolve, time));
+
+        click(section, new RegExp(press));
+        click(document, /^Use a different PDF/);
+        await wait(0);
+        Object.assign((window as unknown as { delays: Delays }).delays, {
+          rendering: 1500,
+        });
+        click(document, /^report\.pdf/, 1);
+
+        let most = 0;
+
+        for (const end = performance.now() + 4000; performance.now() < end; ) {
+          await wait(5);
+          most = Math.max(most, section.querySelectorAll("a[download]").length);
+        }
+
+        return most;
+      },
+      { hash, press: press.source },
+    );
+
+    expect(mostResults).toBe(0);
+    await setDelays(page, { reading: 0, rendering: 0 });
+    await create(page, second);
+  });
+}
