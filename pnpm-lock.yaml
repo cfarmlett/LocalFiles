@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  pdf-lib@1.17.1: affdbaa12743e988553c24bdb9f5d9c7afebbe634728d53ef44aa6f5f94dcdd1
+
 importers:
   .:
     devDependencies:
@@ -74,7 +77,7 @@ importers:
     dependencies:
       pdf-lib:
         specifier: ^1.17.1
-        version: 1.17.1
+        version: 1.17.1(patch_hash=affdbaa12743e988553c24bdb9f5d9c7afebbe634728d53ef44aa6f5f94dcdd1)
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438
@@ -2515,7 +2518,7 @@ snapshots:
 
   pathe@2.0.3: {}
 
-  pdf-lib@1.17.1:
+  pdf-lib@1.17.1(patch_hash=affdbaa12743e988553c24bdb9f5d9c7afebbe634728d53ef44aa6f5f94dcdd1):
     dependencies:
       "@pdf-lib/standard-fonts": 1.0.0
       "@pdf-lib/upng": 1.0.1

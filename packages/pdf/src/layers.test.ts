@@ -288,6 +288,112 @@ describe("layers after splitting and merging", () => {
   });
 });
 
+/** What every tool creates from a document of two pages. */
+async function runTools(
+  document: Uint8Array,
+): Promise<Readonly<Record<string, Uint8Array>>> {
+  const organize = async (...turns: readonly (0 | 90)[]) =>
+    (
+      await organizePages({
+        document,
+        pages: turns.map((turn, index) => ({ pageNumber: index + 1, turn })),
+        sourcePageCount: 2,
+      })
+    ).document;
+
+  return {
+    "Merge PDF": await merge(document, plainPdf),
+    "Organize Pages with a deleted page": await organize(0),
+    "Organize Pages with a turned page": await organize(90, 0),
+    "Remove Metadata": await adapter.removeMetadata({ document }),
+    "Split PDF": await splitPages(document, 1),
+  };
+}
+
+describe("names with codes for characters", () => {
+  // "#6b" and "#6B" are "k". A list and the content can write a name differently.
+  it.each([
+    ["Ink", "Ink"],
+    ["In#6B", "In#6B"],
+    ["In#6b", "In#6b"],
+    ["In#6b", "Ink"],
+    ["Ink", "In#6b"],
+    ["#49#6e#6B", "I#6ek"],
+    ["Gr\xf6#dfe", "Gr#F6\xdfe"],
+    ["A#23b", "A#23b"],
+    ["A#20#2f#28b", "A#20#2F#28b"],
+  ])(
+    "keep a layer hidden: /%s in the list, /%s in the content",
+    async (inList, inContent) => {
+      const outputs = await runTools(
+        layeredPdf(
+          [
+            {
+              content: `${drawOn(inContent, "A")} ${draw("B")}`,
+              entries: useLayers(`/${inList} 51 0 R`),
+            },
+            { content: draw("C") },
+          ],
+          "<< /OCGs [51 0 R] /D << /OFF [51 0 R] >> >>",
+        ),
+      );
+
+      for (const [tool, output] of Object.entries(outputs)) {
+        expect((await readVisible(output))[0], tool).toBe("B");
+      }
+    },
+  );
+
+  // Some viewers read "#zz" as it is, and others as a character. They agree on a
+  // file only as long as its name is not written in another way.
+  it.each(["A#zz", "A#", "A#6", "A#zz#6b", "#"])(
+    "stay as they are if a code is invalid: /%s",
+    async (name) => {
+      const source = layeredPdf(
+        [
+          {
+            content: drawOn(name, "A"),
+            entries: useLayers(`/${name} 51 0 R`),
+          },
+          { content: draw("C") },
+        ],
+        "<< /OCGs [51 0 R] /D << /OFF [51 0 R] >> >>",
+      );
+
+      for (const [tool, output] of Object.entries(await runTools(source))) {
+        expect((await readVisible(output))[0], tool).toBe("");
+        expect(readRawContent(output), tool).toMatch(
+          new RegExp(`/Properties <<\\s*/${name} \\d+ 0 R`),
+        );
+      }
+    },
+  );
+
+  it("keep settings that hide layers, rules, and what is drawn", async () => {
+    const outputs = await runTools(
+      layeredPdf(
+        [
+          {
+            content: `/F#6frm Do ${drawOn("Rul#65", "B")}`,
+            entries:
+              "/Resources << /XObject << /F#6frm 31 0 R >> /Properties << /Rul#65 54 0 R >> >>",
+          },
+          { content: draw("C") },
+        ],
+        "<< /OCGs [51 0 R] /D << /#4fFF [51 0 R] >> >>",
+        {
+          31: ["/Type /XObject /Subtype /F#6frm /BBox [0 0 9 9]", draw("A")],
+          54: "<< /Type /OCMD /OCGs 51 0 R >>",
+        },
+      ),
+    );
+
+    for (const [tool, output] of Object.entries(outputs)) {
+      expect((await readVisible(output))[0], tool).toBe("A");
+    }
+  });
+});
+
 describe("layers after splitting", () => {
   const source = layeredPdf(
     [
