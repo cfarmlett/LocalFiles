@@ -1,5 +1,4 @@
 import {
-  PDFDict,
   PDFDocument,
   PDFName,
   PDFObjectCopier,
@@ -8,6 +7,11 @@ import {
 } from "pdf-lib";
 
 import { copyLayerSettings } from "./documentFeatures";
+import {
+  readDocumentInfo,
+  removeDocumentInfo,
+  type PdfDocumentInfo,
+} from "./documentInfo";
 import { PdfProcessingError } from "./errors";
 import { createPageExtractor } from "./extractPages";
 import { mergeLayerSettings, type CopiedLayerSettings } from "./mergeLayers";
@@ -18,18 +22,10 @@ export {
   type IncompatibleLayersReason,
   type PdfProcessingErrorCode,
 } from "./errors";
+export type { PdfInfoField } from "./documentInfo";
 
-export type PdfDocumentMetadata = Readonly<{
-  pageCount: number;
-  title?: string;
-  author?: string;
-  subject?: string;
-  keywords?: string;
-  creator?: string;
-  producer?: string;
-  createdAt?: Date;
-  modifiedAt?: Date;
-}>;
+export type PdfDocumentMetadata = PdfDocumentInfo &
+  Readonly<{ pageCount: number }>;
 
 export type PdfPageRange = Readonly<{
   start: number;
@@ -67,14 +63,7 @@ export class LocalPdfAdapter implements PdfAdapter {
 
     return {
       pageCount: pdfDocument.getPageCount(),
-      title: pdfDocument.getTitle() ?? undefined,
-      author: pdfDocument.getAuthor() ?? undefined,
-      subject: pdfDocument.getSubject() ?? undefined,
-      keywords: pdfDocument.getKeywords() ?? undefined,
-      creator: pdfDocument.getCreator() ?? undefined,
-      producer: pdfDocument.getProducer() ?? undefined,
-      createdAt: pdfDocument.getCreationDate() ?? undefined,
-      modifiedAt: pdfDocument.getModificationDate() ?? undefined,
+      ...readDocumentInfo(pdfDocument),
     };
   }
 
@@ -150,7 +139,7 @@ export class LocalPdfAdapter implements PdfAdapter {
     assertDocumentBytes(request.document);
 
     const pdfDocument = await loadPdfDocument(request.document);
-    removeStandardInfoMetadata(pdfDocument);
+    removeDocumentInfo(pdfDocument);
 
     return pdfDocument.save();
   }
@@ -247,31 +236,6 @@ function assertRemoveMetadataRequest(request: PdfRemoveMetadataRequest): void {
       "PDF remove metadata request must be an object.",
     );
   }
-}
-
-function removeStandardInfoMetadata(pdfDocument: PDFDocument): void {
-  const infoRef = pdfDocument.context.trailerInfo.Info;
-
-  if (infoRef === undefined) {
-    return;
-  }
-
-  const info = pdfDocument.context.lookup(infoRef);
-
-  if (!(info instanceof PDFDict)) {
-    return;
-  }
-
-  [
-    "Title",
-    "Author",
-    "Subject",
-    "Keywords",
-    "Creator",
-    "Producer",
-    "CreationDate",
-    "ModDate",
-  ].forEach((key) => info.delete(PDFName.of(key)));
 }
 
 function assertSplitRequest(request: PdfSplitRequest): void {

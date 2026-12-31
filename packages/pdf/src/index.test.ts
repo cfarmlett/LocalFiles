@@ -8,6 +8,12 @@ import {
   type PdfAdapter,
   type PdfDocumentMetadata,
 } from "./index";
+import {
+  createPdf as createPdfFromObjects,
+  readRawContent,
+  threePages,
+  type PdfObjects,
+} from "./testing/markedPdf";
 
 async function createPdf(pageCount: number): Promise<Uint8Array> {
   const document = await PDFDocument.create();
@@ -46,6 +52,28 @@ async function readPageSizes(
     return [size.width, size.height] as const;
   });
 }
+
+/** A document with these fields, as text or as references to the other objects. */
+const createPdfWithInfo = (
+  info: string,
+  objects: PdfObjects = {},
+  catalogEntries = "",
+) => {
+  const pdf = createPdfFromObjects({
+    ...threePages({}, {}, catalogEntries),
+    30: `<< ${info} >>`,
+    ...objects,
+  });
+
+  return new Uint8Array(
+    Buffer.from(
+      Buffer.from(pdf)
+        .toString("latin1")
+        .replace("/Root 1 0 R", "/Root 1 0 R /Info 30 0 R"),
+      "latin1",
+    ),
+  );
+};
 
 const invalidPdfBytes = new Uint8Array([37, 80, 68, 70, 45]);
 
@@ -127,6 +155,105 @@ describe("LocalPdfAdapter", () => {
       [200, 300],
       [400, 500],
     ]);
+  });
+
+  describe("removes metadata that is in objects of its own", () => {
+    const adapter = new LocalPdfAdapter();
+    /** Everything in the new file, with all of its objects decompressed. */
+    const removeAndRead = async (document: Uint8Array) =>
+      readRawContent(await adapter.removeMetadata({ document }));
+
+    it("also when fields share them", async () => {
+      const content = await removeAndRead(
+        createPdfWithInfo(
+          "/Author 31 0 R /Creator 31 0 R /Title 32 0 R /CreationDate 33 0 R /Company 34 0 R",
+          {
+            31: "(value-1)",
+            32: "<76616C75652D32>",
+            33: "(D:20250102030405Z)",
+            34: "(custom)",
+          },
+        ),
+      );
+
+      expect(content).not.toMatch(/value-1|76616C75652D32|D:2025/i);
+      // Only the common fields are removed, and the pages stay.
+      expect(content).toContain("(custom)");
+      expect(content).toContain("(body-3)");
+    });
+
+    it("but not what the rest of the document uses as well", async () => {
+      const content = await removeAndRead(
+        createPdfWithInfo(
+          "/Author 31 0 R /Title 32 0 R /Subject 11 0 R /Keywords 35 0 R",
+          {
+            31: "(value-1)",
+            32: "(value-2)",
+            33: "<< /Type /Outlines /First 34 0 R /Last 34 0 R /Count 1 >>",
+            34: "<< /Title 32 0 R /Parent 33 0 R /Dest [11 0 R /Fit] >>",
+            // Refers to itself, and to an object that pdf-lib cannot parse.
+            35: "[35 0 R 36 0 R (value-3)]",
+            36: "(value-4)",
+            37: "<< /Broken 36 0 R",
+          },
+          "/Outlines 33 0 R",
+        ),
+      );
+
+      expect(content).not.toMatch(/value-[13]/);
+      expect(content).toContain("(value-2)");
+      expect(content).toContain("(value-4)");
+      expect(content).toContain("(body-1)");
+    });
+
+    it("and fields whose name is written with codes", async () => {
+      const content = await removeAndRead(
+        createPdfWithInfo("/Auth#6fr (value-1) /#54itle 31 0 R", {
+          31: "(value-2)",
+        }),
+      );
+
+      expect(content).not.toMatch(/value-/);
+    });
+  });
+
+  describe("reads metadata field by field", () => {
+    const adapter = new LocalPdfAdapter();
+
+    it.each([
+      ["a date with month 0", "(D:20260000000000)"],
+      ["a date in words", "(yesterday)"],
+      ["an empty date", "()"],
+      ["a number", "42"],
+      ["a name", "/Today"],
+      ["a list", "[(D:20260102030405Z)]"],
+    ])("and says that one cannot be read: %s", async (_, date) => {
+      const metadata = await adapter.readMetadata(
+        createPdfWithInfo(
+          `/Title (Plan) /CreationDate ${date} /ModDate (D:20260102030405Z)`,
+        ),
+      );
+
+      expect(metadata).toMatchObject({
+        modifiedAt: new Date("2026-01-02T03:04:05Z"),
+        pageCount: 3,
+        title: "Plan",
+        unreadableFields: ["createdAt"],
+      });
+      expect(metadata.createdAt).toBeUndefined();
+    });
+
+    it("and does not refuse a document whose title is not text", async () => {
+      await expect(
+        adapter.readMetadata(createPdfWithInfo("/Title 42 /Author (A)")),
+      ).resolves.toMatchObject({ author: "A", unreadableFields: ["title"] });
+    });
+
+    it("and does not mention unreadable fields if there are none", async () => {
+      await expect(
+        adapter.readMetadata(createPdfWithInfo("/Title null")),
+      ).resolves.not.toHaveProperty("unreadableFields");
+    });
   });
 
   it("handles metadata removal for documents without removable metadata", async () => {

@@ -2,7 +2,11 @@ import { expect, test, type Locator, type Page } from "playwright/test";
 import { readFile } from "node:fs/promises";
 
 /** Builds a small synthetic PDF with blank pages. */
-function makePdf(pageCount: number, title?: string): Buffer {
+function makePdf(
+  pageCount: number,
+  title?: string,
+  creationDate?: string,
+): Buffer {
   const pageIds = Array.from({ length: pageCount }, (_, index) => index + 3);
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -28,7 +32,11 @@ function makePdf(pageCount: number, title?: string): Buffer {
     .map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`)
     .join("");
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${
-    title === undefined ? "" : `/Info << /Title (${title}) >> `
+    title === undefined
+      ? ""
+      : `/Info << /Title (${title}) ${
+          creationDate === undefined ? "" : `/CreationDate (${creationDate})`
+        } >> `
   }>>\n`;
   body += `startxref\n${xrefOffset}\n%%EOF`;
 
@@ -363,6 +371,45 @@ test("unsupported files get one message and damaged PDFs are named", async ({
   await expect(problems).toHaveText([unsupportedMessage]);
   await expect(usingHeading(page, "good.pdf")).toBeVisible();
 });
+
+for (const date of ["D:20260000000000", "yesterday"]) {
+  test(`a PDF with the invalid date "${date}" can be used, and costs no other work`, async ({
+    page,
+  }) => {
+    const errors: Error[] = [];
+
+    page.on("pageerror", (error) => errors.push(error));
+    await page.goto("/");
+    await chooseFiles(page, [
+      pdf("good.pdf", 2),
+      { ...pdf("undated.pdf", 1), buffer: makePdf(1, "Plan", date) },
+    ]);
+    await page.locator(".tool-option", { hasText: "Merge PDF" }).click();
+    await page.getByRole("button", { name: "Merge PDFs" }).click();
+
+    const merged = page.locator("#merge a[download]");
+
+    await expect(merged).toBeVisible();
+    await page.evaluate(() => {
+      location.hash = "#metadata";
+    });
+    await page.getByRole("button", { name: /^undated\.pdf/ }).click();
+
+    const metadata = page.locator("#metadata");
+
+    await expect(metadata.locator(".file-list__item")).toHaveText([
+      "TitlePlan",
+      "Creation DateIn the PDF, but cannot be read",
+    ]);
+    await metadata.getByRole("button", { name: "Remove Metadata" }).click();
+    await expect(metadata.locator("a[download]")).toBeVisible();
+    await page.evaluate(() => {
+      location.hash = "#merge";
+    });
+    await expect(merged).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
 
 test("Merge's own picker keeps the PDFs from a mixed selection", async ({
   page,
