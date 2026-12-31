@@ -15,7 +15,11 @@ import {
   type PDFObject,
 } from "pdf-lib";
 
-import { copyDocumentFeatures, type DocumentLosses } from "./documentFeatures";
+import {
+  copyDocumentFeatures,
+  copyLayerSettings,
+  type DocumentLosses,
+} from "./documentFeatures";
 import { PdfProcessingError } from "./errors";
 import {
   ResourceUseReader,
@@ -53,14 +57,24 @@ const omittedPageEntries = new Set(["Parent", "B", "DPart"].map(name));
  * `PDFDocument.copyPages` copies whatever a page refers to. If that is another
  * page, such as the target of a link, its content ends up in the new file: not
  * shown, but recoverable. Here, references lead only to pages that are copied.
+ *
+ * Of the document as a whole, only the settings of the layers that the pages use are
+ * copied, so that what they hide stays hidden.
  */
 export function createPageExtractor(document: PDFDocument): PageExtractor {
   const source = readSource(document);
 
   return async (pageIndexes) => {
     const output = await PDFDocument.create();
+    const copier = new PageCopier(source, pageIndexes, output);
 
-    new PageCopier(source, pageIndexes, output).copyPages();
+    copier.copyPages();
+
+    const layerSettings = copyLayerSettings(document, output, copier);
+
+    if (layerSettings !== undefined) {
+      output.catalog.set(name("OCProperties"), layerSettings);
+    }
 
     return output;
   };

@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { PdfProcessingError, type PdfAdapter } from "@localfiles/pdf";
+import {
+  IncompatibleLayersError,
+  PdfProcessingError,
+  type PdfAdapter,
+} from "@localfiles/pdf";
 
 import {
   buildMergeFileItem,
   compareNaturalFilenames,
+  getMergeErrorMessage,
   getPdfErrorMessage,
   mergeFiles,
   sortFilesByNaturalFilename,
@@ -156,6 +161,22 @@ describe("mergeFiles", () => {
     expect(
       getPdfErrorMessage(
         new PdfProcessingError("encrypted-document", "encrypted"),
+      ),
+    ).toBe("Password-protected PDFs are not supported yet.");
+  });
+
+  it("names the PDFs whose layers cannot be combined", () => {
+    const files = ["a.pdf", "b.pdf", "c.pdf"].map((name) =>
+      createItem(name, name),
+    );
+
+    expect(
+      getMergeErrorMessage(new IncompatibleLayersError([0, 2]), files),
+    ).toMatch(/“a\.pdf” and “c\.pdf” have layers.*No file was created\./);
+    expect(
+      getMergeErrorMessage(
+        new PdfProcessingError("encrypted-document", "encrypted"),
+        files,
       ),
     ).toBe("Password-protected PDFs are not supported yet.");
   });

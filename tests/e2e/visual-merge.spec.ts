@@ -1048,6 +1048,85 @@ test("no page is shown if the two libraries count them differently", async ({
   expect(await readWidths(await merge(page))).toEqual(widthsOf("ab"));
 });
 
+test("hidden layers stay hidden, or nothing is merged", async ({ page }) => {
+  /** One page with a red square that is always shown and a blue one on a layer. */
+  const layered = (name: string, configuration: string) => {
+    const content =
+      "1 0 0 rg 0 0 100 100 re f /OC /L BDC 0 0 1 rg 100 0 100 100 re f EMC";
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R /OCProperties 5 0 R >>",
+      "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R
+         /Resources << /Properties << /L 6 0 R >> >> >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      `<< /OCGs [6 0 R] /D << ${configuration} >> >>`,
+      "<< /Type /OCG /Name (notes) >>",
+    ];
+
+    return {
+      buffer: Buffer.from(
+        `%PDF-1.7\n${objects
+          .map((object, index) => `${index + 1} 0 obj\n${object}\nendobj\n`)
+          .join("")}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`,
+        "latin1",
+      ),
+      mimeType: "application/pdf",
+      name,
+    };
+  };
+  const hidden = layered("a.pdf", "/OFF [6 0 R]");
+  const shown = layered("b.pdf", "");
+  const incompatible = layered("c.pdf", "/Intent /All /OFF [6 0 R]");
+
+  await openMerge(page, [hidden, shown, incompatible]);
+  await button(page, "Merge PDFs").click();
+  await expect(tool(page).getByRole("alert")).toContainText(
+    "“a.pdf” and “c.pdf” have layers with settings that can't be combined.",
+  );
+  await expect(downloadLink(page)).toHaveCount(0);
+
+  // The advice in the message works.
+  await button(page, "Remove c.pdf").click();
+  await expect(tool(page).getByRole("alert")).toHaveCount(0);
+  await button(page, "Merge PDFs").click();
+
+  const downloading = page.waitForEvent("download");
+
+  await downloadLink(page).click();
+
+  // The merged PDF is read again by the tool, whose pictures show what is visible.
+  await openMerge(page, [
+    {
+      buffer: await readFile(await (await downloading).path()),
+      mimeType: "application/pdf",
+      name: "merged.pdf",
+    },
+    hidden,
+  ]);
+  await button(page, /^Show pages of merged\.pdf/).click();
+
+  const pictures = grid(page).locator("canvas");
+
+  await expect(pictures).toHaveCount(2);
+
+  const colors = await pictures.evaluateAll((canvases) =>
+    (canvases as HTMLCanvasElement[]).map((canvas) =>
+      [0.25, 0.75].map((x) =>
+        [
+          ...canvas
+            .getContext("2d")!
+            .getImageData(canvas.width * x, canvas.height / 2, 1, 1).data,
+        ].join(),
+      ),
+    ),
+  );
+
+  expect(colors).toEqual([
+    ["255,0,0,255", "255,255,255,255"],
+    ["255,0,0,255", "0,0,255,255"],
+  ]);
+});
+
 test("PDFs are shown without telling anyone about them", async ({ page }) => {
   const requests: string[] = [];
 

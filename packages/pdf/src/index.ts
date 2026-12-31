@@ -1,9 +1,22 @@
-import { PDFDict, PDFDocument, PDFName, ParseSpeeds } from "pdf-lib";
+import {
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFObjectCopier,
+  PDFPage,
+  ParseSpeeds,
+} from "pdf-lib";
 
+import { copyLayerSettings } from "./documentFeatures";
 import { PdfProcessingError } from "./errors";
 import { createPageExtractor } from "./extractPages";
+import { mergeLayerSettings, type CopiedLayerSettings } from "./mergeLayers";
 
-export { PdfProcessingError, type PdfProcessingErrorCode } from "./errors";
+export {
+  IncompatibleLayersError,
+  PdfProcessingError,
+  type PdfProcessingErrorCode,
+} from "./errors";
 
 export type PdfDocumentMetadata = Readonly<{
   pageCount: number;
@@ -93,17 +106,39 @@ export class LocalPdfAdapter implements PdfAdapter {
     assertMergeRequest(request);
 
     const mergedDocument = await PDFDocument.create();
+    const { catalog, context } = mergedDocument;
+    const layerSettings: CopiedLayerSettings[] = [];
 
-    for (const document of request.documents) {
+    for (const [documentIndex, document] of request.documents.entries()) {
       assertDocumentBytes(document);
       const sourceDocument = await loadPdfDocument(document);
-      const pageIndexes = sourceDocument.getPageIndices();
-      const copiedPages = await mergedDocument.copyPages(
-        sourceDocument,
-        pageIndexes,
-      );
+      // As in `PDFDocument.copyPages`, which does not share its copier. With the
+      // same one, the settings are about the very layers that the pages use.
+      const copier = PDFObjectCopier.for(sourceDocument.context, context);
+      const copiedPages = sourceDocument.getPages().map(({ node }) => {
+        const copy = copier.copy(node);
+
+        return PDFPage.of(copy, context.register(copy), mergedDocument);
+      });
 
       copiedPages.forEach((page) => mergedDocument.addPage(page));
+
+      const settings = copyLayerSettings(sourceDocument, mergedDocument, {
+        copy: (object) => copier.copy(object),
+        // Every page is copied, and so is every layer.
+        hasCopied: () => true,
+        hasPage: () => true,
+      });
+
+      if (settings !== undefined) {
+        layerSettings.push({ documentIndex, settings });
+      }
+    }
+
+    const mergedSettings = mergeLayerSettings(context, layerSettings);
+
+    if (mergedSettings !== undefined) {
+      catalog.set(PDFName.of("OCProperties"), mergedSettings);
     }
 
     return mergedDocument.save();
