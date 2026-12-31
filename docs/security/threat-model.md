@@ -112,9 +112,10 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 - When pages are left out of a file, do not follow references to them, and test
   what the file contains, not only what it shows.
 - Decide what a kept page uses by reading its content by the rules of PDF, never by
-  searching it for text. A use is certain only if every viewer it is compared with finds it.
-  That one of them does is not enough. Treat all else as unclear, and create no file if a
-  removed page uses what is unclear.
+  searching it for text. Treat a use as certain only if it is written in a way for which every
+  viewer it was compared with is known to find it. That one of them does is not enough. Treat
+  all else as unclear, and create no file if a removed page uses what is unclear. This rests on
+  tests with known kinds of content. It is not a proof that viewers agree on every PDF.
 - When metadata is removed, delete the values too, but only those that nothing else in the
   document refers to. Say next to the tool and its result that values can stay elsewhere, and
   do not describe this as sanitization.
