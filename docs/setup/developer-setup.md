@@ -34,16 +34,16 @@ corepack enable
 corepack prepare pnpm@11.6.0 --activate
 ```
 
-Install Chromium for the Playwright suite:
+Install Chromium and WebKit for the Playwright suite:
 
 ```bash
-pnpm exec playwright install chromium
+pnpm exec playwright install chromium webkit
 ```
 
 On Linux, Playwright may also require operating-system packages:
 
 ```bash
-pnpm exec playwright install --with-deps chromium
+pnpm exec playwright install --with-deps chromium webkit
 ```
 
 ## Run the Application

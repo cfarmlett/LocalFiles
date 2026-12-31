@@ -9,7 +9,7 @@ Use Node.js 24 and pnpm 11.6.0. From the repository root:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm exec playwright install chromium
+pnpm exec playwright install chromium webkit
 ```
 
 See the [developer setup guide](docs/setup/developer-setup.md) for additional

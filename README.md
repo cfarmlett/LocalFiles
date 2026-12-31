@@ -52,7 +52,7 @@ is documented in the [redaction investigation](docs/investigations/redaction.md)
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm exec playwright install chromium
+pnpm exec playwright install chromium webkit
 pnpm format:check
 pnpm typecheck
 pnpm lint
