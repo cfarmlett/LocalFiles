@@ -13,8 +13,11 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { IncompatibleLayersError, LocalPdfAdapter } from "./index";
+import { organizePages } from "./organize";
 import {
   createPdf,
+  findPagesWithContent,
+  load,
   readRawContent,
   type PdfObjects,
 } from "./testing/markedPdf";
@@ -476,6 +479,80 @@ describe("layers of several merged documents", () => {
 
     // Only documents with layers matter.
     expect(await readVisible(await merge(all, plainPdf))).toEqual(["BC", "x"]);
+  });
+});
+
+/**
+ * What these entries refer to is no part of the settings. Written into them, a stream
+ * makes the file unreadable, and a page or a stream can bring along what was removed.
+ */
+describe("layer settings that refer to something else", () => {
+  const createSource = (configuration: string) =>
+    layeredPdf(
+      [
+        {
+          content: `${drawOn("L", "A")} ${draw("a")}`,
+          entries: useLayers("/L 51 0 R"),
+        },
+        { content: `${draw("b")} % body-2` },
+        { content: draw("c") },
+      ],
+      `<< /OCGs [51 0 R 52 0 R] /D << ${configuration} >> >>`,
+      {
+        61: ["", "value-2"],
+        62: ["/Type /Metadata /Subtype /XML", "<x:xmpmeta/>"],
+        63: "<< /Type /Annot /Subtype /Text /P 12 0 R /Contents (value-2) >>",
+      },
+    );
+
+  it.each([
+    ["another page as a hidden layer", "/OFF [51 0 R 12 0 R]"],
+    ["its own page as a hidden layer", "/OFF [51 0 R 11 0 R]"],
+    ["a page in a private entry", "/OFF [51 0 R] /Private << /P 12 0 R >>"],
+    ["all pages as a hidden layer", "/OFF [51 0 R 2 0 R]"],
+    ["a comment in a private entry", "/OFF [51 0 R] /Private [63 0 R]"],
+    ["a stream in a private entry", "/OFF [51 0 R] /Private 61 0 R"],
+    ["a stream in a list", "/OFF [51 0 R] /AS [61 0 R]"],
+    ["a metadata stream", "/OFF [51 0 R] /Metadata 62 0 R"],
+  ])("still make readable files: %s", async (_, configuration) => {
+    const source = createSource(configuration);
+    const settings = { D: { OFF: ["(one)"] }, OCGs: ["(one)"] };
+
+    expect(await readVisible(source)).toEqual(["a", "b", "c"]);
+
+    const split = await splitPages(source, 1);
+    const { document: organized } = await organizePages({
+      document: source,
+      pages: [
+        { pageNumber: 1, turn: 0 },
+        { pageNumber: 3, turn: 0 },
+      ],
+      sourcePageCount: 3,
+    });
+
+    for (const [bytes, visible] of [
+      [split, ["a"]],
+      [organized, ["a", "c"]],
+    ] as const) {
+      await load(bytes);
+      expect(await readVisible(bytes)).toEqual(visible);
+      expect(await readSettings(bytes)).toMatchObject(settings);
+      // Neither page 2 nor the stream comes along.
+      expect(findPagesWithContent(bytes)).toEqual([]);
+    }
+
+    for (const [bytes, visible] of [
+      [await merge(source, plainPdf), ["a", "b", "c", "x"]],
+      [await merge(plainPdf, source), ["x", "a", "b", "c"]],
+      [
+        await merge(source, threeLayers("/OFF [52 0 R]")),
+        ["a", "b", "c", "AC"],
+      ],
+    ] as const) {
+      await load(bytes);
+      expect(await readVisible(bytes)).toEqual(visible);
+      expect(readRawContent(bytes)).not.toContain("value-2");
+    }
   });
 });
 

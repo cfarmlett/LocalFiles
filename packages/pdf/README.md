@@ -42,6 +42,8 @@ documents have layers, `mergeLayers.ts` combines their settings into one configu
 that gives each layer the state it has in its own document. That fails with the code
 `incompatible-layers` if one of these documents has alternative configurations, which
 cannot be kept, or if their intents differ. Hidden content stays in the file.
+Only the entries that such settings consist of are copied, never a page, a stream, or a
+private entry that they refer to.
 
 `StubLocalPdfAdapter` is a safe test and placeholder adapter. It validates obvious bad inputs and then reports unsupported operations.
 

@@ -9,6 +9,7 @@ import {
   PDFPageTree,
   PDFRawStream,
   PDFRef,
+  PDFStream,
   type PDFObject,
 } from "pdf-lib";
 import { expect } from "vitest";
@@ -152,12 +153,18 @@ export async function load(bytes: Uint8Array): Promise<PDFDocument> {
     if (object instanceof PDFRef) {
       expect(objects.has(object)).toBe(true);
     } else if (object instanceof PDFArray) {
-      object.asArray().forEach(checkReferences);
+      object.asArray().forEach(checkPart);
     } else if (object instanceof PDFDict) {
-      object.values().forEach(checkReferences);
+      object.values().forEach(checkPart);
     } else if (object instanceof PDFRawStream) {
       checkReferences(object.dict);
     }
+  };
+
+  const checkPart = (object: PDFObject): void => {
+    // pdf-lib and PDF.js accept a stream inside another object. Others do not.
+    expect(object).not.toBeInstanceOf(PDFStream);
+    checkReferences(object);
   };
 
   for (const [ref, object] of objects) {
