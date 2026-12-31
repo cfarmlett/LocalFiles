@@ -30,11 +30,10 @@ and keeps hidden layers hidden in both. It is prepared but not released. The
 On 2026-12-30, the owner completed acceptance on a desktop computer and a real Android
 phone, and later accepted the final changes to the text of the site. An independent
 review found nothing that prevents a release. Its three corrections passed a closure
-review.
+review. A merged PDF with hidden layers then displayed correctly in Adobe Acrobat.
 
 Before the release:
 
-- Check a split and a merged PDF with layers in Adobe Acrobat.
 - Have CI pass on Linux. It now also runs tests in WebKit, for the first time there.
 - Check the Cloudflare preview of the release candidate.
 - Get the owner's authorization, because merging to `main` publishes the site.
