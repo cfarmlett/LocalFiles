@@ -198,16 +198,24 @@ export function splitSessionReducer(
 }
 
 /**
- * Can be undone if the pages look different, and then takes the place of what was
- * undone before. Only looking at another way to split changes nothing.
+ * Can be undone if the pages look different or typed ranges are replaced, and then
+ * takes the place of what was undone before. Only looking at another way to split
+ * changes nothing.
  */
 function change(
   session: SplitSession,
-  next: SplitDefinition,
+  definition: SplitDefinition,
   typingIn?: TypedField,
 ): SplitSession {
+  const isLosingRanges = losesTypedRanges(session, definition);
+  // Without pages there is no undo, so the ranges have to stay as they were typed.
+  const next =
+    isLosingRanges && !session.hasPages
+      ? { ...definition, ranges: session.ranges }
+      : definition;
   const isTypingOn = typingIn !== undefined && typingIn === session.typingIn;
   const isVisible =
+    isLosingRanges ||
     !isSameGroups(session.groups, next.groups) ||
     (next.choice === "custom-ranges" && next.ranges !== session.ranges);
 
@@ -226,6 +234,33 @@ function change(
         : [...session.past, getDefinition(session)].slice(-maximumUndoSteps),
     typingIn,
   };
+}
+
+/**
+ * Whether another way to split replaces ranges that were typed and that the new ones
+ * do not stand for, because they overlap, are out of page order, or are not finished.
+ */
+function losesTypedRanges(
+  session: SplitSession,
+  next: SplitDefinition,
+): boolean {
+  if (
+    next.choice === "custom-ranges" ||
+    next.ranges === session.ranges ||
+    session.ranges.trim() === ""
+  ) {
+    return false;
+  }
+
+  const { plan } = getPlan({ ...session, choice: "custom-ranges" });
+  const groups = plan && groupsFromRanges(plan.ranges, session.pageCount);
+
+  return (
+    // One file with every page looks like no split at all, but it is a choice.
+    next.ranges === "" ||
+    groups === undefined ||
+    !isSameGroups(groups, next.groups)
+  );
 }
 
 function getDefinition({

@@ -755,3 +755,37 @@ test.describe("on a phone", () => {
     });
   }
 });
+
+test("typed ranges come back after a look at another way to split", async ({
+  page,
+}) => {
+  const typed = "1-8, 5-13, 2, 4";
+  const ranges = page.locator("#split").getByLabel("Page ranges");
+
+  await openSplit(page, pdf("report.pdf", 13));
+  await choice(page, /^Split every/).check();
+  await page.locator("#split-interval").fill("5");
+  await choice(page, "Custom Ranges").check();
+  await expect(ranges).toHaveValue("1-5, 6-10, 11-13");
+  await ranges.fill(typed);
+  await choice(page, /^Split every/).check();
+  await choice(page, "Custom Ranges").check();
+  await expect(ranges).toHaveValue("1-5, 6-10, 11-13");
+
+  await button(page, "Undo").click();
+  await expect(ranges).toHaveValue(typed);
+  await button(page, "Redo").click();
+  await expect(ranges).toHaveValue("1-5, 6-10, 11-13");
+  await button(page, "Undo").click();
+  await expect(choice(page, "Custom Ranges")).toBeChecked();
+  await expect(ranges).toHaveValue(typed);
+
+  // The files are those of the ranges that are shown again.
+  await split(page);
+
+  const files = await downloadFiles(page);
+
+  expect(await Promise.all(files.map(({ bytes }) => readPages(bytes)))).toEqual(
+    [range(1, 8), range(5, 13), [2], [4]],
+  );
+});
