@@ -65,16 +65,6 @@ If a short PDF finishes opening while the list of Use a different PDF is shown, 
 again can leave the area for its pages empty. Changing the size of the window brings the
 pages back. No wrong file is created.
 
-### METADATA-001: Remove Metadata Right After Choosing Another PDF
-
-**Status:** Deferred. Found while the same gap was closed in Organize Pages and Split PDF.
-
-If Remove Metadata is pressed after another PDF was chosen, but before the tool has taken it
-in, the new file can be made from the previous PDF while the page names the chosen one. The
-tool also goes on saying that it is reading the PDF until it is reset. The gap is normally
-a few milliseconds. `isReplacedFile`, which the other two tools use, should close it here
-as well.
-
 ### FN-001: Consistent Output Filenames
 
 **Status:** Candidate

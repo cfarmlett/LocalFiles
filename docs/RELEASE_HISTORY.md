@@ -67,13 +67,27 @@ the user did not mean to use. Files made in 1.6.0 after switching between PDFs a
 checking. Now the tool compares the very file that was opened with the one chosen last, not
 its name or number of pages.
 
-An independent review of that correction passed. It found a second, similar gap: if Create
-PDF was pressed after another PDF was chosen, but before the tool had taken it in, a file
-made from the previous PDF appeared under the name of the chosen one. The gap was 1 to 5
-milliseconds, and up to about 185 on a simulated slow device. 1.6.0 has it in Organize
-Pages, and Split PDF had it during the development of 1.7.0. Both tools now stop showing
-and using the previous PDF, and everything made from it, as soon as the page names another.
-Remove Metadata still has this gap, as described under the known limitations.
+An independent review of that correction passed. It found a second, similar gap. The page
+names a newly chosen PDF at once, but a tool takes it in slightly later: 1 to 5
+milliseconds, and up to about 185 on a simulated slow device. Until then, the tool still
+worked with the previous PDF:
+
+- If the button that creates the file was pressed in the gap, the new file was made from the
+  previous PDF, and stayed there under the name of the chosen one. Organize Pages, Split
+  PDF, and Remove Metadata did this. Remove Metadata could also go on saying that it was
+  reading the PDF until it was reset.
+- A file made before the choice changed was still offered during the gap. Merge PDF did this
+  as well: after another PDF was added, it briefly offered the merged PDF without it. No case
+  was found in which Merge PDF made a new file from the wrong PDFs.
+
+Tests that slowed the page down showed both in local builds of 1.5.1 and 1.6.0, in 1.5.1 also
+in Reorder Pages, Rotate Pages, and Delete Pages. Versions before 1.5.1 were not checked. How
+often it happened in ordinary use is not known.
+
+Now every tool compares the very files it holds with those chosen, each time it is shown. If
+they differ, it creates and offers nothing until it has taken in the new choice. Merge PDF
+compares all its files. A PDF that is left out of the merge is still one of them, and a file
+that cannot be opened does not block the others.
 
 For PDFs without layers, files from Split PDF and Merge PDF were identical to those of
 1.6.0 when the time and random values were fixed.
@@ -97,8 +111,7 @@ layer could be switched on by itself, and the layers and their locks were right.
 The files of the Cloudflare preview were identical to those of a local build, with no added
 scripts. All tools requested only the site's own files there and stored nothing in the
 browser. The owner then accepted the preview. After that, a failed test in CI led to the
-corrections for replaced PDFs in Organize Pages and Split PDF, which that preview did not
-contain.
+corrections for replaced PDFs in all four tools, which that preview did not contain.
 
 Known limitations:
 
@@ -130,11 +143,6 @@ Known limitations:
   it again can leave the area for its pages empty until the size of the window changes. No
   wrong file is created. 1.6.0 does this in Organize Pages as well. The backlog records it
   as UX-010.
-- If Remove Metadata is pressed after another PDF was chosen, but before the tool has taken
-  it in, the new file can be made from the previous PDF. Tests that slowed the page down
-  showed this. The tool then goes on saying that it is reading the PDF, and Reset tool leads
-  to the right one. This part of the tool has not changed since 1.6.0. The backlog records
-  it as METADATA-001.
 - For about a tenth of a second after returning to a tool, the control that magnifies a
   page does nothing.
 - Splitting a PDF with thousands of pages into very many files can freeze the page for
@@ -183,8 +191,10 @@ site's own files, and nothing was stored in the browser.
 Known limitations:
 
 - Found after the release and corrected in 1.7.0: in rare cases, the new PDF is made from
-  the previous PDF if another one is chosen just as the previous one finishes opening, or if
-  Create PDF is pressed just after another one was chosen.
+  the previous PDF if another one is chosen just as the previous one finishes opening.
+- Found after the release and corrected in 1.7.0: if the button that creates the file is
+  pressed within milliseconds after another PDF was chosen, Organize Pages, Split PDF, and
+  Metadata Removal can use the previous one.
 - Organize Pages was not tested on an iPhone, in Safari itself, or with a screen reader.
   Large PDFs may need more memory than a phone has.
 - On an Android phone, after turning it from landscape back to portrait, the page
@@ -266,6 +276,9 @@ What changed for kept pages:
 
 Known limitations:
 
+- Found after the release and corrected in 1.7.0: if the button that creates the file is
+  pressed within milliseconds after another PDF was chosen, every tool except Merge PDF
+  can use the previous one.
 - This is not redaction or sanitization. Whatever belongs to a kept page stays,
   including hidden or cropped content, whole fonts that were shared with removed
   pages, and data that other software stored with the page. Such data may describe
