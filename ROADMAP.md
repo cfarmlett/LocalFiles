@@ -34,8 +34,10 @@ hidden layers below came after it.
 
 Before the release:
 
-- Have the complete candidate reviewed independently, above all the correction for hidden
-  layers, PDF-LAYERS-001 in the [backlog](docs/FEATURE_BACKLOG.md).
+- Have the corrections that followed the independent review checked in a closure review:
+  dragging in WebKit, unexpected objects in layer settings, and typed Split ranges that
+  could not be brought back. The review of 2026-12-30 found nothing that prevents a
+  release.
 - Check a split and a merged PDF with layers in Adobe Acrobat.
 
 ## Next: Strengthen the Core PDF Toolkit
