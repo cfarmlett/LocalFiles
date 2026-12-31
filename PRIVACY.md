@@ -74,10 +74,20 @@ sanitization guarantee.
 Split PDF and Organize Pages leave out content that only the pages you remove use. If
 they cannot tell which shared content that is, they stop and create no file. They do
 not redact or sanitize a document. Everything that belongs to a page you keep stays
-in the new file, even if it is hidden or cropped, and content on a hidden layer can
-become visible. What stays can include traces of other pages, such as the fonts they
-shared or editing data that another program stored with the page. Do not rely on
-these tools to remove hidden information from a sensitive document.
+in the new file, even if it is hidden or cropped. What stays can include traces of other
+pages, such as the fonts they shared or editing data that another program stored with
+the page. Do not rely on these tools to remove hidden information from a sensitive
+document.
+
+Some PDFs hide content on layers. LocalFiles keeps the settings that hide them, but the
+content stays in the new file. Anyone who has the file can make it visible, and PDF
+programs do not all follow these settings in the same way. Split PDF and Merge PDF do not
+keep actions or scripts of a document, so a layer that only those hide is shown. If Merge
+PDF cannot combine the layer settings of the PDFs, it stops and creates no file.
+
+Split PDF and Merge PDF before version 1.7.0, and the former Delete Pages and Reorder
+Pages tools, did not keep these settings. Content that was hidden in the original can be
+visible in files made with them; make them again from the original.
 
 When you delete pages, Organize Pages also leaves out files attached to the document
 and scripts of the document. This does not clean the pages you keep: files attached to
