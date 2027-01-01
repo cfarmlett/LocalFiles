@@ -84,6 +84,9 @@ go on in such a case after an explicit, appropriately worded warning.
   cannot be overridden.
 - All tools handle this in the same way.
 
+The [refusal inventory and proposed confirmations](investigations/protective-refusals.md)
+are awaiting a design decision. No override is implemented.
+
 ### UX-012: Tell PDFs With the Same Name Apart
 
 **Status:** Deferred. Found in the review of 1.7.0 (F7).

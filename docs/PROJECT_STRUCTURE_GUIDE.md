@@ -104,6 +104,29 @@ ones. Those stay selected, in Merge PDF and for all tools.
 Each application and package directory has a short README for its local
 boundary. Use those before adding package-level prose here.
 
+## Deferred maintenance questions
+
+The post-1.7.1 investigation identified these opportunities for related work.
+They are not prerequisites for new features.
+
+- When a new tool needs previews, check whether it needs the four feature
+  queries in `packages/pdf/src/preview.ts`. Only Organize currently uses the
+  early warnings. Keep them there.
+- When adding a file reader, compare the input and error handling in the three
+  `*Workflow.ts` files. Share equivalent behavior only. Selection, cancellation
+  and replacement have different timing across tools.
+- If changing Split planning, compare `getSplitPreview` and `getSplitRequest`
+  before reusing a plan for export. Preserve the selected file, range order,
+  duplicates and overlaps. Core's range normalizer sorts and merges them.
+- If another grid or browser test needs them, check the repeated keyboard offsets
+  and synthetic PDF cross-reference writers. Keep tool-specific focus behavior
+  and deliberately malformed fixtures separate.
+- Measure startup, preview transfer and memory with representative workloads
+  before changing loading or retaining parsed documents. The inline Organize
+  worker contributes to the shared download and permits offline export. Keep
+  document lifetimes explicit. Revisit unused core APIs only with concrete
+  consumers in mind.
+
 ## Documentation Map
 
 | Question                              | Source of truth                                              |
