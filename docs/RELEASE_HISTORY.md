@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.7.2
 
-Release date: 2027-01-01.
+Released on 2027-01-01 from `ffa5205`, tagged `v1.7.2`.
 
 Split PDF and Organize Pages refuse uncertain shared content by default. Only
 after an explicit warning and confirmation can the same request be retried
@@ -61,6 +61,16 @@ the local build byte for byte. All four tools worked in Chromium, Firefox
 and WebKit with network access blocked after loading. Checks covered the
 default refusal, cancellation, confirmed exports and warnings beside affected
 results and ZIP downloads.
+
+### Production verification
+
+After the rebase and merge, all five files served by localfiles.org matched
+the accepted build byte for byte, with no added scripts. All four tools
+created files in Chromium, Firefox and WebKit with network access blocked
+after loading. Split and Organize produced no file on the default refusal
+or cancellation. After explicit confirmation, warnings stayed beside the
+affected results and the Split ZIP download. The 13 focused regression
+checks passed on the live site.
 
 ## 1.7.1
 
