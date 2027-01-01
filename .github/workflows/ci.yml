@@ -52,7 +52,7 @@ jobs:
   e2e:
     name: Playwright E2E
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -74,7 +74,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium webkit
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
 
       - name: Run Playwright E2E tests
         run: pnpm test:e2e
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test the production build
+        run: pnpm test:production

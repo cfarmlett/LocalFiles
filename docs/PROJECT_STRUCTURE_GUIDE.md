@@ -24,7 +24,7 @@ Read these documents in order after time away:
 |-- packages/pdf/             PDF operations and thumbnails (pdf-lib, PDF.js)
 |-- packages/ui/              Small shared React components
 |-- packages/config/          Reserved shared-configuration package
-|-- tests/                    E2E tests and fixtures
+|-- tests/                    Browser tests and fixtures
 |-- docs/                     Planning, architecture, investigations, and history
 |-- scripts/                  Repository-maintenance scripts
 |-- README.md                 Product and contributor entry point
@@ -87,6 +87,8 @@ switching to a branch or version without it, run `pnpm install`.
 | PDF thumbnails           | `packages/pdf/src/preview.ts`                                                               | Drawing pages with PDF.js                                |
 | Shared UI                | `packages/ui/src/index.tsx`                                                                 | Small app-shell components                               |
 | Tests                    | colocated `*.test.*`, `tests/e2e`                                                           | Unit, component, and browser coverage                    |
+| Tests of the build       | `tests/production`                                                                          | Requests, storage, security policy, character maps       |
+| Headers of the site      | `apps/web/public/_headers`                                                                  | Content security policy, as Cloudflare Pages sends it    |
 
 `pageGrid` knows nothing about what a tool does with its pages. A tool keeps its own
 tiles and actions, and takes from there:
@@ -137,6 +139,7 @@ They are not prerequisites for new features.
 | ------------------------------------- | ------------------------------------------------------------ |
 | What is the product?                  | `README.md` and `docs/architecture/vision.md`                |
 | How are decisions and work governed?  | `docs/PROJECT_AND_ENGINEERING_POLICY.md`                     |
+| What may the site load?               | `docs/security/content-security-policy.md`                   |
 | Why should users trust it?            | `PRIVACY.md`, `SECURITY.md`, `docs/security/threat-model.md` |
 | What has shipped?                     | `docs/RELEASE_HISTORY.md` and `CHANGELOG.md`                 |
 | What comes next?                      | `ROADMAP.md`                                                 |
@@ -170,7 +173,10 @@ pnpm lint
 pnpm test
 pnpm test:e2e
 pnpm build
+pnpm test:production
 ```
+
+`pnpm test:production` tests the files that `pnpm build` wrote.
 
 For documentation-only changes, at minimum check formatting, links, and the
 diff. Run broader validation when documentation changes include executable

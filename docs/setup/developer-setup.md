@@ -34,16 +34,16 @@ corepack enable
 corepack prepare pnpm@11.6.0 --activate
 ```
 
-Install Chromium and WebKit for the Playwright suite:
+Install the browsers for the Playwright suites:
 
 ```bash
-pnpm exec playwright install chromium webkit
+pnpm exec playwright install chromium firefox webkit
 ```
 
 On Linux, Playwright may also require operating-system packages:
 
 ```bash
-pnpm exec playwright install --with-deps chromium webkit
+pnpm exec playwright install --with-deps chromium firefox webkit
 ```
 
 ## Run the Application
@@ -68,10 +68,14 @@ pnpm lint
 pnpm test
 pnpm test:e2e
 pnpm build
+pnpm test:production
 ```
 
 The production static files are written to `apps/web/dist` and are not tracked
-by Git.
+by Git. `pnpm test:production` tests these files, so build first.
+
+If another checkout uses port 5173, set the `E2E_PORT` environment variable to another port for
+`pnpm test:e2e`.
 
 ## Repository Structure
 
@@ -82,6 +86,7 @@ packages/pdf     Local PDF adapter and interfaces
 packages/ui      Shared React components
 packages/config  Shared configuration placeholder
 tests/e2e        Playwright browser tests
+tests/production Browser tests of the production build
 docs             Planning, architecture, security, investigations, and history
 ```
 
