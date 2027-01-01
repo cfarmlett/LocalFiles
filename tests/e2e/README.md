@@ -9,6 +9,13 @@ choosing files before a tool, files that open slowly or fail, changes made while
 a tool is running, whether files still contain pages that were removed, and PDFs
 whose pages cannot be separated safely.
 
+`removed-pages.spec.ts` covers both the default refusal and a one-time
+confirmation. Check the downloaded objects as well as visible output. Some
+test PDFs deliberately leave recoverable content in a confirmed file.
+For the production build, block HTTP and HTTPS after preview and verify that
+creation and downloads still work. WebKit's simulated offline mode can also
+block local Blob workers.
+
 Most tests run in Chromium. The metadata date cases in `file-first.spec.ts` run in
 both Chromium and WebKit because browsers can interpret invalid dates differently.
 `webkit-dragging.spec.ts` runs in WebKit, the engine of Safari, because only there

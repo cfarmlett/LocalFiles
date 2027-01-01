@@ -1,5 +1,5 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { LocalPdfAdapter } from "./index";
 import { organizePages } from "./organize";
@@ -1428,6 +1428,27 @@ describe("keeping uncertain shared resources after confirmation", () => {
           keepUncertainResourcesFor,
         }),
       ).rejects.toMatchObject({ code: "invalid-page-range" });
+    }
+  });
+
+  it("exposes no partial result if serialization fails on the exact retry", async () => {
+    await expect(adapter.split({ document, ranges })).rejects.toMatchObject({
+      outputIndexes: [0, 2],
+    });
+    const failure = new Error("Unable to save one PDF");
+    const save = vi
+      .spyOn(PDFDocument.prototype, "save")
+      .mockRejectedValueOnce(failure);
+    try {
+      await expect(
+        adapter.split({
+          document,
+          ranges,
+          keepUncertainResourcesFor: new Set([0, 2]),
+        }),
+      ).rejects.toBe(failure);
+    } finally {
+      save.mockRestore();
     }
   });
 
