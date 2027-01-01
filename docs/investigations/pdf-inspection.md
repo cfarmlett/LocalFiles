@@ -1,7 +1,8 @@
 # PDF Inspection and Text Investigation
 
 **Status:** The owner accepted the prototype on 2026-12-31. It is integrated with 1.7.2 on the
-branch `feature/inspect-pdf`, planned for 1.8.0, and not released.
+branch `feature/inspect-pdf`, planned for 1.8.0, and not released. An independent review of
+1282d7c found five defects. They are corrected, and await a closure review.
 
 Investigation does not imply a commitment to ship.
 
@@ -25,27 +26,49 @@ empty text for a page with missing or damaged commands, without an error.
 
 A count of zero means "none" only if every object could be read. If not, Inspect PDF
 says that the PDF may contain some. A PDF is never changed, its scripts never run, and
-its links are shown as text only.
+its links are shown as text only. A PDF without any pages is refused as unreadable.
+
+### Incomplete Results
+
+What was read is always kept, and marked as incomplete where a read failed:
+
+- **Annotations and form fields** are found through the list of each page. If a list or
+  one of its entries is missing, is something else, or does not say its kind, neither
+  search says "none", and a count is given as "at least". Scripts, files, addresses, and
+  signatures are searched for in all objects, so they do not depend on these lists.
+- **Words of a comment** that cannot be read are told from a comment without words.
+- **Text of a page** is called "Maybe incomplete" if any part of the commands of the
+  page, or any drawing that the page lists, is missing or cannot be decompressed. It is not
+  checked whether the page uses that drawing, so this can be too cautious.
+- **XMP properties** are listed up to 200, with their full number, because all of them are
+  read before the list is cut. Metadata that is too long or not written as it should be is
+  not listed, and no number is given.
+
+Not noticed, so nothing is said about it:
+
+- Damage that can still be decompressed, such as changed letters or commands.
+- References to objects that are not in the file, other than those above. For example, a
+  missing list of form fields or a missing action looks as if there was none.
 
 ## What Can Be Detected
 
 "Reliable" means that the format says it in a fixed place, and that the search covers
 all objects of the file. It always assumes that every object can be read.
 
-| Area                     | Reliable                                                                     | Best effort                                                                        | Not supported                                                                               |
-| ------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Pages                    | Count, rotation, size as shown                                               | A picture on a page suggests a scan, but does not prove one                        | Whether something visible is covered                                                        |
-| Properties               | The eight standard ones, and added ones                                      | Dates that do not follow the format are shown as written                           |                                                                                             |
-| XMP metadata             | Whether there is some, for the document and for each object that has its own | Names and values, in both common ways of writing them. Which pages show the object | The meaning of company-specific entries                                                     |
-| Attached files           | In the list, behind comments, and as associated files                        | Left-over ones that nothing leads to                                               | What is inside of them                                                                      |
-| Layers                   | Names, and which are hidden at first, by the default settings                | Layers missing in the list                                                         | What content is on a layer; rules for printing                                              |
-| Forms                    | Kinds of fields, and how many are filled in                                  | Fields missing in the list                                                         | XFA forms: only that there is one                                                           |
-| Comments and annotations | Kinds, pages, words, which are hidden, and where links lead                  | Words of formatted comments, without their format. Stated authors                  | Which words on the page are highlighted or linked. Only the first action of a link is named |
-| Signatures               | That there is a signature, and which bytes it says it covers                 | The stated name and date, which anyone can write there                             | **Whether it is valid.** Who signed                                                         |
-| Actions and scripts      | Scripts, what starts them, addresses, and programs to start                  | Actions of a kind that the format does not define                                  | What a script does                                                                          |
-| Earlier versions         |                                                                              | How often the file was added to, from its structure                                | What the earlier versions contained                                                         |
-| Encryption, restrictions | That a PDF is encrypted, which LocalFiles refuses                            |                                                                                    | Which restrictions, or anything else about it                                               |
-| Text                     | Pages whose fonts say which characters they use                              | Order of columns and tables; right-to-left writing; fonts without that information | Text in pictures (OCR); text drawn as shapes                                                |
+| Area                     | Reliable                                                                     | Best effort                                                                                                    | Not supported                                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Pages                    | Count, rotation, size as shown                                               | A picture on a page suggests a scan, but does not prove one                                                    | Whether something visible is covered                                                           |
+| Properties               | The eight standard ones, and added ones                                      | Dates that do not follow the format are shown as written                                                       |                                                                                                |
+| XMP metadata             | Whether there is some, for the document and for each object that has its own | Names and values, in both common ways of writing them. Which pages show the object                             | The meaning of company-specific entries                                                        |
+| Attached files           | In the list, behind comments, and as associated files                        | Left-over ones that nothing leads to                                                                           | What is inside of them                                                                         |
+| Layers                   | Names, and which are hidden at first, by the default settings                | Layers missing in the list                                                                                     | What content is on a layer; rules for printing                                                 |
+| Forms                    | Kinds of fields, and how many are filled in                                  | Fields missing in the list                                                                                     | XFA forms: only that there is one                                                              |
+| Comments and annotations | Kinds, pages, words, which are hidden, and where links lead                  | Words of formatted comments, without their format. Stated authors                                              | Which words on the page are highlighted or linked. Only the first action of a link is named    |
+| Signatures               | That there is a signature, and which bytes it says it covers                 | The stated name and date, and that the PDF is certified and permits some changes. Anyone can write these there | **Whether it is valid.** Who signed or certified, and whether only permitted changes were made |
+| Actions and scripts      | Scripts, what starts them, addresses, and programs to start                  | Actions of a kind that the format does not define                                                              | What a script does                                                                             |
+| Earlier versions         |                                                                              | How often the file was added to, from its structure                                                            | What the earlier versions contained                                                            |
+| Encryption, restrictions | That a PDF is encrypted, which LocalFiles refuses                            |                                                                                                                | Which restrictions, or anything else about it                                                  |
+| Text                     | Pages whose fonts say which characters they use                              | Order of columns and tables; right-to-left writing; fonts without that information                             | Text in pictures (OCR); text drawn as shapes                                                   |
 
 LocalFiles refuses encrypted PDFs in all tools. Inspect PDF does not change that.
 
@@ -77,6 +100,7 @@ Nothing is stored or sent.
 | Fonts that do not name their characters  | Wrong letters. Detected, and called doubtful                                               |
 | Scanned pages                            | No text. Called "Picture, no text"                                                         |
 | Damaged pages                            | Called unreadable, never empty                                                             |
+| Pages damaged in part                    | The text that can be read. Called "Maybe incomplete"                                       |
 
 Time for a dense PDF, as measured on the production build on a desktop computer:
 

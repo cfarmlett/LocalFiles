@@ -9,6 +9,7 @@ export type PageTextState =
   | "reading"
   | "text"
   | "doubtful"
+  | "incomplete"
   | "picture"
   | "none"
   | "unreadable";
@@ -26,12 +27,11 @@ export function getPageTextState(
   }
 
   if (text.status === "text") {
-    return text.isGarbled ||
-      text.hasRightToLeft ||
-      page.hasUnmappedFont ||
-      page.content === "unreadable"
+    return text.isGarbled || text.hasRightToLeft || page.hasUnmappedFont
       ? "doubtful"
-      : "text";
+      : page.content === "unreadable"
+        ? "incomplete"
+        : "text";
   }
 
   return page.content === "unreadable"
@@ -44,6 +44,7 @@ export function getPageTextState(
 /** Short, as shown with each page. */
 export const pageTextLabels: Readonly<Record<PageTextState, string>> = {
   doubtful: "Text, maybe wrong",
+  incomplete: "Maybe incomplete",
   none: "No text",
   picture: "Picture, no text",
   reading: "Reading...",
@@ -55,6 +56,9 @@ export const pageTextLabels: Readonly<Record<PageTextState, string>> = {
 export const pageTextNotes: Readonly<Record<PageTextState, string>> = {
   doubtful:
     "Some of this text may be wrong or missing. Compare it with the page.",
+  // The picture comes from the same library, which leaves out the same parts.
+  incomplete:
+    "Part of this page is damaged and could not be read. Some of its text may be missing here and in the picture of the page.",
   none: "No text was found on this page.",
   picture:
     "No text was found on this page, but it has a picture. It may be a scan, whose words are only part of the picture.",

@@ -30,7 +30,9 @@ The result says whether files, scripts, tags, or a valid signature were lost.
 part of the bundle, so a document cannot cause a request.
 
 `inspectPdf` says what a PDF contains beside its visible pages. A count of zero means that
-there is none only if `isComplete` is true. A signature is found, never verified.
+there is none only if `isComplete` is true. The `content` of a page is `unreadable` if any part
+of it is, even if text was found. A PDF without pages is refused. A signature is found, never
+verified.
 `extractPdfText` reads the text of each page and can be cancelled. Both are for
 Inspect PDF, and neither runs or changes anything in the PDF. The
 [investigation](../../docs/investigations/pdf-inspection.md) says what they cannot detect.

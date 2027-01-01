@@ -30,14 +30,15 @@ the browser and saved only when you choose to download them.
 Your browser must download the LocalFiles HTML, CSS, and JavaScript files when
 you open the hosted site. Those normal page requests do not contain your files.
 
-When you first open a PDF in Organize Pages, Split, or Merge, your browser downloads one
-more application file, which draws the pages. In Merge, that is as soon as it has PDFs, to show their first pages. It is the same file for all three tools and for
-every PDF. The request can show the host that one of these tools is used, but nothing
+When you first open a PDF in Organize Pages, Split, or Merge, your browser downloads two
+more application files, which draw the pages. In Merge, that is as soon as it has PDFs, to
+show their first pages. They are the same files for all three tools and for
+every PDF. The requests can show the host that one of these tools is used, but nothing
 about your PDF.
 
-When you first open a PDF in Inspect PDF, your browser downloads that file too, and one or
-two more application files. One of them only Inspect PDF uses, so the request can show the
-host that you use it. They are the same for every PDF and say nothing about yours.
+When you first open a PDF in Inspect PDF, your browser downloads those two files too, unless
+it already has them, and a third one. Only Inspect PDF uses that one, so the request can
+show the host that you use it. They are the same for every PDF and say nothing about yours.
 
 The current application code does not send file data or workflow activity
 to remote APIs. It includes no analytics, telemetry, advertising, tracking,
@@ -143,7 +144,8 @@ be recovered; make such files again from the original.
 
 Inspect PDF helps you to look into a PDF. It does not prove that a PDF is safe or free of
 hidden content. It does not check whether a digital signature is valid, read text in
-pictures, or look inside attached files. It says so if parts of a PDF cannot be read.
+pictures, or look inside attached files. If it notices that parts of a PDF cannot be read,
+it still shows what it found and says that there may be more. It cannot notice all damage.
 
 Browser redaction is intentionally unavailable. Hiding content visually is not
 enough to guarantee that sensitive information has been removed from a PDF.

@@ -3,6 +3,7 @@ import {
   PDFDict,
   PDFHexString,
   PDFName,
+  PDFNull,
   PDFNumber,
   PDFString,
   type PDFContext,
@@ -31,6 +32,8 @@ export type PdfAnnotation = Readonly<{
   isReply: boolean;
   /** What someone wrote in it. Most links and many highlights have nothing. */
   text?: string;
+  /** It has an entry for its words, which cannot be read. */
+  isTextUnreadable: boolean;
   /** As the document states it. */
   author?: string;
   /** The name of its file, or the words of a stamp. */
@@ -69,6 +72,29 @@ export function getAnnotationDicts(
     : [];
 }
 
+/**
+ * Whether the page has no annotations, or a list in which each one can be read and says
+ * what it is. Otherwise, it can have more than `getAnnotationDicts` finds.
+ */
+export function hasReadableAnnotations(
+  context: PDFContext,
+  page: PDFPageLeaf,
+): boolean {
+  const entry = page.get(name("Annots"));
+  const annotations = context.lookup(entry);
+
+  return annotations instanceof PDFArray
+    ? annotations
+        .asArray()
+        .every(
+          (annotation) =>
+            context.lookup(
+              toDict(context, annotation)?.get(name("Subtype")),
+            ) instanceof PDFName,
+        )
+    : entry === undefined || annotations === PDFNull;
+}
+
 /** In the order of the pages. Form fields, which are listed apart, are left out. */
 export function readAnnotations(
   source: AnnotationSource,
@@ -86,6 +112,7 @@ export function readAnnotations(
       }
 
       const pageNumber = index + 1;
+      const text = readComment(source, annotation);
       const flags = context.lookup(annotation.get(name("F")));
 
       return [
@@ -97,13 +124,15 @@ export function readAnnotations(
           isReply:
             annotation.has(name("IRT")) &&
             context.lookup(annotation.get(name("RT"))) !== name("Group"),
+          isTextUnreadable:
+            text === undefined && hasUnreadableComment(context, annotation),
           name: readName(source, annotation, type),
           pageNumber,
           target:
             type === "Link"
               ? readTarget(source, annotation, pageNumber, readDestination)
               : undefined,
-          text: readComment(source, annotation),
+          text,
           type,
         },
       ];
@@ -122,6 +151,23 @@ function readComment(
     toPlainText(readText(annotation.get(name("RC")), options)) ||
     undefined
   );
+}
+
+/** Nothing was read, although there is an entry that is not just an empty text. */
+function hasUnreadableComment(
+  context: PDFContext,
+  annotation: PDFDict,
+): boolean {
+  return ["Contents", "RC"].some((key) => {
+    const entry = annotation.get(name(key));
+    const value = context.lookup(entry);
+
+    return (
+      entry !== undefined &&
+      value !== PDFNull &&
+      !(value instanceof PDFString || value instanceof PDFHexString)
+    );
+  });
 }
 
 /** Formatted comments are written as a small part of HTML. Only the words are used. */

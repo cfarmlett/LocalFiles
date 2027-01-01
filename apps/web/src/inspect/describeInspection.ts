@@ -381,14 +381,18 @@ function getAnnotationKind({ target, type }: PdfAnnotation): AnnotationKind {
 }
 
 function describeAnnotation(annotation: PdfAnnotation): Entry {
-  const { author, isHidden, name, pageNumber, text, type } = annotation;
+  const { author, isHidden, isTextUnreadable, name, pageNumber, text, type } =
+    annotation;
   const hidden = isHidden ? "Hidden on the page" : undefined;
+  const unreadable = isTextUnreadable
+    ? "Its text could not be read"
+    : undefined;
 
   if (type === "Link") {
     return {
       ...describeLink(annotation),
       // Written for people who cannot see the page.
-      note: join(text && `Described as “${text}”`, hidden),
+      note: join(text && `Described as “${text}”`, unreadable, hidden),
       pageNumber,
     };
   }
@@ -409,7 +413,7 @@ function describeAnnotation(annotation: PdfAnnotation): Entry {
               : `Item of the type “${type}”`,
     note: join(
       name && (type === "Stamp" ? `Stamp “${name}”` : `File “${name}”`),
-      text === undefined && isComment ? "No text" : undefined,
+      unreadable ?? (text === undefined && isComment ? "No text" : undefined),
       author && `Author stated as ${author}`,
       hidden,
     ),
@@ -476,7 +480,11 @@ function describeAnnotations({ annotations }: PdfInspection): Fact {
         ? [{ entries: [], title: `And ${count - items.length} more` }]
         : []),
     ],
-    note: "Annotations are everything that is laid over a page, such as links, notes, and highlights. Only some of them have words that a person wrote.",
+    note: `${
+      isComplete
+        ? ""
+        : "Some of this PDF could not be read, so there may be more. "
+    }Annotations are everything that is laid over a page, such as links, notes, and highlights. Only some of them have words that a person wrote.`,
     status: "found",
     summary: `${isComplete ? total : `At least ${total}`}${
       items.length < count ? ". Listed here" : ""
@@ -488,7 +496,7 @@ function describeAnnotations({ annotations }: PdfInspection): Fact {
 const limits: Readonly<Record<PdfChangeLimit, string>> = {
   forms: "only filling in forms and signing",
   "forms-and-comments": "only filling in forms, signing, and commenting",
-  nothing: "no changes",
+  nothing: "no changes at all",
 };
 
 const coverages = {
@@ -517,7 +525,7 @@ function describeSignatures({ changeLimit, signatures }: PdfInspection): Fact {
     note: `Not verified. LocalFiles does not check whether a signature is valid, who made it, or whether its name and date are true.${
       changeLimit === undefined
         ? ""
-        : ` The PDF is certified, and its author allows ${limits[changeLimit]}.`
+        : ` The PDF says that it is certified and that it permits ${limits[changeLimit]}. This is only what is written in the PDF. It does not show who certified it, or whether that is genuine.`
     }`,
   });
 }
@@ -603,7 +611,12 @@ function describeProperties({ info, otherProperties }: PdfInspection): Fact {
 function describeXmpProperties(
   xmp: PdfXmp,
   readXmp: ReadXmp,
-): Readonly<{ details?: readonly Detail[]; problem?: string }> {
+): Readonly<{
+  details?: readonly Detail[];
+  problem?: string;
+  /** How many there are, and how many of them are listed if that is not all. */
+  summary?: string;
+}> {
   if (xmp.status === "unreadable") {
     return { problem: "There is some, but it could not be read" };
   }
@@ -625,12 +638,20 @@ function describeXmpProperties(
     };
   }
 
-  return {
-    details: properties.map(({ name, value }) => ({
-      label: name,
-      value: value ?? "Empty",
-    })),
-  };
+  const { count, items } = properties;
+  const details: readonly Detail[] = items.map(({ name, value }) => ({
+    label: name,
+    value: value ?? "Empty",
+  }));
+
+  const total = formatCount(count, "property", "properties");
+
+  return items.length < count
+    ? {
+        details: [...details, { label: `And ${count - items.length} more` }],
+        summary: `${total}. Listed here: ${items.length}`,
+      }
+    : { details, summary: total };
 }
 
 function describeDocumentXmp({ xmp }: PdfInspection, readXmp: ReadXmp): Fact {
@@ -643,15 +664,14 @@ function describeDocumentXmp({ xmp }: PdfInspection, readXmp: ReadXmp): Fact {
     return { ...fact, status: "none", summary: "None found" };
   }
 
-  const { details = [], problem } = describeXmpProperties(xmp, readXmp);
+  const {
+    details = [],
+    problem,
+    summary = "",
+  } = describeXmpProperties(xmp, readXmp);
 
   return problem === undefined
-    ? {
-        ...fact,
-        details,
-        status: "found",
-        summary: formatCount(details.length, "property", "properties"),
-      }
+    ? { ...fact, details, status: "found", summary }
     : { ...fact, details, status: "unknown", summary: problem };
 }
 

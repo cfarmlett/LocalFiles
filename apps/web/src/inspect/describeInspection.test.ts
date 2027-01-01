@@ -146,8 +146,32 @@ describe("describeInspection", () => {
       },
     ]);
     expect(fact?.note).toMatch(/^Not verified\./);
-    expect(fact?.note).toMatch(/only filling in forms and signing/);
   });
+
+  it.each([
+    ["nothing", "no changes at all"],
+    ["forms", "only filling in forms and signing"],
+    ["forms-and-comments", "only filling in forms, signing, and commenting"],
+  ] as const)(
+    "gives the limit %j as a claim of the PDF, not as the will of its author",
+    (changeLimit, limit) => {
+      const note = getFacts({
+        changeLimit,
+        signatures: {
+          count: 1,
+          isComplete: true,
+          items: [{ coverage: "part", isUnused: false, kind: "signature" }],
+        },
+      }).get("Digital signatures")?.note;
+
+      expect(note).toMatch(/^Not verified\./);
+      expect(note).toContain(
+        `The PDF says that it is certified and that it permits ${limit}.`,
+      );
+      expect(note).toContain("only what is written in the PDF");
+      expect(note).not.toMatch(/is certified, and|author allows/);
+    },
+  );
 
   it("tells of a form that is not examined", () => {
     const facts = getFacts({ hasXfaForm: true, scripts: uncertain });
@@ -205,7 +229,13 @@ describe("describeInspection", () => {
           ],
         },
       },
-      [{ name: "Author (dc:creator)", value: "Ann" }, { name: "dc:type" }],
+      {
+        count: 2,
+        items: [
+          { name: "Author (dc:creator)", value: "Ann" },
+          { name: "dc:type" },
+        ],
+      },
     );
     const entries = facts.get("Object-level XMP metadata")?.entryGroups?.[0]
       .entries;
@@ -230,6 +260,42 @@ describe("describeInspection", () => {
       { label: "dc:type", value: "Empty" },
     ]);
     expect(entries?.[1].getDetails).toBeUndefined();
+  });
+
+  it("does not pass off a list of XMP properties that was cut for all of them", () => {
+    const xmp = { isShortened: false, status: "found", text: "<x/>" } as const;
+    const items = Array.from({ length: 200 }, (_, index) => ({
+      name: `a:p${index}`,
+      value: "v",
+    }));
+    const facts = getFacts(
+      {
+        objectXmp: {
+          count: 1,
+          isComplete: true,
+          items: [
+            { isUnused: false, objectType: "page", pageNumbers: [1], xmp },
+          ],
+        },
+        xmp,
+      },
+      { count: 237, items },
+    );
+    const fact = facts.get("Document-level XMP metadata");
+    const entry = facts.get("Object-level XMP metadata")?.entryGroups?.[0]
+      .entries[0];
+
+    expect(fact?.summary).toBe("237 properties. Listed here: 200");
+    expect(fact?.details).toHaveLength(201);
+    expect(fact?.details?.at(-1)).toEqual({ label: "And 37 more" });
+    expect(entry?.getDetails?.().at(-1)).toEqual({ label: "And 37 more" });
+
+    const whole = getFacts({ xmp }, { count: 200, items }).get(
+      "Document-level XMP metadata",
+    );
+
+    expect(whole?.summary).toBe("200 properties");
+    expect(whole?.details).toHaveLength(200);
   });
 
   it.each([
@@ -257,6 +323,7 @@ describe("annotations", () => {
   const annotation = (changes: Partial<Annotation>): Annotation => ({
     isHidden: false,
     isReply: false,
+    isTextUnreadable: false,
     pageNumber: 1,
     type: "Text",
     ...changes,
@@ -312,13 +379,32 @@ describe("annotations", () => {
       annotation({ author: "Ann", isHidden: true, text: "Why?" }),
       annotation({ isReply: true }),
       annotation({ type: "Underline" }),
+      annotation({ isTextUnreadable: true }),
     )?.entryGroups?.flatMap((group) => group.entries);
 
     expect(entries).toMatchObject([
       { note: "Author stated as Ann. Hidden on the page", text: "Why?" },
       { label: "Reply", note: "No text", text: undefined },
+      { label: "Note", note: "Its text could not be read", text: undefined },
       { label: "Underline", note: undefined, text: undefined },
     ]);
+  });
+
+  it("says that there may be more if not all could be read", () => {
+    const items = [annotation({ text: "Why?" })];
+    const describeNote = (isComplete: boolean) =>
+      getFacts({ annotations: { count: 1, isComplete, items } }).get(
+        "Comments and annotations",
+      );
+
+    expect(describeNote(false)).toMatchObject({
+      note: expect.stringMatching(/could not be read, so there may be more/),
+      summary: "At least 1 item: 1 note or comment",
+    });
+    expect(describeNote(true)).toMatchObject({
+      note: expect.not.stringMatching(/could not be read/),
+      summary: "1 item: 1 note or comment",
+    });
   });
 
   it("says how many are not listed", () => {

@@ -1,3 +1,5 @@
+import { deflateSync } from "node:zlib";
+
 import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
@@ -19,6 +21,12 @@ const attachment = {
 };
 /** Cannot be parsed, and might be anything. */
 const broken = { 99: "<< /S /JavaScript /JS (x) /Broken [ ( >>" };
+/** Compressed commands for text, whole or damaged after the beginning. */
+const compressed = Buffer.from(
+  deflateSync("BT /F1 18 Tf 40 100 Td (more) Tj ET ".repeat(20)),
+).toString("latin1");
+const damaged = `${compressed.slice(0, 2)}\xff\xff\xff${compressed.slice(5)}`;
+const flate = "/Filter /FlateDecode";
 const xmp = (text: string) => ["/Type /Metadata /Subtype /XML", text] as const;
 const inspect = (...parts: Parameters<typeof threePages>) =>
   inspectPdf(createPdf(threePages(...parts)));
@@ -102,6 +110,26 @@ describe("inspectPdf", () => {
   });
 });
 
+describe("documents without pages", () => {
+  it.each([
+    ["an empty list", "/Count 0 /Kids []"],
+    ["no list", "/Count 0"],
+    ["a wrong count", "/Count 1 /Kids []"],
+  ])("are refused as unreadable, with %s", async (_, entries) => {
+    await expect(
+      inspectPdf(
+        createPdf({
+          1: "<< /Type /Catalog /Pages 2 0 R >>",
+          2: `<< /Type /Pages ${entries} >>`,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid-document",
+      message: "The PDF could not be read. It may be corrupted or unsupported.",
+    });
+  });
+});
+
 describe("pages", () => {
   it("gives the size as shown, and the rotation", async () => {
     const { pages } = await inspect({
@@ -146,6 +174,61 @@ describe("pages", () => {
       "readable",
     ]);
   });
+
+  it.each([
+    ["all can be read", "readable", ["", "q"], [flate, compressed]],
+    ["the last one is damaged", "unreadable", ["", "q"], [flate, damaged]],
+    ["the first one is damaged", "unreadable", [flate, damaged], ["", "q"]],
+    [
+      "one ends too early",
+      "unreadable",
+      ["", "q"],
+      [flate, compressed.slice(0, 20)],
+    ],
+    ["one has nothing at all", "readable", ["", "q"], [flate, ""]],
+    ["none has commands", "none", ["", " "], [flate, ""]],
+  ] as const)(
+    "checks each part of the commands of a page: %s",
+    async (_, content, first, second) => {
+      const { pages } = await inspect(
+        {},
+        { 21: "[30 0 R 31 0 R]", 30: first, 31: second },
+      );
+
+      expect(pages[0].content).toBe(content);
+      expect(pages[1].content).toBe("readable");
+    },
+  );
+
+  it.each([
+    ["can be read", "readable", { 50: form("q") }],
+    ["is damaged", "unreadable", { 50: form(damaged, flate) }],
+    [
+      "has a damaged one inside",
+      "unreadable",
+      {
+        50: form("/B Do", "/Resources << /XObject << /B 51 0 R >> >>"),
+        51: form(damaged, flate),
+      },
+    ],
+    ["is missing", "unreadable", {}],
+    // It has no text that could be missing.
+    ["is a picture that is not decoded", "readable", { 50: picture(1) }],
+  ] as const)(
+    "checks the drawings of a page: one that %s",
+    async (_, content, objects) => {
+      const { pages } = await inspect(
+        { 1: "/Resources << /XObject << /A 50 0 R >> >>" },
+        objects,
+      );
+
+      expect(pages.map((page) => page.content)).toEqual([
+        content,
+        "readable",
+        "readable",
+      ]);
+    },
+  );
 
   it("notices when the commands of a page are missing", async () => {
     const objects = { ...threePages() } as Record<number, string>;
@@ -480,6 +563,62 @@ describe("annotations", () => {
     expect(count).toBe(5_001);
     expect(items).toHaveLength(5_000);
     expect(items[0].type).toBe("Text");
+  });
+
+  it.each([
+    ["a missing list", "98 0 R", 0],
+    ["a list that is something else", "(words)", 0],
+    ["a missing entry", "[98 0 R]", 0],
+    ["an entry that is something else", `[${annotation("Text")} 42]`, 1],
+    ["an entry that is null", `[null ${annotation("Text")}]`, 1],
+    ["an entry without its kind", `[${annotation("Text")} << /F 4 >>]`, 2],
+  ])("does not claim to have all with %s", async (_, list, count) => {
+    const result = await inspect({ 2: `/Annots ${list}` });
+
+    // What can be read is still there.
+    expect(result.annotations).toMatchObject({ count, isComplete: false });
+    expect(result.annotations.items).toHaveLength(count);
+    // Viewers find form fields in the same lists.
+    expect(result.fields).toMatchObject({ count: 0, isComplete: false });
+    // Everything else is searched for in the whole file.
+    expect(result.files.isComplete).toBe(true);
+    expect(result.scripts.isComplete).toBe(true);
+  });
+
+  it.each(["[]", "null", "98 0 R"])(
+    "is sure that there are none with the list %s",
+    async (list) => {
+      const result = await inspect({ 1: `/Annots ${list}` }, { 98: "null" });
+
+      expect(result.annotations).toMatchObject({ count: 0, isComplete: true });
+      expect(result.fields.isComplete).toBe(true);
+    },
+  );
+
+  it("tells words that cannot be read from no words", async () => {
+    const { items } = await read({
+      1: `/Annots [${[
+        "",
+        "/Contents ()",
+        "/Contents (a)",
+        "/Contents 98 0 R",
+        "/RC 98 0 R",
+        "/Contents 98 0 R /RC (b)",
+      ]
+        .map((entries) => annotation("Text", entries))
+        .join(" ")}]`,
+    });
+
+    expect(
+      items.map(({ isTextUnreadable, text }) => [text, isTextUnreadable]),
+    ).toEqual([
+      [undefined, false],
+      [undefined, false],
+      ["a", false],
+      [undefined, true],
+      [undefined, true],
+      ["b", false],
+    ]);
   });
 
   it("does not claim to have all if a part cannot be read", async () => {

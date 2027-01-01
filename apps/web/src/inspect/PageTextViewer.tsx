@@ -38,6 +38,7 @@ export type PageTextViewerProps = Readonly<{
 const summaryOrder: readonly PageTextState[] = [
   "text",
   "doubtful",
+  "incomplete",
   "picture",
   "none",
   "unreadable",

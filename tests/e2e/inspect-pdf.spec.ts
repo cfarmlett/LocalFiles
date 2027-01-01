@@ -1,3 +1,5 @@
+import { deflateSync } from "node:zlib";
+
 import { expect as baseExpect, test, type Page } from "playwright/test";
 
 import { appOrigin, appOriginPattern } from "./origin";
@@ -246,6 +248,61 @@ test("does not say that something is absent if a part cannot be read", async ({
   );
 });
 
+test("refuses a PDF without pages, and goes on with the next one", async ({
+  page,
+}) => {
+  const picker = page.locator("#inspect-file-input");
+  const errors: string[] = [];
+
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/#inspect");
+
+  for (const name of ["empty.pdf", "again.pdf"]) {
+    await picker.setInputFiles(pdf(name, pages([])));
+    await expect(tool(page).getByRole("alert")).toHaveText(
+      `${name}: The PDF could not be read. It may be corrupted or unsupported.`,
+    );
+  }
+
+  await picker.setInputFiles(pdf("fine.pdf", pages(["Words"])));
+  await expect(tool(page).getByText("1 page. Text: 1.")).toBeVisible();
+  await expect(panel(page).locator("pre")).toHaveText("Words");
+  await expect(tool(page).getByRole("alert")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("keeps the text of a page that is damaged in part, and says so", async ({
+  page,
+}) => {
+  const commands = deflateSync(
+    "BT /F1 14 Tf 30 300 Td (Lost) Tj ET ".repeat(20),
+  ).toString("latin1");
+  const damaged = `${commands.slice(0, 2)}\xff\xff\xff${commands.slice(5)}`;
+
+  await open(
+    page,
+    pdf(
+      "partial.pdf",
+      pages(["Kept words", "All words"], {
+        11: "<< /Type /Page /Parent 2 0 R /Contents [12 0 R 50 0 R] >>",
+        50: ["/Filter /FlateDecode", damaged],
+      }),
+    ),
+  );
+
+  await expect(
+    tool(page).getByText("2 pages. Text: 1. Maybe incomplete: 1."),
+  ).toBeVisible();
+  await expect(
+    pageButton(page, 1).and(page.getByLabel("maybe incomplete")),
+  ).toBeVisible();
+  await expect(panel(page).locator("pre")).toHaveText("Kept words");
+  await expect(panel(page)).toContainText("Some of its text may be missing");
+  await pageButton(page, 2).click();
+  await expect(panel(page).locator("pre")).toHaveText("All words");
+  await expect(panel(page)).not.toContainText("may be missing");
+});
+
 test("finds words, and can be used with the keyboard", async ({ page }) => {
   await open(
     page,
@@ -369,6 +426,38 @@ test("lists annotations by kind, and leads to their pages and back", async ({
   expect(requests.filter((url) => !/^(data|blob):/.test(url))).toEqual([]);
 });
 
+test("does not take annotations that it cannot read for none", async ({
+  page,
+}) => {
+  const annotations = fact(page, "Comments and annotations");
+
+  await open(
+    page,
+    pdf("lost.pdf", pages(["one"], { 11: pageWith(11, "/Annots 99 0 R") })),
+  );
+  await expect(annotations).toContainText("Uncertain");
+  await expect(annotations).toContainText("It may contain some");
+  await expect(fact(page, "Form fields")).toContainText("Uncertain");
+  await expect(fact(page, "Scripts")).toContainText("None found");
+
+  await open(
+    page,
+    pdf(
+      "partial.pdf",
+      pages(["one"], {
+        11: pageWith(
+          11,
+          "/Annots [<< /Type /Annot /Subtype /Text /Contents (Kept) >> 99 0 R]",
+        ),
+      }),
+    ),
+  );
+  await expect(annotations).toContainText("At least 1 item: 1 note or comment");
+  await expect(annotations).toContainText("so there may be more");
+  await annotations.locator("summary").click();
+  await expect(annotations.locator(".entry")).toContainText("Kept");
+});
+
 test("stays quick with thousands of annotations", async ({ page }) => {
   const count = 3000;
 
@@ -462,6 +551,41 @@ test("tells metadata of the document from that of its objects", async ({
     .click();
   await expect(panel(page).locator("pre")).toHaveText("two");
   expect(requests.filter((url) => url.includes("example.com"))).toEqual([]);
+});
+
+test("says how many XMP properties are not listed", async ({ page }) => {
+  const ofDocument = fact(page, "Document-level XMP metadata");
+  const openWith = (count: number) =>
+    open(
+      page,
+      pdf(
+        `${count}.pdf`,
+        pages(
+          ["one"],
+          {
+            70: xmp(
+              Array.from(
+                { length: count },
+                (_, index) => `<dc:p${index}>v</dc:p${index}>`,
+              ).join(""),
+            ),
+          },
+          "/Metadata 70 0 R",
+        ),
+      ),
+    );
+
+  await openWith(237);
+  await expect(ofDocument).toContainText("237 properties. Listed here: 200");
+  await ofDocument.locator("summary").click();
+  await expect(ofDocument.locator("dt")).toHaveCount(201);
+  await expect(ofDocument.locator("dt").last()).toHaveText("And 37 more");
+
+  await openWith(200);
+  await expect(ofDocument).toContainText("200 properties");
+  await expect(ofDocument).not.toContainText("Listed here");
+  await ofDocument.locator("summary").click();
+  await expect(ofDocument.locator("dt")).toHaveCount(200);
 });
 
 test("never shows one PDF under the name of another", async ({ page }) => {
