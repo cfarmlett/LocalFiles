@@ -744,7 +744,19 @@ class Inspector {
       readText: (...options) => this.readText(...options),
     });
 
-    return this.toFinding(annotations, annotations.length, maxAnnotations);
+    const isLink = ({ type }: PdfAnnotation) => type === "Link";
+
+    return this.toFinding(
+      // Of too many, links are left out first. Comments matter more.
+      annotations.length <= maxAnnotations
+        ? annotations
+        : [
+            ...annotations.filter((annotation) => !isLink(annotation)),
+            ...annotations.filter(isLink),
+          ],
+      annotations.length,
+      maxAnnotations,
+    );
   }
 
   // Signatures

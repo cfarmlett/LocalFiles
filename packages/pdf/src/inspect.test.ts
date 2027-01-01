@@ -472,6 +472,16 @@ describe("annotations", () => {
     expect(items[0].text).toBe(comment);
   });
 
+  it("leaves out links first if there are too many", async () => {
+    const { count, items } = await read({
+      1: `/Annots [${link("").repeat(5_000)} ${annotation("Text")}]`,
+    });
+
+    expect(count).toBe(5_001);
+    expect(items).toHaveLength(5_000);
+    expect(items[0].type).toBe("Text");
+  });
+
   it("does not claim to have all if a part cannot be read", async () => {
     expect(
       await read({ 1: `/Annots [${annotation("Text")} 99 0 R]` }, broken),

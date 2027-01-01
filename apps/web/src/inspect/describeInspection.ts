@@ -479,7 +479,7 @@ function describeAnnotations({ annotations }: PdfInspection): Fact {
     note: "Annotations are everything that is laid over a page, such as links, notes, and highlights. Only some of them have words that a person wrote.",
     status: "found",
     summary: `${isComplete ? total : `At least ${total}`}${
-      items.length < count ? ". Among the first" : ""
+      items.length < count ? ". Listed here" : ""
     }: ${parts.join(", ")}`,
     title,
   };
