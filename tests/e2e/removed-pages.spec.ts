@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 const ordinaryPattern = "q /Pattern cs /P1 scn 20 20 90 50 re f Q";
 
@@ -410,3 +410,437 @@ for (const { hasPattern, isClear, label, start } of starts) {
     }
   });
 }
+
+const riskyPattern = {
+  ...linkedPdf,
+  buffer: makeLinkedPdf(
+    "",
+    ["q /Pattern cs 0 /P1 scn 20 20 90 50 re f Q"],
+    true,
+  ),
+  name: "plans.pdf",
+};
+
+async function refuseSplit(page: Page, shared = false) {
+  await page.goto(shared ? "/" : "/#split");
+  const tool = page.locator("#split");
+  if (shared) {
+    await page.locator("#workspace-file-input").setInputFiles(riskyPattern);
+    await page.locator(".tool-option", { hasText: "Split PDF" }).click();
+  } else {
+    await tool.locator("#split-file-input").setInputFiles(riskyPattern);
+  }
+  await tool.getByRole("radio", { name: "Custom Ranges" }).check();
+  await tool.getByLabel("Page ranges").fill("1, 2, 1, 3");
+  await tool.getByRole("button", { name: "Split PDF", exact: true }).click();
+  await expect(tool.getByRole("button", { name: "Review risk" })).toBeVisible();
+  return tool;
+}
+
+test("Split reviews only the affected positions and marks the same files in the ZIP batch", async ({
+  page,
+}) => {
+  const downloads: string[] = [];
+  page.on("download", (file) => downloads.push(file.suggestedFilename()));
+  const tool = await refuseSplit(page);
+  const requests: string[] = [];
+  page.context().on("request", (request) => {
+    if (/^https?:/.test(request.url())) requests.push(request.url());
+  });
+  await page.context().setOffline(true);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const review = tool.getByRole("button", { name: "Review risk" });
+  const dialog = page.getByRole("dialog", {
+    name: "Some files may contain content from other pages",
+  });
+  await review.click();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(dialog).toContainText(riskyPattern.name);
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "File 1 of 4 · part-1-pages-1-1.pdf · page 1",
+    "File 3 of 4 · part-3-pages-1-1.pdf · page 1",
+  ]);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  const confirm = dialog.getByRole("button", {
+    name: "Create split files anyway",
+  });
+  await expect(confirm).toBeDisabled();
+  await page.keyboard.press("Control+z");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const split = tool.getByRole("button", { name: "Split PDF", exact: true });
+  await expect(split).toBeFocused();
+  await expect(review).toHaveCount(0);
+  await split.click();
+  await review.click();
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await dialog.getByRole("checkbox").check();
+  await confirm.click();
+  const rows = tool.locator(".export-result-list__item");
+  await expect(rows).toHaveCount(4);
+  expect(downloads).toEqual([]);
+  for (const i of [0, 1, 2, 3]) {
+    await expect(rows.nth(i).getByText(/may be recoverable/)).toHaveCount(
+      i % 2 === 0 ? 1 : 0,
+    );
+  }
+  await expect(tool.getByText(/The ZIP includes files marked/)).toHaveCount(1);
+  const zip = await download(page, () =>
+    tool.getByRole("button", { name: "Download ZIP" }).click(),
+  );
+  const entries = Object.entries(readZip(zip.bytes));
+  expect(entries).toHaveLength(4);
+  for (const [i, [name, bytes]] of entries.entries()) {
+    const single = await download(page, () =>
+      rows
+        .nth(i)
+        .getByRole("link", { name: /Download PDF/ })
+        .click(),
+    );
+    expect(single.file.suggestedFilename()).toBe(name);
+    expect(single.bytes.equals(bytes)).toBe(true);
+    const n = [1, 2, 1, 3][i];
+    expect(findContent(bytes)).toEqual([
+      ...(n === 3 ? [] : ["pattern-2"]),
+      `picture-${n}`,
+      `text-${n}`,
+    ]);
+  }
+  await split.click();
+  await expect(review).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test("edits, undo, reset and replacement discard a Split review", async ({
+  page,
+}) => {
+  const tool = await refuseSplit(page);
+  const review = tool.getByRole("button", { name: "Review risk" });
+  const ranges = tool.getByLabel("Page ranges");
+  const split = tool.getByRole("button", { name: "Split PDF", exact: true });
+  await ranges.fill("1, 2");
+  await expect(review).toHaveCount(0);
+  await split.click();
+  await expect(review).toBeVisible();
+  await tool.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await split.click();
+  await expect(review).toBeVisible();
+  await tool.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await ranges.fill("1");
+  await split.click();
+  await review.click();
+  await expect(page.getByRole("dialog")).not.toContainText("ZIP");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await split.click();
+  await expect(review).toBeVisible();
+  await tool
+    .locator("#split-file-input")
+    .setInputFiles({ ...linkedPdf, name: riskyPattern.name });
+  await expect(review).toHaveCount(0);
+  await split.click();
+  await expect(
+    tool.getByRole("region", { name: "Export result" }),
+  ).toBeVisible();
+  await expect(tool.getByText(/may be recoverable/)).toHaveCount(0);
+  await tool.locator("#split-file-input").setInputFiles(riskyPattern);
+  await split.click();
+  await expect(review).toBeVisible();
+  await tool.getByRole("button", { name: "Reset tool" }).click();
+  await expect(review).toHaveCount(0);
+});
+
+test("intake invalidates a pending review even if the added PDF is refused", async ({
+  page,
+}) => {
+  const tool = await refuseSplit(page, true);
+  await page.locator("main").evaluate((el) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File(["bad"], "bad.pdf", { type: "application/pdf" }),
+    );
+    el.dispatchEvent(
+      new DragEvent("drop", { bubbles: true, dataTransfer: transfer }),
+    );
+  });
+  await expect(tool.getByRole("button", { name: "Review risk" })).toHaveCount(
+    0,
+  );
+  await expect(tool.getByLabel("Page ranges")).toHaveValue("1, 2, 1, 3");
+});
+
+async function refuseDeletion(
+  page: Page,
+  source: typeof riskyPattern | string = riskyPattern,
+) {
+  await page.goto("/#organize");
+  const tool = page.locator("#organize");
+  await tool.locator("#organize-file-input").setInputFiles(source);
+  await changePage(tool, 2, "Delete page 2");
+  await tool.getByRole("button", { name: /^Create PDF/ }).click();
+  await expect(tool.getByRole("button", { name: "Review risk" })).toBeVisible();
+  return tool;
+}
+
+/** Observe the actual transfer without holding the application open or changing its requests. */
+async function watchWorker(page: Page) {
+  await page.addInitScript(() => {
+    const original = Worker.prototype.postMessage;
+    const state = {
+      source: undefined as Uint8Array | undefined,
+      retries: 0,
+      terminated: 0,
+      hold: false,
+      fail: false,
+      requests: [] as string[],
+    };
+    Object.assign(window, { observed: state });
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      message,
+      ...rest: []
+    ) {
+      if (message?.sourcePageCount !== undefined) {
+        state.requests.push(
+          JSON.stringify([message.pages, message.sourcePageCount]),
+        );
+        if ("confirmedSource" in message) {
+          state.retries++;
+          if (message.confirmedSource !== state.source || "file" in message)
+            throw new Error("different source");
+          const terminate = this.terminate.bind(this);
+          this.terminate = () => {
+            state.terminated++;
+            terminate();
+          };
+          if (state.fail) throw new Error("simulated post failure");
+          if (state.hold) {
+            Object.assign(window, {
+              resumeWorker: () => original.call(this, message, ...rest),
+              lateCompletion: () =>
+                this.dispatchEvent(
+                  new MessageEvent("message", {
+                    data: {
+                      pdf: new Blob(["stale"], { type: "application/pdf" }),
+                    },
+                  }),
+                ),
+            });
+            return;
+          }
+        } else {
+          this.addEventListener("message", (event) => {
+            state.source = event.data.source;
+          });
+        }
+      }
+      original.call(this, message, ...rest);
+    };
+  });
+}
+
+function observed(page: Page) {
+  return page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        observed: {
+          source?: Uint8Array;
+          retries: number;
+          terminated: number;
+          requests: string[];
+        };
+      }
+    ).observed;
+    return {
+      bytes: state.source?.byteLength,
+      retries: state.retries,
+      terminated: state.terminated,
+      requests: state.requests,
+    };
+  });
+}
+
+test("Organize retries once from the exact refused bytes even after a change on disk", async ({
+  page,
+}, info) => {
+  await watchWorker(page);
+  const path = info.outputPath("plans.pdf");
+  await writeFile(path, riskyPattern.buffer);
+  const tool = await refuseDeletion(page, path);
+  expect((await observed(page)).bytes).toBe(riskyPattern.buffer.length);
+  await writeFile(
+    path,
+    Buffer.from(
+      riskyPattern.buffer.toString("latin1").replace("text-1", "text-9"),
+      "latin1",
+    ),
+  );
+  await tool.getByRole("button", { name: "Review risk" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Content from deleted pages may remain",
+  });
+  await expect(dialog).toContainText("plans-organized.pdf");
+  await page.keyboard.press("Control+z");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("checkbox").check();
+  await dialog
+    .getByRole("button", { name: "Create PDF anyway" })
+    .evaluate((el: HTMLButtonElement) => {
+      el.click();
+      el.click();
+    });
+  await expect(
+    tool.getByRole("region", { name: "Export result" }),
+  ).toContainText("Content from deleted pages may be recoverable");
+  const state = await observed(page);
+  expect(state.retries).toBe(1);
+  expect(state.bytes).toBe(0);
+  expect(state.requests).toEqual([state.requests[0], state.requests[0]]);
+  await tool.locator("[data-drag-page]").first().click();
+  for (const width of [320, 1024]) {
+    await page.setViewportSize({ width, height: 568 });
+    const warning = tool.getByText(
+      "Content from deleted pages may be recoverable in this PDF.",
+      { exact: true },
+    );
+    await expect(warning).toBeVisible();
+    expect(
+      await warning.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    expect(
+      await tool
+        .locator(".organize-bar__pages")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+  const { bytes } = await download(page, () =>
+    tool.getByRole("link", { name: "Download PDF" }).click(),
+  );
+  expect(findContent(bytes)).toEqual([
+    "pattern-2",
+    "picture-1",
+    "picture-3",
+    "text-1",
+    "text-3",
+  ]);
+});
+
+test("hiding the tool closes the modal and drops the refused bytes", async ({
+  page,
+}) => {
+  await watchWorker(page);
+  const tool = await refuseDeletion(page);
+  const review = tool.getByRole("button", { name: "Review risk" });
+  await review.click();
+  await page.getByRole("checkbox").check();
+  await page.evaluate(() => {
+    location.hash = "#split";
+  });
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect.poll(async () => (await observed(page)).bytes).toBe(0);
+  await page
+    .locator("#split")
+    .getByRole("radio", { name: "Custom Ranges" })
+    .check();
+  await page.goBack();
+  await expect(tool).toBeVisible();
+  await expect(review).toHaveCount(0);
+  expect((await observed(page)).retries).toBe(0);
+});
+
+test("a failed retry needs a fresh decision, and undo terminates a confirmed worker", async ({
+  page,
+}) => {
+  await watchWorker(page);
+  const tool = await refuseDeletion(page);
+  const review = tool.getByRole("button", { name: "Review risk" });
+  const create = tool.getByRole("button", { name: /^Create PDF/ });
+  const confirm = async () => {
+    await review.click();
+    await page.getByRole("dialog").getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create PDF anyway" }).click();
+  };
+  await page.evaluate(() =>
+    Object.assign((window as unknown as { observed: object }).observed, {
+      fail: true,
+    }),
+  );
+  await confirm();
+  await expect(tool.getByRole("alert")).toBeVisible();
+  await expect(review).toHaveCount(0);
+  await create.click();
+  await expect(review).toBeVisible();
+  await page.evaluate(() =>
+    Object.assign((window as unknown as { observed: object }).observed, {
+      fail: false,
+      hold: true,
+    }),
+  );
+  await confirm();
+  await expect.poll(async () => (await observed(page)).retries).toBe(2);
+  await tool.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => (await observed(page)).terminated).toBe(2);
+  await page.evaluate(() =>
+    (window as unknown as { lateCompletion: () => void }).lateCompletion(),
+  );
+  await expect(tool.getByRole("link", { name: "Download PDF" })).toHaveCount(0);
+  await expect(review).toHaveCount(0);
+});
+
+test("a confirmed deletion can finish in a hidden tool and keeps its warning", async ({
+  page,
+}) => {
+  await watchWorker(page);
+  const tool = await refuseDeletion(page);
+  await page.evaluate(() => {
+    (window as unknown as { observed: { hold: boolean } }).observed.hold = true;
+  });
+  await tool.getByRole("button", { name: "Review risk" }).click();
+  await page.getByRole("dialog").getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create PDF anyway" }).click();
+  await expect.poll(async () => (await observed(page)).retries).toBe(1);
+  await page.evaluate(() => {
+    location.hash = "#split";
+  });
+  await expect(tool).toBeHidden();
+  await page.evaluate(() =>
+    (window as unknown as { resumeWorker: () => void }).resumeWorker(),
+  );
+  await expect.poll(async () => (await observed(page)).terminated).toBe(1);
+  await page.goBack();
+  await expect(
+    tool.getByRole("region", { name: "Export result" }),
+  ).toContainText("Content from deleted pages may be recoverable");
+});
+
+test("cancel, selection and clearing files release the refused source", async ({
+  page,
+}) => {
+  await watchWorker(page);
+  const tool = await refuseDeletion(page);
+  const review = tool.getByRole("button", { name: "Review risk" });
+  const create = tool.getByRole("button", { name: /^Create PDF/ });
+  await review.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
+  await expect.poll(async () => (await observed(page)).bytes).toBe(0);
+  await create.click();
+  await expect(review).toBeVisible();
+  await tool.locator("[data-drag-page]").first().click();
+  await expect(review).toHaveCount(0);
+  await expect.poll(async () => (await observed(page)).bytes).toBe(0);
+  await tool.getByRole("button", { name: "Clear selection" }).click();
+  await create.click();
+  await expect(review).toBeVisible();
+  await page.getByRole("button", { name: "Clear files" }).click();
+  await expect.poll(async () => (await observed(page)).bytes).toBe(0);
+  expect((await observed(page)).retries).toBe(0);
+});
