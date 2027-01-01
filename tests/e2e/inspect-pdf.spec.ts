@@ -1,6 +1,10 @@
-import { expect, test, type Page } from "playwright/test";
+import { expect as baseExpect, test, type Page } from "playwright/test";
 
 import { appOrigin, appOriginPattern } from "./origin";
+
+// The first use makes the development server prepare the code of the tool, which takes
+// several seconds while other tests are running.
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 /** PDF source text by object number. A stream is its dictionary and content. */
 type PdfObjects = Record<number, string | readonly [string, string]>;
@@ -565,11 +569,13 @@ test("fits a phone", async ({ page }) => {
     .getByText("Show its metadata")
     .click();
 
-  for (const button of await tool(page)
-    .getByRole("button", { name: "Show all" })
-    .all()) {
-    await button.click();
-  }
+  const showAll = tool(page).getByRole("button", { name: "Show all" });
+
+  await expect(showAll).toHaveCount(2);
+  // Each one has another name afterwards.
+  await showAll.first().click();
+  await showAll.first().click();
+  await expect(showAll).toHaveCount(0);
 
   expect(
     await page.evaluate(
