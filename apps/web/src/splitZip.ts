@@ -1,5 +1,3 @@
-import type { SplitOutput } from "./splitWorkflow";
-
 export type ZipEntry = Readonly<{
   filename: string;
   bytes: Uint8Array;
@@ -28,19 +26,10 @@ export function createSplitZipFilename(filename: string): string {
   return `${baseName}-split.zip`;
 }
 
-export function createSplitZipEntries(
-  outputs: readonly SplitOutput[],
-): readonly ZipEntry[] {
-  return outputs.map((output) => ({
-    filename: output.filename,
-    bytes: output.bytes,
-  }));
-}
-
 export function createZipArchive(
   entries: readonly ZipEntry[],
   limits: ZipLimits = defaultZipLimits,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   if (entries.length === 0) {
     throw new Error("Create split PDFs before downloading a ZIP.");
   }
@@ -191,7 +180,7 @@ function createEndOfCentralDirectoryRecord(
   return record;
 }
 
-function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
+function concatBytes(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const byteLength = parts.reduce((total, part) => total + part.byteLength, 0);
   const bytes = new Uint8Array(byteLength);
   let offset = 0;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  createSplitZipEntries,
   createSplitZipFilename,
   createZipArchive,
   ZipArchiveError,
@@ -19,8 +18,8 @@ describe("createSplitZipFilename", () => {
   });
 });
 
-describe("createSplitZipEntries", () => {
-  it("maps split outputs without changing output filenames or bytes", () => {
+describe("createZipArchive", () => {
+  it("stores split outputs in order with their original filenames and bytes", () => {
     const outputs: readonly SplitOutput[] = [
       {
         bytes: new Uint8Array([1, 2, 3]),
@@ -28,20 +27,33 @@ describe("createSplitZipEntries", () => {
         range: { start: 1, end: 1 },
       },
       {
-        bytes: new Uint8Array([4, 5, 6]),
+        bytes: new Uint8Array([0, 4, 255, 6, 0]).subarray(1, 4),
         filename: "page-02.pdf",
         range: { start: 2, end: 2 },
       },
     ];
 
-    expect(createSplitZipEntries(outputs)).toEqual([
-      { filename: "page-01.pdf", bytes: outputs[0].bytes },
-      { filename: "page-02.pdf", bytes: outputs[1].bytes },
-    ]);
-  });
-});
+    const archive = createZipArchive(outputs);
+    const view = new DataView(archive.buffer);
+    let offset = 0;
 
-describe("createZipArchive", () => {
+    for (const output of outputs) {
+      expect(view.getUint32(offset, true)).toBe(0x04034b50);
+      const size = view.getUint32(offset + 18, true);
+      const nameStart = offset + 30;
+      const nameEnd = nameStart + view.getUint16(offset + 26, true);
+      const dataStart = nameEnd + view.getUint16(offset + 28, true);
+
+      expect(textDecoder.decode(archive.subarray(nameStart, nameEnd))).toBe(
+        output.filename,
+      );
+      offset = dataStart + size;
+      expect(archive.subarray(dataStart, offset)).toEqual(output.bytes);
+    }
+
+    expect(view.getUint32(offset, true)).toBe(0x02014b50);
+  });
+
   it("creates a local ZIP archive containing generated split PDFs", () => {
     const archive = createZipArchive([
       { filename: "page-1.pdf", bytes: new Uint8Array([1, 2, 3]) },
