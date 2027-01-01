@@ -31,6 +31,7 @@ import {
 /** Creates a document from the pages at the given indexes. */
 export type PageExtractor = (
   pageIndexes: readonly number[],
+  keepUncertainResources?: boolean,
 ) => Promise<PDFDocument>;
 
 /** What the whole source document contributes to every extraction. */
@@ -64,9 +65,14 @@ const omittedPageEntries = new Set(["Parent", "B", "DPart"].map(name));
 export function createPageExtractor(document: PDFDocument): PageExtractor {
   const source = readSource(document);
 
-  return async (pageIndexes) => {
+  return async (pageIndexes, keepUncertainResources) => {
     const output = await PDFDocument.create();
-    const copier = new PageCopier(source, pageIndexes, output);
+    const copier = new PageCopier(
+      source,
+      pageIndexes,
+      output,
+      keepUncertainResources,
+    );
 
     copier.copyPages();
 
@@ -88,9 +94,15 @@ export function createPageExtractor(document: PDFDocument): PageExtractor {
 export async function extractDocument(
   document: PDFDocument,
   pageIndexes: readonly number[],
+  keepUncertainResources?: boolean,
 ): Promise<DocumentLosses & Readonly<{ output: PDFDocument }>> {
   const output = await PDFDocument.create({ updateMetadata: false });
-  const copier = new PageCopier(readSource(document), pageIndexes, output);
+  const copier = new PageCopier(
+    readSource(document),
+    pageIndexes,
+    output,
+    keepUncertainResources,
+  );
 
   copier.copyPages();
 
@@ -127,6 +139,7 @@ class PageCopier {
     private readonly source: Source,
     pageIndexes: readonly number[],
     private readonly output: PDFDocument,
+    private readonly keepUncertainResources = false,
   ) {
     this.pages = pageIndexes.map((index) => source.pages[index]);
     this.keptAnnotationRefs = withAncestors(
@@ -422,10 +435,13 @@ class PageCopier {
       }
     }
 
+    // Still trace all pages. Only a confirmed output may keep the possible-use
+    // lists when some entries might belong exclusively to excluded pages.
     if (
       [...uncertainContent].some(
         (object) => removed.has(object) && !kept.has(object),
-      )
+      ) &&
+      this.keepUncertainResources !== true
     ) {
       throw new PdfProcessingError(
         "inseparable-pages",

@@ -1382,6 +1382,81 @@ const unclearContent: Record<string, string> = {
   "a name with an invalid code": "/Im#2 Do",
 };
 
+describe("keeping uncertain shared resources after confirmation", () => {
+  const document = createPdf(inParts("% page", " /Im2 Do\n/Im1 Do"));
+  const ranges = [1, 2, 1, 3].map((page) => ({ start: page, end: page }));
+
+  it("requires every affected output and still filters unrelated resources", async () => {
+    await expect(adapter.split({ document, ranges })).rejects.toMatchObject({
+      code: "inseparable-pages",
+      outputIndexes: [0, 2],
+    });
+    await expect(
+      adapter.split({
+        document,
+        ranges,
+        keepUncertainResourcesFor: new Set([0]),
+      }),
+    ).rejects.toMatchObject({
+      code: "inseparable-pages",
+      outputIndexes: [2],
+    });
+    const outputs = await adapter.split({
+      document,
+      ranges,
+      keepUncertainResourcesFor: new Set([0, 2]),
+    });
+    expect(outputs.map((bytes) => findContent(bytes))).toEqual([
+      ["picture-1", "picture-2"],
+      ["picture-2"],
+      ["picture-1", "picture-2"],
+      ["picture-3"],
+    ]);
+    for (const bytes of outputs)
+      expect((await load(bytes)).getPageCount()).toBe(1);
+    await expect(adapter.split({ document, ranges })).rejects.toMatchObject({
+      outputIndexes: [0, 2],
+    });
+  });
+
+  it("rejects the whole batch on an independent failure even with permission", async () => {
+    for (const keepUncertainResourcesFor of [undefined, new Set([0, 2])]) {
+      await expect(
+        adapter.split({
+          document,
+          ranges: [...ranges, { start: 4, end: 4 }],
+          keepUncertainResourcesFor,
+        }),
+      ).rejects.toMatchObject({ code: "invalid-page-range" });
+    }
+  });
+
+  it("keeps the requested order and rotation, and still checks the source count", async () => {
+    const request = {
+      document,
+      pages: [
+        { pageNumber: 3, turn: 90 },
+        { pageNumber: 1, turn: 0 },
+      ],
+      sourcePageCount: 3,
+      keepUncertainResources: true,
+    } as const;
+    const result = await organizePages(request);
+    const pdf = await load(result.document);
+    expect(pdf.getPages().map((page) => page.getRotation().angle)).toEqual([
+      90, 0,
+    ]);
+    expect(findContent(result.document)).toEqual([
+      "picture-1",
+      "picture-2",
+      "picture-3",
+    ]);
+    await expect(
+      organizePages({ ...request, sourcePageCount: 4 }),
+    ).rejects.toMatchObject({ code: "invalid-document" });
+  });
+});
+
 describe("pages that cannot be separated safely", () => {
   const refusal = { code: "inseparable-pages", name: "PdfProcessingError" };
   /** Encodings that the content below does not have or that are not supported. */

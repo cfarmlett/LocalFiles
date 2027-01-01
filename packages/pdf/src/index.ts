@@ -35,7 +35,18 @@ export type PdfPageRange = Readonly<{
 export type PdfSplitRequest = Readonly<{
   document: Uint8Array;
   ranges: readonly PdfPageRange[];
+  /** Only the zero-based output positions reviewed for this exact split. */
+  keepUncertainResourcesFor?: ReadonlySet<number>;
 }>;
+
+export class InseparableSplitError extends PdfProcessingError {
+  constructor(readonly outputIndexes: readonly number[]) {
+    super(
+      "inseparable-pages",
+      "It is unclear which content of removed pages the kept pages use.",
+    );
+  }
+}
 
 export type PdfMergeRequest = Readonly<{
   documents: readonly Uint8Array[];
@@ -76,8 +87,10 @@ export class LocalPdfAdapter implements PdfAdapter {
     const pageCount = sourceDocument.getPageCount();
     const extractPages = createPageExtractor(sourceDocument);
 
-    return Promise.all(
-      request.ranges.map(async (range) => {
+    // Collect every affected position, including repeated ranges. Technical
+    // failures still reject the batch and cannot lead to a confirmation.
+    const outputs = await Promise.all(
+      request.ranges.map(async (range, index) => {
         if (range.end > pageCount) {
           throw new PdfProcessingError(
             "invalid-page-range",
@@ -85,11 +98,30 @@ export class LocalPdfAdapter implements PdfAdapter {
           );
         }
 
-        const splitDocument = await extractPages(rangeToPageIndexes(range));
+        const splitDocument = await extractPages(
+          rangeToPageIndexes(range),
+          request.keepUncertainResourcesFor?.has(index),
+        ).catch((error: unknown) => {
+          if (
+            error instanceof PdfProcessingError &&
+            error.code === "inseparable-pages"
+          ) {
+            return undefined;
+          }
+          throw error;
+        });
 
-        return splitDocument.save();
+        return splitDocument?.save();
       }),
     );
+
+    const affected = outputs.flatMap((pdf, index) =>
+      pdf === undefined ? [index] : [],
+    );
+    if (affected.length > 0) {
+      throw new InseparableSplitError(affected);
+    }
+    return outputs.map((pdf) => pdf!);
   }
 
   async merge(request: PdfMergeRequest): Promise<Uint8Array> {
