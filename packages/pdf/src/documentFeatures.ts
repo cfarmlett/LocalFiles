@@ -841,7 +841,7 @@ class FeatureCopier {
   }
 }
 
-function toDict(
+export function toDict(
   context: PDFContext,
   object: PDFObject | undefined,
 ): PDFDict | undefined {
@@ -876,7 +876,7 @@ function isScript(action: PDFDict): boolean {
 }
 
 /** The entries of a name tree, in any order. */
-function readNameTree(
+export function readNameTree(
   context: PDFContext,
   root: PDFObject | undefined,
 ): NameTreeEntry[] {
