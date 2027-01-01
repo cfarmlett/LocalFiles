@@ -886,7 +886,7 @@ test("a lost connection is named if the tool cannot be loaded", async ({
   await page.goto("/#organize");
   await page.locator("#organize-file-input").setInputFiles(pdf("a.pdf", 2));
   await expect(page.getByRole("alert")).toContainText(
-    "Organize Pages could not be loaded. Check your connection",
+    "The page preview could not be loaded. Check your connection",
   );
 });
 

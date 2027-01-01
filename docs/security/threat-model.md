@@ -65,7 +65,8 @@ PDF tooling is a high-risk dependency area because parsers handle complex, attac
 
 LocalFiles uses two PDF libraries. `pdf-lib` reads and writes documents in every
 tool. PDF.js reads and draws pages in Organize Pages, Split PDF, and Merge PDF. Merge
-PDF opens every selected PDF with it, one after another, to show the first pages. Both
+PDF uses it to draw the first pages of PDFs in or near the visible part of the list.
+It draws up to two covers at a time and closes each preview after drawing it. Both
 libraries handle untrusted files, so security updates for either need prompt attention.
 PDF.js parses documents in a worker, does not run scripts from PDFs, and is served with
 the application; its fonts and decoders are included, so that a document cannot cause a
