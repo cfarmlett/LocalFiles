@@ -331,7 +331,7 @@ describe("annotations", () => {
     }).get("Comments and annotations");
 
     expect(fact?.summary).toBe(
-      "At least 7000 items. Among the first: 1 highlight or other mark",
+      "At least 7000 items. Listed here: 1 highlight or other mark",
     );
     expect(fact?.entryGroups?.at(-1)?.title).toBe("And 6999 more");
   });
