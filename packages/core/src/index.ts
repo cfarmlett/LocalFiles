@@ -64,7 +64,7 @@ export function validatePageRange(
   range: PageRange,
   options: PageRangeValidationOptions = {},
 ): ValidationResult {
-  return toValidationResult(getPageRangeErrors(range, options, false));
+  return toValidationResult(getPageRangeErrors(range, options));
 }
 
 export function normalizePageRange(
@@ -98,7 +98,7 @@ export function validatePageRanges(
   }
 
   const errors = ranges.flatMap((range, index) =>
-    getPageRangeErrors(range, options, false).map(
+    getPageRangeErrors(range, options).map(
       (error) => `Range ${index + 1}: ${error}`,
     ),
   );
@@ -130,7 +130,6 @@ export function normalizePageRanges(
 function getPageRangeErrors(
   range: PageRange,
   options: PageRangeValidationOptions,
-  allowReversed: boolean,
 ): string[] {
   const errors: string[] = [];
 
@@ -150,7 +149,7 @@ function getPageRangeErrors(
     return errors;
   }
 
-  if (!allowReversed && range.start > range.end) {
+  if (range.start > range.end) {
     errors.push("Page range start must be less than or equal to end.");
   }
 

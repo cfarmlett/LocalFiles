@@ -7,7 +7,6 @@ import type {
 import { getPdfErrorMessage, validatePdfFile } from "./mergeWorkflow";
 
 export type MetadataRemovalFileItem = Readonly<{
-  id: string;
   file: File;
   bytes: Uint8Array;
   metadata: PdfDocumentMetadata;
@@ -26,7 +25,6 @@ export type MetadataDisplayField = Readonly<{
 export async function buildMetadataRemovalFileItem(
   file: File,
   adapter: PdfAdapter,
-  createId: () => string,
 ): Promise<MetadataRemovalFileItem> {
   const validation = validatePdfFile(file);
 
@@ -38,7 +36,6 @@ export async function buildMetadataRemovalFileItem(
   const metadata = await adapter.readMetadata(bytes);
 
   return {
-    id: createId(),
     file,
     bytes,
     metadata,

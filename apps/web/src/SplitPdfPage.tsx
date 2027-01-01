@@ -21,7 +21,6 @@ import { ClearFilesButton } from "./ClearFilesButton";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
 import { validatePdfFile } from "./mergeWorkflow";
-import { createItemId } from "./itemId";
 import { getHistoryKey } from "./BarButton";
 import {
   openLocalPreview,
@@ -208,11 +207,7 @@ export function SplitPdfPage({
     setErrors([]);
 
     try {
-      const nextFile = await buildSplitFileItem(
-        selectedFile,
-        adapter,
-        createItemId,
-      );
+      const nextFile = await buildSplitFileItem(selectedFile, adapter);
 
       if (fileOperations.current.isCurrent(operationToken)) {
         dispatch({ pageCount: nextFile.metadata.pageCount, type: "open" });

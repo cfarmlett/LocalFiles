@@ -10,7 +10,6 @@ import { getPdfErrorMessage, validatePdfFile } from "./mergeWorkflow";
 export type SplitMode = "interval" | "custom-ranges";
 
 export type SplitFileItem = Readonly<{
-  id: string;
   file: File;
   bytes: Uint8Array;
   metadata: PdfDocumentMetadata;
@@ -47,7 +46,6 @@ function createSplitPartPrefix(
 export async function buildSplitFileItem(
   file: File,
   adapter: PdfAdapter,
-  createId: () => string,
 ): Promise<SplitFileItem> {
   const validation = validatePdfFile(file);
 
@@ -59,7 +57,6 @@ export async function buildSplitFileItem(
   const metadata = await adapter.readMetadata(bytes);
 
   return {
-    id: createId(),
     file,
     bytes,
     metadata,

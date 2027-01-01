@@ -37,7 +37,6 @@ function createFile(name: string, type = "application/pdf") {
 
 function createItem(): SplitFileItem {
   return {
-    id: "a",
     file: createFile("sample.pdf"),
     bytes: new Uint8Array([1, 2, 3]),
     metadata: { pageCount: 5 },
@@ -234,13 +233,10 @@ describe("createSplitPlan", () => {
 describe("buildSplitFileItem", () => {
   it("selects one PDF and reads metadata through the adapter", async () => {
     const adapter = createAdapter();
-    const item = await buildSplitFileItem(
-      createFile("sample.pdf"),
-      adapter,
-      () => "sample",
-    );
+    const file = createFile("sample.pdf");
+    const item = await buildSplitFileItem(file, adapter);
 
-    expect(item.id).toBe("sample");
+    expect(item.file).toBe(file);
     expect(item.metadata.pageCount).toBe(5);
     expect(adapter.readMetadata).toHaveBeenCalledOnce();
   });

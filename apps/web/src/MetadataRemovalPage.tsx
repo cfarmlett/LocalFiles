@@ -22,7 +22,6 @@ import {
 import { validatePdfFile } from "./mergeWorkflow";
 import { ExportResultPanel } from "./ExportResultPanel";
 import { useExportResultUrls, type ExportResult } from "./exportResults";
-import { createItemId } from "./itemId";
 import { PdfFilePicker } from "./PdfFilePicker";
 
 export type MetadataRemovalPageProps = Readonly<{
@@ -132,7 +131,6 @@ export function MetadataRemovalPage({
       const nextFile = await buildMetadataRemovalFileItem(
         selectedFile,
         adapter,
-        createItemId,
       );
 
       if (asyncOperations.current.isCurrent(operationToken)) {

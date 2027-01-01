@@ -17,7 +17,6 @@ function createFile(name: string, type = "application/pdf") {
 
 function createItem(): MetadataRemovalFileItem {
   return {
-    id: "sample",
     file: createFile("sample.pdf"),
     bytes: new Uint8Array([1, 2, 3]),
     metadata: {
@@ -91,13 +90,10 @@ describe("getMetadataDisplayFields", () => {
 describe("buildMetadataRemovalFileItem", () => {
   it("reads metadata through the adapter", async () => {
     const adapter = createAdapter();
-    const item = await buildMetadataRemovalFileItem(
-      createFile("sample.pdf"),
-      adapter,
-      () => "sample",
-    );
+    const file = createFile("sample.pdf");
+    const item = await buildMetadataRemovalFileItem(file, adapter);
 
-    expect(item.id).toBe("sample");
+    expect(item.file).toBe(file);
     expect(item.metadata.title).toBe("Quarterly Plan");
     expect(adapter.readMetadata).toHaveBeenCalledOnce();
   });
