@@ -32,7 +32,7 @@ const plain: PdfInspection = {
   info: {},
   isTagged: false,
   layers: nothing,
-  otherProperties: [],
+  otherProperties: { count: 0, items: [] },
   objectXmp: nothing,
   pageCount: 1,
   pages: [page(1)],
@@ -182,6 +182,10 @@ describe("describeInspection", () => {
     });
     expect(facts.get("Scripts")).toMatchObject({ status: "unknown" });
     expect(facts.get("Scripts")?.summary).toMatch(/XFA/);
+    expect(
+      getFacts({ fields: uncertain, hasXfaForm: true }).get("Form fields")
+        ?.summary,
+    ).toBe("An XFA form. There may also be fields that could not be read.");
   });
 
   it.each([
@@ -198,13 +202,60 @@ describe("describeInspection", () => {
     expect(
       getFacts({
         info: { title: "Plan", unreadableFields: ["createdAt"] },
-        otherProperties: [{ name: "Company", value: "Example" }],
+        otherProperties: {
+          count: 1,
+          items: [{ name: "Company", value: "Example" }],
+        },
       }).get("Standard properties")?.details,
     ).toEqual([
       { label: "Title", value: "Plan" },
       { label: "Created", value: "There is a value, but it cannot be read" },
       { label: "Company", value: "Example" },
     ]);
+  });
+
+  it("says how many standard and added properties are not listed", () => {
+    const items = Array.from({ length: 200 }, (_, index) => ({
+      name: `Key${index}`,
+      value: "v",
+    }));
+    const describeAll = (count: number) =>
+      getFacts({
+        info: { title: "Plan" },
+        otherProperties: { count, items },
+      }).get("Standard properties");
+
+    expect(describeAll(237)?.summary).toBe("238 properties. Listed here: 201");
+    expect(describeAll(237)?.details).toHaveLength(202);
+    expect(describeAll(237)?.details?.at(-1)).toEqual({ label: "And 37 more" });
+    expect(describeAll(200)?.summary).toBe("201 properties");
+    expect(describeAll(200)?.details).toHaveLength(201);
+  });
+
+  it("says if what an action does could not be read", () => {
+    const action = {
+      isDetailUnreadable: true,
+      isUnused: false,
+      trigger: "open",
+      type: "JavaScript",
+    } as const;
+    const find = (...items: PdfInspection["scripts"]["items"]) => ({
+      count: items.length,
+      isComplete: true,
+      items,
+    });
+    const facts = getFacts({
+      actions: find({ ...action, type: "Launch" }),
+      scripts: find(action, { ...action, isDetailUnreadable: false }),
+    });
+
+    expect(facts.get("Scripts")?.details).toEqual([
+      { label: "Runs when the PDF is opened", value: "It could not be read" },
+      { label: "Runs when the PDF is opened", value: undefined },
+    ]);
+    expect(facts.get("Other actions")?.details?.[0].value).toBe(
+      "Its details could not be read",
+    );
   });
 
   it("tells the metadata of the document from that of objects", () => {

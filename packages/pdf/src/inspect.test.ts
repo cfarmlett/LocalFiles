@@ -57,7 +57,7 @@ describe("inspectPdf", () => {
     expect(result).toMatchObject({
       hasXfaForm: false,
       isTagged: false,
-      otherProperties: [],
+      otherProperties: { count: 0, items: [] },
       pageCount: 3,
       unreadableObjectCount: 0,
       version: "1.7",
@@ -304,9 +304,45 @@ describe("properties", () => {
         title: "Plan",
         unreadableFields: ["createdAt"],
       },
-      otherProperties: [{ name: "Company", value: "Example" }],
+      otherProperties: {
+        count: 1,
+        items: [{ name: "Company", value: "Example" }],
+      },
     });
   });
+
+  it.each([200, 237])(
+    "counts all %i added properties, and gives the first 200",
+    async (count) => {
+      const entries = Array.from(
+        { length: count },
+        (_, index) => `/Key${index} (v)`,
+      );
+      const { info, otherProperties } = await inspectPdf(
+        encode(
+          Buffer.from(
+            createPdf(
+              threePages(
+                {},
+                // An empty value is the same as none.
+                { 60: `<< /Title (T) /Empty null ${entries.join(" ")} >>` },
+              ),
+            ),
+          )
+            .toString("latin1")
+            .replace("/Root 1 0 R", "/Root 1 0 R /Info 60 0 R"),
+        ),
+      );
+
+      expect(info.title).toBe("T");
+      expect(otherProperties.count).toBe(count);
+      expect(otherProperties.items).toHaveLength(200);
+      expect(otherProperties.items[199]).toEqual({
+        name: "Key199",
+        value: "v",
+      });
+    },
+  );
 
   it("returns XMP metadata as text", async () => {
     expect(
@@ -452,6 +488,66 @@ describe("forms and annotations", () => {
       { count: 1, filledCount: 1, type: "text" },
     ]);
   });
+
+  const field = { 60: "<< /FT /Tx /T (a) >>" };
+
+  it.each([
+    ["a missing form", "98 0 R", {}, 0],
+    ["a form that is something else", "(form)", {}, 0],
+    ["a missing list", "<< /Fields 98 0 R >>", {}, 0],
+    ["a list that is something else", "<< /Fields 7 >>", {}, 0],
+    ["a missing entry", "<< /Fields [60 0 R 98 0 R] >>", field, 1],
+    ["an entry that is something else", "<< /Fields [(a) 60 0 R] >>", field, 1],
+    [
+      "a missing list within a field",
+      "<< /Fields [60 0 R] >>",
+      { 60: "<< /FT /Tx /T (a) /Kids 98 0 R >>" },
+      1,
+    ],
+    [
+      "a missing entry within a field",
+      "<< /Fields [60 0 R] >>",
+      {
+        60: "<< /FT /Tx /T (a) /Kids [61 0 R 98 0 R] >>",
+        61: "<< /T (b) /Parent 60 0 R >>",
+      },
+      1,
+    ],
+  ])(
+    "does not claim to have all fields with %s",
+    async (_, acroForm, objects, count) => {
+      const result = await inspect({}, objects, `/AcroForm ${acroForm}`);
+
+      expect(result.fields).toMatchObject({ count, isComplete: false });
+      expect(result.annotations.isComplete).toBe(true);
+      // The form in the other format, which can have scripts, would be there.
+      expect(result.scripts.isComplete).toBe(acroForm.startsWith("<<"));
+      expect(result.actions.isComplete).toBe(true);
+    },
+  );
+
+  it.each([
+    ["an empty list", "<< /Fields [] >>", {}, 0],
+    ["no list", "<< /DA (x) >>", {}, 0],
+    ["an empty value", "98 0 R", { 98: "null" }, 0],
+    [
+      "fields that are all there",
+      "<< /Fields [60 0 R] >>",
+      {
+        60: "<< /FT /Tx /T (a) /Kids [61 0 R] >>",
+        61: "<< /T (b) /Parent 60 0 R >>",
+      },
+      1,
+    ],
+  ])(
+    "is sure about the fields with %s",
+    async (_, acroForm, objects, count) => {
+      const result = await inspect({}, objects, `/AcroForm ${acroForm}`);
+
+      expect(result.fields).toMatchObject({ count, isComplete: true });
+      expect(result.scripts.isComplete).toBe(true);
+    },
+  );
 
   it("does not rule out scripts if there is a form in the other format", async () => {
     const result = await inspect({}, {}, "/AcroForm << /Fields [] /XFA (x) >>");
@@ -847,6 +943,177 @@ describe("actions", () => {
       ["SubmitForm", "click", "https://example.com/form"],
     ]);
     expect(result.scripts.count).toBe(0);
+  });
+
+  const outlines = (entries: string) => ({
+    60: "<< /First 61 0 R /Last 61 0 R >>",
+    61: `<< /Title (a) /Parent 60 0 R ${entries} >>`,
+  });
+  const next = (item: string) =>
+    `/OpenAction << /S /GoTo /D [11 0 R /Fit] /Next ${item} >>`;
+
+  it.each([
+    ["on opening", {}, {}, "/OpenAction 98 0 R"],
+    ["on opening, as something else", {}, {}, "/OpenAction 7"],
+    ["without its kind", {}, {}, "/OpenAction << /D [11 0 R /Fit] >>"],
+    ["after another one", {}, {}, next("98 0 R")],
+    ["in a list after another one", {}, {}, next("[98 0 R]")],
+    ["of the document", {}, {}, "/AA << /WC 98 0 R >>"],
+    ["of a page", { 1: "/AA << /O 98 0 R >>" }, {}, ""],
+    ["in a missing list of a page", { 1: "/AA 98 0 R" }, {}, ""],
+    ["of a link", { 2: `/Annots [${link("/A 98 0 R")}]` }, {}, ""],
+    [
+      "of a field that is on no page",
+      {},
+      { 60: "<< /FT /Tx /T (a) /AA << /K 98 0 R >> >>" },
+      "/AcroForm << /Fields [60 0 R] >>",
+    ],
+    ["of a bookmark", {}, outlines("/A 98 0 R"), "/Outlines 60 0 R"],
+    [
+      "by its name",
+      {},
+      {},
+      "/Names << /JavaScript << /Names [(a) 98 0 R] >> >>",
+    ],
+    ["in a missing list of names", {}, {}, "/Names << /JavaScript 98 0 R >>"],
+    [
+      "in a missing part of the names",
+      {},
+      {},
+      "/Names << /JavaScript << /Kids [98 0 R] >> >>",
+    ],
+    ["in missing names", {}, {}, "/Names 98 0 R"],
+  ])(
+    "does not rule out any action if one cannot be read: %s",
+    async (_, pageEntries, objects, catalog) => {
+      const result = await inspect(pageEntries, objects, catalog);
+
+      for (const search of ["actions", "scripts", "webAddresses"] as const) {
+        expect(result[search], search).toMatchObject({
+          count: 0,
+          isComplete: false,
+        });
+      }
+
+      // They are searched for in the whole file.
+      expect(result.files.isComplete).toBe(true);
+      expect(result.annotations.isComplete).toBe(true);
+    },
+  );
+
+  it("keeps the actions that can be read next to one that cannot", async () => {
+    const result = await inspect(
+      { 1: `/Annots [${link("/A << /S /URI /URI (https://example.com) >>")}]` },
+      {},
+      `/OpenAction ${script("open", "/Next 98 0 R")}`,
+    );
+
+    expect(result.scripts).toMatchObject({ count: 1, isComplete: false });
+    expect(result.webAddresses).toMatchObject({ count: 1, isComplete: false });
+  });
+
+  it.each([
+    ["a place to open at", {}, {}, "/OpenAction [11 0 R /Fit]"],
+    ["an empty value", {}, { 98: "null" }, "/OpenAction 98 0 R /AA 98 0 R"],
+    [
+      "actions that only move around",
+      {},
+      {},
+      next("<< /S /Named /N /NextPage >>"),
+    ],
+    [
+      "actions in a circle",
+      {},
+      { 60: "<< /S /GoTo /Next 60 0 R >>" },
+      "/OpenAction 60 0 R",
+    ],
+    [
+      "a bookmark to a page",
+      {},
+      outlines("/Dest [11 0 R /Fit]"),
+      "/Outlines 60 0 R",
+    ],
+    [
+      "names for other things",
+      {},
+      {},
+      "/Names << /Dests << /Names [(a) 98 0 R] >> >>",
+    ],
+    [
+      "a video, whose A is how to play it",
+      { 1: "/Annots [<< /Subtype /Movie /Rect [0 0 9 9] /A true >>]" },
+      {},
+      "",
+    ],
+    [
+      "a tag, whose A are its attributes",
+      {},
+      { 60: "<< /K 61 0 R >>", 61: "<< /S /P /P 60 0 R /T (a) /A 98 0 R >>" },
+      "/StructTreeRoot 60 0 R",
+    ],
+    [
+      "a resource with such a name",
+      { 1: "/Resources << /XObject << /A 50 0 R /AA 50 0 R >> >>" },
+      { 50: form("q") },
+      "",
+    ],
+    [
+      "one in a part that nothing leads to",
+      {},
+      { 60: "<< /Subtype /Link /Rect [0 0 9 9] /A 98 0 R >>" },
+      "",
+    ],
+  ])(
+    "is sure that there are no actions with %s",
+    async (_, pageEntries, objects, catalog) => {
+      const result = await inspect(pageEntries, objects, catalog);
+
+      for (const search of ["actions", "scripts", "webAddresses"] as const) {
+        expect(result[search], search).toMatchObject({
+          count: 0,
+          isComplete: true,
+        });
+      }
+    },
+  );
+
+  it("says if what an action does cannot be read", async () => {
+    const result = await inspect(
+      {
+        1: `/Annots [${[
+          "/S /JavaScript /JS 98 0 R",
+          "/S /JavaScript /JS 70 0 R",
+          "/S /JavaScript /JS ()",
+          "/S /JavaScript /JS (a)",
+          "/S /Launch /F 98 0 R",
+          "/S /Launch /F (b)",
+          "/S /ResetForm",
+        ]
+          .map((entries) => link(`/A << ${entries} >>`))
+          .join(" ")}]`,
+      },
+      { 70: [flate, damaged] },
+    );
+    const describeAll = (items: PdfInspection["actions"]["items"]) =>
+      items
+        .map(({ detail, isDetailUnreadable, type }) =>
+          [type, detail, isDetailUnreadable].join(" "),
+        )
+        .sort();
+
+    expect(describeAll(result.scripts.items)).toEqual([
+      "JavaScript  false",
+      "JavaScript  true",
+      "JavaScript  true",
+      "JavaScript a false",
+    ]);
+    expect(describeAll(result.actions.items)).toEqual([
+      "Launch  true",
+      "Launch b false",
+      "ResetForm  false",
+    ]);
+    // Each one is known, so none is missing.
+    expect(result.scripts.isComplete).toBe(true);
   });
 
   it("does not take tags for actions", async () => {

@@ -2,7 +2,8 @@
 
 **Status:** The owner accepted the prototype on 2026-12-31. It is integrated with 1.7.2 on the
 branch `feature/inspect-pdf`, planned for 1.8.0, and not released. An independent review of
-1282d7c found five defects. They are corrected, and await a closure review.
+1282d7c found five defects. They and three related gaps are corrected, and await a closure
+review.
 
 Investigation does not imply a commitment to ship.
 
@@ -36,19 +37,31 @@ What was read is always kept, and marked as incomplete where a read failed:
   one of its entries is missing, is something else, or does not say its kind, neither
   search says "none", and a count is given as "at least". Scripts, files, addresses, and
   signatures are searched for in all objects, so they do not depend on these lists.
+- **Form fields** are also uncertain if the form, its list of fields, or a list within a
+  field is there but leads to nothing or to something else. If the whole form is lost, so
+  are scripts, because an XFA form could have some. A form with an empty list, or without
+  one, has no fields.
+- **Scripts, addresses, and other actions** are all uncertain if an action that the document
+  names cannot be read or does not say what it does, because it could be of any kind. This
+  covers actions on opening, those of the document, pages, links, form fields, and
+  bookmarks, named scripts, and actions that follow another one. If only the script or the
+  file of an action cannot be read, the action is listed and says so.
 - **Words of a comment** that cannot be read are told from a comment without words.
 - **Text of a page** is called "Maybe incomplete" if any part of the commands of the
   page, or any drawing that the page lists, is missing or cannot be decompressed. It is not
   checked whether the page uses that drawing, so this can be too cautious.
-- **XMP properties** are listed up to 200, with their full number, because all of them are
-  read before the list is cut. Metadata that is too long or not written as it should be is
+- **Properties** that were added to the eight standard ones are listed up to 200, and so are
+  XMP properties. Both come with their full number, because all of them are read before the
+  list is cut. XMP metadata that is too long or not written as it should be is
   not listed, and no number is given.
 
 Not noticed, so nothing is said about it:
 
 - Damage that can still be decompressed, such as changed letters or commands.
-- References to objects that are not in the file, other than those above. For example, a
-  missing list of form fields or a missing action looks as if there was none.
+- References to objects that are not in the file, other than those above. For example, if all
+  standard properties or all bookmarks are missing, it looks as if there were none. A form
+  field whose value is missing counts as not filled in.
+- Actions of a kind that the format does not define, unless they have a script.
 
 ## What Can Be Detected
 

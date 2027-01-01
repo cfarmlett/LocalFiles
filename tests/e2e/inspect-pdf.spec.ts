@@ -458,6 +458,80 @@ test("does not take annotations that it cannot read for none", async ({
   await expect(annotations.locator(".entry")).toContainText("Kept");
 });
 
+test("does not take form fields and actions that it cannot read for none", async ({
+  page,
+}) => {
+  const searches = ["Scripts", "Links to web addresses", "Other actions"];
+
+  // Nothing is uncertain about a form without fields, or a page to open at.
+  await open(
+    page,
+    pdf(
+      "whole.pdf",
+      pages(
+        ["one"],
+        {},
+        "/AcroForm << /Fields [] >> /OpenAction [11 0 R /Fit]",
+      ),
+    ),
+  );
+
+  for (const title of ["Form fields", ...searches]) {
+    await expect(fact(page, title)).toContainText("None found");
+    await expect(fact(page, title)).not.toContainText("Uncertain");
+  }
+
+  await open(
+    page,
+    pdf(
+      "lost.pdf",
+      pages(["one"], {}, "/AcroForm << /Fields 99 0 R >> /OpenAction 98 0 R"),
+    ),
+  );
+
+  for (const title of ["Form fields", ...searches]) {
+    await expect(fact(page, title)).toContainText("Uncertain");
+    await expect(fact(page, title)).toContainText("It may contain some");
+  }
+
+  await expect(fact(page, "Attached files")).toContainText("None found");
+
+  await open(
+    page,
+    pdf(
+      "partial.pdf",
+      pages(
+        ["one"],
+        { 60: "<< /FT /Tx /T (a) >>" },
+        `/AcroForm << /Fields [60 0 R 99 0 R] >>
+         /OpenAction << /S /JavaScript /JS 99 0 R /Next 98 0 R >>`,
+      ),
+    ),
+  );
+  await expect(fact(page, "Form fields")).toContainText("At least 1 field");
+  await expect(fact(page, "Scripts")).toContainText("At least 1 script");
+  await fact(page, "Scripts").locator("summary").click();
+  await expect(fact(page, "Scripts")).toContainText("It could not be read");
+});
+
+test("says how many standard properties are not listed", async ({ page }) => {
+  const properties = fact(page, "Standard properties");
+  const entries = Array.from({ length: 237 }, (_, index) => `/Key${index} (v)`);
+
+  await open(
+    page,
+    pdf(
+      "properties.pdf",
+      pages(["one"], { 60: `<< /Title (Plan) ${entries.join(" ")} >>` }),
+      "/Info 60 0 R",
+    ),
+  );
+  await expect(properties).toContainText("238 properties. Listed here: 201");
+  await properties.locator("summary").click();
+  await expect(properties.locator("dt")).toHaveCount(202);
+  await expect(properties.locator("dt").last()).toHaveText("And 37 more");
+});
+
 test("stays quick with thousands of annotations", async ({ page }) => {
   const count = 3000;
 

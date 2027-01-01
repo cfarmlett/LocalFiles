@@ -18,6 +18,7 @@ import {
   type PDFPageLeaf,
 } from "pdf-lib";
 
+import { hasReadableActions } from "./actionReferences";
 import {
   getAnnotationDicts,
   hasReadableAnnotations,
@@ -118,6 +119,8 @@ export type PdfActionItem = Leftover &
     trigger: "open" | "event" | "click";
     /** An address, a file, or the beginning of a script. */
     detail?: string;
+    /** It has an entry for that, which cannot be read. */
+    isDetailUnreadable: boolean;
   }>;
 
 export type PdfProperty = Readonly<{ name: string; value?: string }>;
@@ -136,7 +139,7 @@ export type PdfInspection = Readonly<{
   isTagged: boolean;
   info: PdfDocumentInfo;
   /** Entries beside the eight standard ones. */
-  otherProperties: readonly PdfProperty[];
+  otherProperties: Pick<Finding<PdfProperty>, "count" | "items">;
   /** The XMP metadata of the document as a whole. */
   xmp: PdfXmp | Readonly<{ status: "none" }>;
   /** XMP metadata of pages, pictures, and other parts. */
@@ -233,6 +236,8 @@ class Inspector {
   private readonly unreadableObjectCount: number;
   /** Whether the lists of the pages lead to all of their annotations and form fields. */
   private readonly hasReadableAnnotations: boolean;
+  /** Whether all that the document names as an action can be read, other than details. */
+  private readonly hasReadableActions: boolean;
   /** Pages can share their commands and drawings, which are then read once. */
   private readonly contentStates = new Map<
     PDFStream,
@@ -261,6 +266,15 @@ class Inspector {
     this.hasReadableAnnotations = this.pages.every((page) =>
       hasReadableAnnotations(this.context, page),
     );
+    this.hasReadableActions = hasReadableActions(
+      this.context,
+      this.catalog,
+      this.pages,
+      // What nothing leads to cannot start an action either.
+      [...this.dicts].flatMap(([dict, { isUnused }]) =>
+        isUnused ? [] : [dict],
+      ),
+    );
   }
 
   inspect(): PdfInspection {
@@ -269,16 +283,28 @@ class Inspector {
     const actions = this.readActions();
     const isScript = ({ type }: PdfActionItem) => type === "JavaScript";
     const isAddress = ({ type }: PdfActionItem) => type === "URI";
-    const scripts = this.toFinding(actions.filter(isScript));
+    const toActionFinding = (items: readonly PdfActionItem[]) => {
+      const finding = this.toFinding(items);
+
+      // One that cannot be read can be of any kind.
+      return {
+        ...finding,
+        isComplete: finding.isComplete && this.hasReadableActions,
+      };
+    };
+    const scripts = toActionFinding(actions.filter(isScript));
+    // Without the form, it is not known whether there is one in the other format.
+    const isFormLost =
+      form === undefined && this.isPresent(this.catalog.get(name("AcroForm")));
 
     const found: Omit<PdfInspection, "info"> = {
-      actions: this.toFinding(
+      actions: toActionFinding(
         actions.filter((action) => !isScript(action) && !isAddress(action)),
       ),
       annotations: this.readAnnotations(),
       changeLimit: this.readChangeLimit(),
       earlierVersionCount: countEarlierVersions(this.bytes),
-      fields: this.readFields(form),
+      fields: this.readFields(form, isFormLost),
       files: this.readFiles(),
       hasXfaForm,
       isTagged: this.catalog.has(name("StructTreeRoot")),
@@ -289,13 +315,16 @@ class Inspector {
       pageCount: this.pages.length,
       pages: this.pages.map((page, index) => this.readPage(page, index + 1)),
       // Forms in the other format can have scripts of their own.
-      scripts: { ...scripts, isComplete: scripts.isComplete && !hasXfaForm },
+      scripts: {
+        ...scripts,
+        isComplete: scripts.isComplete && !hasXfaForm && !isFormLost,
+      },
       signatures: this.readSignatures(),
       unreadableObjectCount: this.unreadableObjectCount,
       version:
         this.readText(this.catalog.get(name("Version"))) ||
         readHeaderVersion(this.bytes),
-      webAddresses: this.toFinding(actions.filter(isAddress)),
+      webAddresses: toActionFinding(actions.filter(isAddress)),
       xmp: this.readXmp(),
     };
 
@@ -391,6 +420,15 @@ class Inspector {
     return shown.length > maxLength ? `${shown.slice(0, maxLength)}…` : shown;
   }
 
+  /** Whether it is text, which can be empty. */
+  private isReadableText(object: PDFObject | undefined): boolean {
+    const value = this.context.lookup(object);
+
+    return value instanceof PDFStream
+      ? this.readStreamState(value) !== "unreadable"
+      : value instanceof PDFString || value instanceof PDFHexString;
+  }
+
   private readOptionalText(
     dict: PDFDict | undefined,
     ...keys: readonly string[]
@@ -420,6 +458,20 @@ class Inspector {
     return numbers.length === 4 && numbers.every(Number.isFinite)
       ? numbers
       : undefined;
+  }
+
+  /** Whether an entry has a value, be it one that can be read or not. */
+  private isPresent(entry: PDFObject | undefined): boolean {
+    return entry !== undefined && this.context.lookup(entry) !== PDFNull;
+  }
+
+  /** Whether an entry has a list that leads to an object each time, or has no value. */
+  private isReadableList(entry: PDFObject | undefined): boolean {
+    const list = this.context.lookup(entry);
+
+    return list instanceof PDFArray
+      ? list.asArray().every((item) => toDict(this.context, item) !== undefined)
+      : !this.isPresent(entry);
   }
 
   private readArray(object: PDFObject | undefined): readonly PDFObject[] {
@@ -607,16 +659,19 @@ class Inspector {
 
   // Properties
 
-  private readOtherProperties(): readonly PdfProperty[] {
+  private readOtherProperties(): PdfInspection["otherProperties"] {
     const info = toDict(this.context, this.context.trailerInfo.Info);
+    const entries = (info?.entries() ?? []).filter(
+      ([key, value]) => !standardInfoKeys.has(key) && value !== PDFNull,
+    );
 
-    return (info?.entries() ?? [])
-      .filter(([key]) => !standardInfoKeys.has(key))
-      .slice(0, maxItems)
-      .map(([key, value]) => ({
+    return {
+      count: entries.length,
+      items: entries.slice(0, maxItems).map(([key, value]) => ({
         name: this.readText(key),
         value: this.readText(value) || undefined,
-      }));
+      })),
+    };
   }
 
   private readXmp(): PdfInspection["xmp"] {
@@ -720,7 +775,10 @@ class Inspector {
 
   // Forms and annotations
 
-  private readFields(form: PDFDict | undefined): Finding<PdfFieldGroup> {
+  private readFields(
+    form: PDFDict | undefined,
+    isFormLost: boolean,
+  ): Finding<PdfFieldGroup> {
     // Viewers also show fields that are missing in the list of the form.
     const widgets = this.pages
       .flatMap((page) => getAnnotationDicts(this.context, page))
@@ -742,6 +800,8 @@ class Inspector {
       value: undefined as PDFObject | undefined,
     }));
     let count = 0;
+    let isReadable =
+      !isFormLost && this.isReadableList(form?.get(name("Fields")));
 
     while (pending.length > 0) {
       const { field, ...inherited } = pending.pop()!;
@@ -751,6 +811,7 @@ class Inspector {
       }
 
       visited.add(field);
+      isReadable &&= this.isReadableList(field.get(name("Kids")));
 
       const type = this.context.lookup(field.get(name("FT"))) ?? inherited.type;
       const value =
@@ -785,7 +846,7 @@ class Inspector {
       });
     }
 
-    return this.toPageFinding(
+    const finding = this.toPageFinding(
       [...groups].map(([type, group]) => ({
         count: group.count,
         filledCount: group.filled,
@@ -793,6 +854,8 @@ class Inspector {
       })),
       count,
     );
+
+    return { ...finding, isComplete: finding.isComplete && isReadable };
   }
 
   private getTopField(field: PDFDict | undefined): PDFDict | undefined {
@@ -935,16 +998,22 @@ class Inspector {
       }
 
       const type = script === undefined ? this.readText(subtype) : "JavaScript";
+      const detail =
+        this.readText(script) ||
+        this.readOptionalText(dict, "URI", "F") ||
+        this.readOptionalText(
+          toDict(this.context, dict.get(name("F"))),
+          "UF",
+          "F",
+        );
 
       actions.push({
         ...use,
-        detail:
-          this.readText(script) ||
-          this.readOptionalText(dict, "URI", "F") ||
-          this.readOptionalText(
-            toDict(this.context, dict.get(name("F"))),
-            "UF",
-            "F",
+        detail,
+        isDetailUnreadable:
+          detail === undefined &&
+          [script, dict.get(name("URI")), dict.get(name("F"))].some(
+            (entry) => this.isPresent(entry) && !this.isReadableText(entry),
           ),
         trigger: triggers.get(dict) ?? "click",
         type,
