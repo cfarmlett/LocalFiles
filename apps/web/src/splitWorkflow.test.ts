@@ -245,9 +245,13 @@ describe("buildSplitFileItem", () => {
 describe("splitFile", () => {
   it("calls the adapter and maps output names", async () => {
     const adapter = createAdapter();
-    const outputs = await splitFile(createItem(), adapter, "interval", {
-      interval: 2,
-    });
+    const outputs = await splitFile(
+      createItem(),
+      adapter,
+      createSplitPlan("interval", 5, {
+        interval: 2,
+      }),
+    );
 
     expect(outputs.map((output) => output.filename)).toEqual([
       "part-1-pages-1-2.pdf",
@@ -264,14 +268,18 @@ describe("splitFile", () => {
     });
   });
 
-  it("rejects out-of-range custom ranges before adapter generation", async () => {
+  it("rejects out-of-range custom ranges before adapter generation", () => {
     const adapter = createAdapter();
 
-    await expect(
-      splitFile(createItem(), adapter, "custom-ranges", {
-        customRanges: "1-3, 4-8",
-      }),
-    ).rejects.toThrow(
+    expect(() =>
+      splitFile(
+        createItem(),
+        adapter,
+        createSplitPlan("custom-ranges", 5, {
+          customRanges: "1-3, 4-8",
+        }),
+      ),
+    ).toThrow(
       "Page range exceeds document length. This PDF contains 5 pages, but the range includes page 8.",
     );
     expect(adapter.split).not.toHaveBeenCalled();
@@ -313,7 +321,11 @@ describe("splitFile", () => {
     };
 
     await expect(
-      splitFile(createItem(), adapter, "interval", { interval: 1 }),
+      splitFile(
+        createItem(),
+        adapter,
+        createSplitPlan("interval", 5, { interval: 1 }),
+      ),
     ).rejects.toMatchObject({
       code: "processing-failed",
     });

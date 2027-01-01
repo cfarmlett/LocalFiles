@@ -29,6 +29,7 @@ import {
 } from "../pageGrid/openLocalPreview";
 import { usePageThumbnails } from "../pageGrid/usePageThumbnails";
 import { PdfFilePicker } from "../PdfFilePicker";
+import { usePageRisk, type ReviewScope } from "../PageRisk";
 import {
   createOrganizedFilename,
   deletePages,
@@ -44,13 +45,19 @@ import {
   type Arrangement,
   type PageSet,
 } from "./arrangement";
-import { createOrganizedPdf, type OrganizedPdf } from "./createOrganizedPdf";
+import {
+  createOrganizedPdf,
+  RefusedDeletion,
+  type OrganizedPdf,
+  type OrganizedPdfRequest,
+} from "./createOrganizedPdf";
 import "./organize.css";
 import { OrganizeBar } from "./OrganizeBar";
 import { organizeSessionReducer } from "./organizeSession";
 import { PageGrid } from "./PageGrid";
 
 export type OrganizePagesPageProps = Readonly<{
+  reviewScope?: ReviewScope;
   carried?: CarriedFiles;
   /** The page count found when the carried file was opened, if it was. */
   carriedPageCount?: number;
@@ -60,7 +67,8 @@ export type OrganizePagesPageProps = Readonly<{
   openPreview?: OpenPreview;
 }>;
 
-type CreatedResult = OrganizedPdf & Readonly<{ filename: string }>;
+type CreatedResult = OrganizedPdf &
+  Readonly<{ filename: string; warning?: string }>;
 
 const noPages: PageSet = new Set();
 
@@ -68,6 +76,7 @@ const signatureNote =
   "This PDF is digitally signed. The new PDF will not have a valid signature.";
 
 export function OrganizePagesPage({
+  reviewScope,
   carried,
   carriedPageCount,
   createPdf = createOrganizedPdf,
@@ -94,6 +103,7 @@ export function OrganizePagesPage({
   const isCarried = carried !== undefined;
   const isOpen = carried?.isOpen ?? true;
   const isReplaced = isReplacedFile(heldFile, carried);
+  const risk = usePageRisk(isReplaced ? undefined : reviewScope);
   const file = isReplaced ? undefined : heldFile;
   const openedFile = isReplaced ? undefined : heldOpenedFile;
   const session = isReplaced ? undefined : heldSession;
@@ -140,6 +150,7 @@ export function OrganizePagesPage({
         ? undefined
         : {
             filename: created.filename,
+            warning: created.warning,
             losses: describeLosses(created),
             size: created.pdf.size,
             url: output.url,
@@ -231,6 +242,7 @@ export function OrganizePagesPage({
 
   // Also ends the work in progress, whose result would be out of date.
   function discardResult() {
+    risk.clear();
     creation.current?.abort();
     creation.current = undefined;
     setIsCreating(false);
@@ -256,12 +268,29 @@ export function OrganizePagesPage({
     setAnnouncement(message);
   }
 
-  async function create() {
+  function select(selected: PageSet) {
+    risk.clear();
+    dispatch({ selected, type: "select" });
+  }
+
+  function create() {
     if (session === undefined || openedFile?.metadata === undefined) {
       return;
     }
 
+    void runCreation(
+      {
+        file: openedFile.file,
+        pages: toOrganizedPages(session.present),
+        sourcePageCount: openedFile.metadata.pageCount,
+      },
+      createOrganizedFilename(openedFile.file.name),
+    );
+  }
+
+  async function runCreation(request: OrganizedPdfRequest, filename: string) {
     discardResult();
+    const offer = risk.begin();
     setErrors([]);
     // What is created is the whole document, never just the selected pages.
     dispatch({ selected: noPages, type: "select" });
@@ -272,27 +301,44 @@ export function OrganizePagesPage({
     creation.current = controller;
 
     try {
-      const result = await createPdf(
-        {
-          file: openedFile.file,
-          pages: toOrganizedPages(session.present),
-          sourcePageCount: openedFile.metadata.pageCount,
-        },
-        controller.signal,
-      );
+      const result = await createPdf(request, controller.signal);
 
       if (!controller.signal.aborted) {
-        setCreated({
-          ...result,
-          filename: createOrganizedFilename(openedFile.file.name),
-        });
+        const warning =
+          "confirmedSource" in request
+            ? "Content from deleted pages may be recoverable in this PDF."
+            : undefined;
+        setCreated({ ...result, filename, warning });
         setAnnouncement(
-          `Your new PDF is ready to download. ${describeLosses(result)}`,
+          `Your new PDF is ready to download. ${warning ?? ""} ${describeLosses(result)}`,
         );
       }
     } catch (error) {
       if (!controller.signal.aborted) {
         setProblem(getOrganizeErrorMessage(error));
+        if ("file" in request && error instanceof RefusedDeletion) {
+          const { pages, sourcePageCount } = request;
+          const confirmedSource = error.source;
+          offer(
+            {
+              tool: "organize",
+              sourceName: request.file.name,
+              filename,
+              deleted: sourcePageCount - pages.length,
+            },
+            () =>
+              void runCreation(
+                { confirmedSource, pages, sourcePageCount },
+                filename,
+              ),
+            // Drop the buffer immediately where supported. Else clearing the
+            // retry releases the application's last reference to it.
+            () =>
+              globalThis.structuredClone?.(null, {
+                transfer: [confirmedSource.buffer],
+              }),
+          );
+        }
       }
     } finally {
       if (creation.current === controller) {
@@ -368,6 +414,7 @@ export function OrganizePagesPage({
 
   return (
     <div className="merge-tool organize-tool" onKeyDown={onKeyDown}>
+      {risk.dialog}
       {isCarried || onClearFiles === undefined ? null : (
         <ClearFilesButton
           disabled={toolFiles.length === 0}
@@ -421,7 +468,7 @@ export function OrganizePagesPage({
               move(movePagesToGap(session.present, pages, gap), pages)
             }
             onRestore={restore}
-            onSelect={(selected) => dispatch({ selected, type: "select" })}
+            onSelect={select}
             onSizeStepChange={setSizeStep}
             onTurn={turn}
             pages={session.present}
@@ -430,6 +477,8 @@ export function OrganizePagesPage({
             thumbnails={thumbnails}
           />
           <OrganizeBar
+            review={risk.action}
+            createButton={risk.createButton}
             canRedo={session.future.length > 0}
             canUndo={session.past.length > 0}
             created={createdPdf}
@@ -438,10 +487,10 @@ export function OrganizePagesPage({
               isCreating || (created !== undefined && output === undefined)
             }
             onClearSelection={() => {
-              dispatch({ selected: noPages, type: "select" });
+              select(noPages);
               setFocusRequest((count) => count + 1);
             }}
-            onCreate={() => void create()}
+            onCreate={create}
             onDelete={() => {
               remove(session.selected);
               setFocusRequest((count) => count + 1);
@@ -462,14 +511,9 @@ export function OrganizePagesPage({
               edit(restorePages(session.present), "Deleted pages restored.");
               setFocusRequest((count) => count + 1);
             }}
-            onSelect={(selected) => dispatch({ selected, type: "select" })}
+            onSelect={select}
             onSelectAll={() =>
-              dispatch({
-                selected: new Set(
-                  keptPages.map(({ pageNumber }) => pageNumber),
-                ),
-                type: "select",
-              })
+              select(new Set(keptPages.map(({ pageNumber }) => pageNumber)))
             }
             onShift={(direction) =>
               move(

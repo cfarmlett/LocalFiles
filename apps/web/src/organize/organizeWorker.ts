@@ -8,13 +8,19 @@ import type {
 import { readSourceFile } from "./readSourceFile";
 
 function respond(response: OrganizedPdfResponse): void {
-  globalThis.postMessage(response);
+  globalThis.postMessage(response, {
+    transfer: "source" in response ? [response.source.buffer] : [],
+  });
 }
 
 globalThis.onmessage = async ({ data }: MessageEvent<OrganizedPdfRequest>) => {
+  let source: Uint8Array<ArrayBuffer> | undefined;
   try {
+    source =
+      "file" in data ? await readSourceFile(data.file) : data.confirmedSource;
     const { document, ...losses } = await organizePages({
-      document: await readSourceFile(data.file),
+      document: source,
+      keepUncertainResources: "confirmedSource" in data ? true : undefined,
       pages: data.pages,
       sourcePageCount: data.sourcePageCount,
     });
@@ -26,6 +32,15 @@ globalThis.onmessage = async ({ data }: MessageEvent<OrganizedPdfRequest>) => {
       }),
     });
   } catch (error) {
+    if (
+      "file" in data &&
+      source !== undefined &&
+      error instanceof PdfProcessingError &&
+      error.code === "inseparable-pages"
+    ) {
+      respond({ code: error.code, message: error.message, source });
+      return;
+    }
     respond(
       error instanceof PdfProcessingError
         ? { code: error.code, message: error.message }

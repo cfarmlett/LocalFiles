@@ -8,6 +8,7 @@ export type ExportResult = Readonly<{
   filename: string;
   content: Uint8Array | Blob;
   detail?: string;
+  warning?: string;
 }>;
 
 export type DownloadableExportResult = ExportResult &

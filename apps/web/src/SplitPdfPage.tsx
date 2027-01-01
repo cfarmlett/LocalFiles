@@ -7,7 +7,12 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { LocalPdfAdapter, type PdfAdapter } from "@localfiles/pdf";
+import {
+  InseparableSplitError,
+  LocalPdfAdapter,
+  type PdfAdapter,
+} from "@localfiles/pdf";
+import { usePageRisk, type ReviewScope } from "./PageRisk";
 
 import { createAsyncOperationTracker } from "./asyncOperationToken";
 import {
@@ -33,7 +38,6 @@ import { SplitGrid, describePages, type ActivePage } from "./split/SplitGrid";
 import type { SplitGroup } from "./split/splitGroups";
 import {
   getSplitPreview,
-  getSplitRequest,
   newSplitSession,
   nothingChosen,
   splitSessionReducer,
@@ -46,10 +50,12 @@ import {
   splitFile,
   type SplitFileItem,
   type SplitOutput,
+  type SplitPlan,
 } from "./splitWorkflow";
 import { createSplitZipFilename, createZipArchive } from "./splitZip";
 
 export type SplitPdfPageProps = Readonly<{
+  reviewScope?: ReviewScope;
   adapter?: PdfAdapter;
   carried?: CarriedFiles;
   onClearFiles?: () => void;
@@ -62,6 +68,7 @@ const noOutputs: readonly SplitOutput[] = [];
 const firstPage: ActivePage = { focusRequest: 0, isJump: false, pageNumber: 1 };
 
 export function SplitPdfPage({
+  reviewScope,
   adapter = defaultAdapter,
   carried,
   onClearFiles,
@@ -86,6 +93,7 @@ export function SplitPdfPage({
   const zipOperations = useRef(createAsyncOperationTracker());
   const isCarried = carried !== undefined;
   const isReplaced = isReplacedFile(heldFile?.file, carried);
+  const risk = usePageRisk(isReplaced ? undefined : reviewScope);
   const file = isReplaced ? undefined : heldFile;
   const outputs = isReplaced ? noOutputs : heldOutputs;
   const isReading = isReplaced || readingFile !== undefined;
@@ -96,20 +104,25 @@ export function SplitPdfPage({
   const thumbnails = usePageThumbnails({
     file: file?.file,
     isOpen: showsPages && (carried?.isOpen ?? true),
-    onFailed: () => dispatch({ type: "lose-pages" }),
+    onFailed: losePages,
     onOpened: (_file, preview) => {
       // If the two libraries see different pages, a picture could stand for a page
       // that ends up in another file.
       const isSame = preview.pageCount === pageCount;
 
       if (!isSame) {
-        dispatch({ type: "lose-pages" });
+        losePages();
       }
 
       return isSame;
     },
     openPreview,
   });
+
+  function losePages() {
+    risk.clear();
+    dispatch({ type: "lose-pages" });
+  }
 
   useCarriedFiles({
     carried,
@@ -149,6 +162,9 @@ export function SplitPdfPage({
         id: output.filename,
         filename: output.filename,
         content: output.bytes,
+        warning: output.mayContainExcludedContent
+          ? "Content from other pages may be recoverable in this file."
+          : undefined,
         detail: `Pages ${output.range.start}${
           output.range.end === output.range.start ? "" : `-${output.range.end}`
         }`,
@@ -236,13 +252,22 @@ export function SplitPdfPage({
       return;
     }
 
+    await runSplit(file, plan);
+  }
+
+  async function runSplit(
+    source: SplitFileItem,
+    request: SplitPlan,
+    confirmed?: ReadonlySet<number>,
+  ) {
     const operationToken = splitOperations.current.begin();
-    const { mode, options } = getSplitRequest(session);
+    const offer = risk.begin();
+    setProblem(undefined);
 
     setIsSplitting(true);
 
     try {
-      const nextOutputs = await splitFile(file, adapter, mode, options);
+      const nextOutputs = await splitFile(source, adapter, request, confirmed);
 
       if (splitOperations.current.isCurrent(operationToken)) {
         setOutputs(nextOutputs);
@@ -250,6 +275,21 @@ export function SplitPdfPage({
     } catch (error) {
       if (splitOperations.current.isCurrent(operationToken)) {
         setProblem(getSplitErrorMessage(error));
+        if (confirmed === undefined && error instanceof InseparableSplitError) {
+          const indexes = new Set(error.outputIndexes);
+          offer(
+            {
+              tool: "split",
+              sourceName: source.file.name,
+              total: request.ranges.length,
+              affected: error.outputIndexes.map(
+                (index) =>
+                  `File ${index + 1} of ${request.ranges.length} · ${request.filenames[index]} · ${describePages(request.ranges[index])}`,
+              ),
+            },
+            () => void runSplit(source, request, indexes),
+          );
+        }
       }
     } finally {
       if (splitOperations.current.isCurrent(operationToken)) {
@@ -327,6 +367,7 @@ export function SplitPdfPage({
   }
 
   function discardResults() {
+    risk.clear();
     invalidateSplitOperation();
     clearOutputs();
     setProblem(undefined);
@@ -426,6 +467,7 @@ export function SplitPdfPage({
 
   return (
     <div className="merge-tool split-tool" onKeyDown={onKeyDown}>
+      {risk.dialog}
       {isCarried || onClearFiles === undefined ? null : (
         <ClearFilesButton
           disabled={toolFiles.length === 0}
@@ -589,6 +631,8 @@ export function SplitPdfPage({
         ) : null}
 
         <SplitBar
+          review={risk.action}
+          createButton={risk.createButton}
           canRedo={session.future.length > 0}
           canReset={canReset}
           canSplit={canSplit}
@@ -619,8 +663,11 @@ export function SplitPdfPage({
                   outputs.length > 1
                     ? {
                         busyLabel: "Preparing ZIP...",
-                        description:
-                          "Download all generated split PDFs together as one ZIP file.",
+                        description: outputs.some(
+                          (output) => output.mayContainExcludedContent,
+                        )
+                          ? "The ZIP includes files marked below that may contain recoverable content from other pages."
+                          : "Download all generated split PDFs together as one ZIP file.",
                         isBusy: isCreatingZip,
                         label: "Download ZIP",
                         onClick: () => {

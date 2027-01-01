@@ -57,6 +57,9 @@ export function ExportResultPanel({
           <div>
             <strong>{result.filename}</strong>
             {result.detail === undefined ? null : <span>{result.detail}</span>}
+            {result.warning && (
+              <strong className="page-risk-warning">{result.warning}</strong>
+            )}
           </div>
           <PdfOutputActions
             filename={result.filename}

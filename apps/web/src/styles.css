@@ -49,6 +49,64 @@ button:disabled {
   min-height: 100vh;
 }
 
+.page-risk {
+  background: white;
+  border: 1px solid #9aa8b6;
+  border-radius: 10px;
+  color: #25313d;
+  max-height: 90dvh;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  padding: 0;
+  width: min(34rem, 94vw);
+}
+
+.page-risk::backdrop {
+  background: rgb(17 24 32 / 55%);
+}
+
+.page-risk > div {
+  padding: clamp(16px, 4vw, 28px);
+}
+
+.page-risk h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.page-risk ul {
+  padding-left: 20px;
+}
+
+.page-risk label {
+  align-items: baseline;
+  background: #f7f8fa;
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+}
+
+.page-risk input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.page-risk__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.page-risk-warning {
+  color: #7b2c22;
+  display: block;
+  font-size: 0.92rem;
+  max-width: 30ch;
+}
+
 .topbar {
   background: #ffffff;
   border-bottom: 1px solid #d7dde4;
