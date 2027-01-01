@@ -6,7 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./organize": "./src/organize.ts",
-    "./preview": "./src/preview.ts"
+    "./inspect": "./src/inspect.ts",
+    "./preview": "./src/preview.ts",
+    "./text": "./src/text.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

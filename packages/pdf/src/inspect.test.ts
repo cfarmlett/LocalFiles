@@ -1,0 +1,608 @@
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
+import { describe, expect, it } from "vitest";
+
+import { inspectPdf, type PdfInspection } from "./inspect";
+import {
+  createPdf,
+  form,
+  link,
+  picture,
+  threePages,
+  widget,
+} from "./testing/markedPdf";
+
+const encode = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
+const file = (stream: number, filename: string) =>
+  `<< /Type /Filespec /F (${filename}) /EF << /F ${stream} 0 R >> >>`;
+const attachment = {
+  90: ["/Type /EmbeddedFile /Params << /Size 5 >>", "hello"] as const,
+};
+/** Cannot be parsed, and might be anything. */
+const broken = { 99: "<< /S /JavaScript /JS (x) /Broken [ ( >>" };
+const inspect = (...parts: Parameters<typeof threePages>) =>
+  inspectPdf(createPdf(threePages(...parts)));
+const searches = [
+  "actions",
+  "annotations",
+  "fields",
+  "files",
+  "layers",
+  "scripts",
+  "signatures",
+  "webAddresses",
+] as const satisfies readonly (keyof PdfInspection)[];
+
+describe("inspectPdf", () => {
+  it("finds nothing in a plain document, and says that it looked everywhere", async () => {
+    const result = await inspect();
+
+    for (const search of searches) {
+      expect(result[search], search).toEqual({
+        count: 0,
+        isComplete: true,
+        items: [],
+      });
+    }
+
+    expect(result).toMatchObject({
+      hasXfaForm: false,
+      isTagged: false,
+      otherProperties: [],
+      otherXmpCount: 0,
+      pageCount: 3,
+      unreadableObjectCount: 0,
+      version: "1.7",
+      xmp: { status: "none" },
+    });
+    expect(result.changeLimit).toBeUndefined();
+  });
+
+  it("does not claim that something is absent if a part cannot be read", async () => {
+    const result = await inspect({}, broken);
+
+    expect(result.unreadableObjectCount).toBe(1);
+
+    for (const search of searches) {
+      expect(result[search], search).toMatchObject({
+        count: 0,
+        isComplete: false,
+      });
+    }
+  });
+
+  it("does not change the bytes it is given", async () => {
+    const bytes = createPdf(
+      threePages({}, attachment, `/AF [${file(90, "a")}]`),
+    );
+    const before = bytes.slice();
+
+    await inspectPdf(bytes);
+
+    expect(bytes).toEqual(before);
+  });
+
+  it("refuses what is not a PDF, and what is encrypted", async () => {
+    await expect(inspectPdf(encode("hello"))).rejects.toMatchObject({
+      code: "invalid-document",
+    });
+
+    const pdf = Buffer.from(createPdf(threePages())).toString("latin1");
+
+    await expect(
+      inspectPdf(
+        encode(
+          pdf.replace(
+            "/Root 1 0 R",
+            "/Root 1 0 R /Encrypt << /Filter /Standard /V 1 /R 2 /P -4 /O (o) /U (u) >>",
+          ),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "encrypted-document" });
+  });
+});
+
+describe("pages", () => {
+  it("gives the size as shown, and the rotation", async () => {
+    const { pages } = await inspect({
+      1: "/MediaBox [0 0 200 100] /Rotate 90",
+      2: "/CropBox [10 20 110 220] /Rotate -90 /UserUnit 2",
+      3: "/Rotate 45",
+    });
+
+    expect(pages).toMatchObject([
+      { rotation: 90, size: { height: 200, width: 100 } },
+      { rotation: 270, size: { height: 200, width: 400 } },
+      { size: { height: 300, width: 300 } },
+    ]);
+    expect(pages[2].rotation).toBeUndefined();
+  });
+
+  it("does not make up a size", async () => {
+    const { pages } = await inspect({
+      1: "/MediaBox [0 0 (wide) 100]",
+      2: "/MediaBox [5 5 5 5]",
+    });
+
+    expect(pages.map(({ size }) => size)).toEqual([
+      undefined,
+      undefined,
+      { height: 300, width: 300 },
+    ]);
+  });
+
+  it("tells empty pages from those with commands that cannot be read", async () => {
+    const { pages } = await inspect(
+      {},
+      {
+        21: ["", " \n"],
+        22: ["/Filter /FlateDecode", "not compressed"],
+      },
+    );
+
+    expect(pages.map(({ content }) => content)).toEqual([
+      "none",
+      "unreadable",
+      "readable",
+    ]);
+  });
+
+  it("notices when the commands of a page are missing", async () => {
+    const objects = { ...threePages() } as Record<number, string>;
+
+    delete objects[21];
+
+    const { pages } = await inspectPdf(createPdf(objects));
+
+    expect(pages[0].content).toBe("unreadable");
+  });
+
+  it("finds pictures, also inside drawings", async () => {
+    const { pages } = await inspect(
+      {
+        1: "/Resources << /XObject << /A 81 0 R >> >>",
+        2: "/Resources << /XObject << /A 82 0 R >> >>",
+      },
+      {
+        81: picture(1),
+        82: form("/B Do", "/Resources << /XObject << /B 81 0 R >> >>"),
+      },
+    );
+
+    expect(pages.map(({ hasPicture }) => hasPicture)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("notices fonts that do not say what their characters are", async () => {
+    const font = (ordering: string, entries = "") =>
+      `/Resources << /Font << /F1 << /Type /Font /Subtype /Type0 /Encoding /Identity-H ${entries}
+        /DescendantFonts [<< /Subtype /CIDFontType2 /CIDSystemInfo << /Ordering (${ordering}) >> >>] >> >> >>`;
+    const { pages } = await inspect(
+      {
+        1: font("Identity"),
+        2: font("Identity", "/ToUnicode 70 0 R"),
+        3: font("Japan1"),
+      },
+      { 70: ["", "begincmap endcmap"] },
+    );
+
+    expect(pages.map(({ hasUnmappedFont }) => hasUnmappedFont)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe("properties", () => {
+  it("reads standard and other properties, and says which are unreadable", async () => {
+    const pdf = await PDFDocument.create();
+
+    pdf.addPage();
+    pdf.setTitle("Plan");
+    pdf.setAuthor("A. Writer");
+
+    const info = pdf.context.lookup(pdf.context.trailerInfo.Info);
+
+    Object.entries({ CreationDate: "yesterday", Company: "Example" }).forEach(
+      ([key, value]) =>
+        (info as unknown as Map<PDFName, PDFString>).set(
+          PDFName.of(key),
+          PDFString.of(value),
+        ),
+    );
+
+    expect(await inspectPdf(await pdf.save())).toMatchObject({
+      info: {
+        author: "A. Writer",
+        title: "Plan",
+        unreadableFields: ["createdAt"],
+      },
+      otherProperties: [{ name: "Company", value: "Example" }],
+    });
+  });
+
+  it("returns XMP metadata as text, and counts that of other parts", async () => {
+    const xmp = (text: string) =>
+      ["/Type /Metadata /Subtype /XML", text] as const;
+
+    expect(
+      await inspect(
+        { 1: "/Metadata 71 0 R" },
+        { 70: xmp("<x>main</x>"), 71: xmp("<x>page</x>") },
+        "/Metadata 70 0 R",
+      ),
+    ).toMatchObject({
+      otherXmpCount: 1,
+      xmp: { isShortened: false, status: "found", text: "<x>main</x>" },
+    });
+  });
+
+  it.each([
+    ["a missing object", {}],
+    [
+      "data that is not compressed as it says",
+      { 70: ["/Filter /FlateDecode", "x"] as const },
+    ],
+    ["nothing in it", { 70: ["", ""] as const }],
+  ])(
+    "does not say that there is no XMP metadata with %s",
+    async (_, objects) => {
+      expect(await inspect({}, objects, "/Metadata 70 0 R")).toMatchObject({
+        xmp: { status: "unreadable" },
+      });
+    },
+  );
+});
+
+describe("files", () => {
+  it.each([
+    [
+      "the list of the document",
+      {},
+      `/Names << /EmbeddedFiles << /Names [(a) ${file(90, "a.txt")}] >> >>`,
+    ],
+    ["associated files", {}, `/AF [${file(90, "a.txt")}]`],
+    [
+      "a comment",
+      {
+        1: `/Annots [<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS ${file(90, "a.txt")} >>]`,
+      },
+      "",
+    ],
+  ])("finds one in %s", async (_, pages, catalog) => {
+    const { files } = await inspect(pages, attachment, catalog);
+
+    expect(files).toEqual({
+      count: 1,
+      isComplete: true,
+      items: [
+        { description: undefined, isUnused: false, name: "a.txt", size: 5 },
+      ],
+    });
+  });
+
+  it("finds one that nothing leads to any more", async () => {
+    const { files } = await inspect(
+      {},
+      { ...attachment, 91: file(90, "old.txt") },
+    );
+
+    expect(files.items).toMatchObject([{ isUnused: true, name: "old.txt" }]);
+  });
+
+  it("does not let a name pose as another one", async () => {
+    // Would be shown as "invoice exe.pdf".
+    const name = Buffer.from("\ufeffinvoice\u202Efdp.exe", "utf16le")
+      .swap16()
+      .toString("hex");
+    const { files } = await inspect(
+      {},
+      attachment,
+      `/AF [<< /F (x) /UF <${name}> /EF << /F 90 0 R >> >>]`,
+    );
+
+    expect(files.items[0].name).toBe("invoice fdp.exe");
+  });
+
+  it("gives a long list in part, with the full count", async () => {
+    const { files } = await inspect(
+      {},
+      attachment,
+      `/AF [${Array.from({ length: 300 }, (_, index) => file(90, `${index}`)).join(" ")}]`,
+    );
+
+    expect(files.count).toBe(300);
+    expect(files.items).toHaveLength(200);
+  });
+});
+
+describe("layers", () => {
+  const layers = {
+    60: "<< /Type /OCG /Name (Plan) >>",
+    61: "<< /Type /OCG /Name (Prices) >>",
+  };
+  const settings = (entries: string) =>
+    `/OCProperties << /OCGs [60 0 R 61 0 R] /D << ${entries} >> >>`;
+
+  it.each([
+    ["hidden by name", "/OFF [61 0 R]", [true, false]],
+    ["hidden unless named", "/BaseState /OFF /ON [60 0 R]", [true, false]],
+    ["all shown", "", [true, true]],
+  ])("says which are shown: %s", async (_, entries, shown) => {
+    const result = await inspect({}, layers, settings(entries));
+
+    expect(result.layers.items).toEqual([
+      { isShown: shown[0], name: "Plan" },
+      { isShown: shown[1], name: "Prices" },
+    ]);
+  });
+
+  it("finds a layer that is missing in the list", async () => {
+    const result = await inspect(
+      { 1: "/Resources << /Properties << /L 60 0 R >> >>" },
+      { 60: layers[60] },
+    );
+
+    expect(result.layers.items).toEqual([{ isShown: true, name: "Plan" }]);
+  });
+});
+
+describe("forms and annotations", () => {
+  it("counts each field once, also those missing in the list", async () => {
+    const { fields, hasXfaForm } = await inspect(
+      { 1: "/Annots [41 0 R 42 0 R 44 0 R]", 2: "/Annots [43 0 R]" },
+      {
+        // One field in two places, with the value above them.
+        40: "<< /FT /Tx /T (name) /V (Ann) /Kids [41 0 R 43 0 R] >>",
+        41: widget(1, "/Parent 40 0 R"),
+        42: widget(1, "/FT /Btn /T (agree) /V /Off"),
+        43: widget(2, "/Parent 40 0 R"),
+        44: widget(1, "/FT /Sig /T (sign)"),
+      },
+      "/AcroForm << /Fields [40 0 R 42 0 R] >>",
+    );
+
+    expect(hasXfaForm).toBe(false);
+    expect(fields.count).toBe(3);
+    expect(
+      [...fields.items].sort((a, b) => (a.type < b.type ? -1 : 1)),
+    ).toEqual([
+      { count: 1, filledCount: 0, type: "button" },
+      { count: 1, filledCount: 0, type: "signature" },
+      { count: 1, filledCount: 1, type: "text" },
+    ]);
+  });
+
+  it("does not rule out scripts if there is a form in the other format", async () => {
+    const result = await inspect({}, {}, "/AcroForm << /Fields [] /XFA (x) >>");
+
+    expect(result.hasXfaForm).toBe(true);
+    expect(result.scripts).toMatchObject({ count: 0, isComplete: false });
+    expect(result.files.isComplete).toBe(true);
+  });
+
+  it("groups annotations, and says where they are and which are hidden", async () => {
+    const note = (flags: number) =>
+      `<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /F ${flags} >>`;
+    const { annotations } = await inspect({
+      1: `/Annots [${note(0)} ${note(2)} << /Subtype /Popup >>]`,
+      3: `/Annots [${note(0)} ${link("")}]`,
+    });
+
+    expect(annotations.count).toBe(4);
+    expect(annotations.items).toEqual([
+      { count: 3, hiddenCount: 1, pageNumbers: [1, 3], type: "Text" },
+      { count: 1, hiddenCount: 0, pageNumbers: [3], type: "Link" },
+    ]);
+  });
+});
+
+describe("signatures", () => {
+  /** A file of the given length, with a signature about some of it. */
+  function sign(getRange: (length: number) => string, end = ""): Uint8Array {
+    const create = (range: string) =>
+      Buffer.from(
+        createPdf(
+          threePages(
+            { 1: "/Annots [80 0 R]" },
+            {
+              80: widget(1, "/FT /Sig /T (s) /V 85 0 R"),
+              85: `<< /Type /Sig /Name (Ann) /SubFilter /adbe.pkcs7.detached /ByteRange ${range} /Contents <00> >>`,
+            },
+            "/AcroForm << /SigFlags 3 /Fields [80 0 R] >>",
+          ),
+        ),
+      ).toString("latin1");
+    const width = 40;
+    const { length } = create(" ".repeat(width));
+
+    return encode(create(getRange(length).padEnd(width)) + end);
+  }
+
+  it.each([
+    [
+      "everything",
+      (length: number) => `[0 10 20 ${length - 20}]`,
+      "",
+      "whole-file",
+    ],
+    [
+      "everything but line breaks",
+      (length: number) => `[0 10 20 ${length - 20}]`,
+      "\r\n",
+      "whole-file",
+    ],
+    [
+      "what was there before",
+      (length: number) => `[0 10 20 ${length - 20}]`,
+      "% more",
+      "part",
+    ],
+    ["only the beginning", () => "[0 10 20 30]", "", "part"],
+    ["more than there is", () => "[0 10 20 99999]", "", "unknown"],
+    ["parts in the wrong order", () => "[0 50 20 30]", "", "unknown"],
+    ["an odd number of values", () => "[0 10 20]", "", "unknown"],
+  ])("finds one about %s", async (_, getRange, end, coverage) => {
+    const { signatures } = await inspectPdf(sign(getRange, end));
+
+    expect(signatures).toMatchObject({
+      count: 1,
+      items: [
+        {
+          coverage,
+          format: "adbe.pkcs7.detached",
+          isUnused: false,
+          kind: "signature",
+          statedName: "Ann",
+        },
+      ],
+    });
+  });
+
+  it("does not count a field that nobody has signed", async () => {
+    const result = await inspect(
+      { 1: "/Annots [80 0 R]" },
+      { 80: widget(1, "/FT /Sig /T (s)") },
+      "/AcroForm << /Fields [80 0 R] >>",
+    );
+
+    expect(result.signatures.count).toBe(0);
+    expect(result.fields.items).toEqual([
+      { count: 1, filledCount: 0, type: "signature" },
+    ]);
+  });
+
+  it.each([
+    ["/P 1", "nothing"],
+    ["/P 3", "forms-and-comments"],
+    ["", "forms"],
+  ])("reads what a certified document allows: %s", async (level, limit) => {
+    const result = await inspect(
+      {},
+      {
+        85: `<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> /Reference [
+          << /TransformMethod /DocMDP /TransformParams << ${level} >> >>] >>`,
+      },
+      "/Perms << /DocMDP 85 0 R >>",
+    );
+
+    expect(result.changeLimit).toBe(limit);
+  });
+});
+
+describe("actions", () => {
+  const script = (code: string, entries = "") =>
+    `<< /S /JavaScript /JS (${code}) ${entries} >>`;
+
+  it("finds scripts wherever they are, and says what starts them", async () => {
+    const { scripts } = await inspect(
+      {
+        1: `/AA << /O ${script("page")} >>`,
+        2: `/Annots [${link(`/A << /S /GoTo /D [11 0 R /Fit] /Next ${script("after link")} >>`)}]`,
+        3: `/Annots [${widget(3, `/FT /Tx /T (t) /AA << /K ${script("key")} >>`)}]`,
+      },
+      { 75: ["", "long script"], 76: script("unused") },
+      `/OpenAction << /S /Named /N /NextPage /Next ${script("open")} >>
+       /Names << /JavaScript << /Names [(a) << /S /JavaScript /JS 75 0 R >>] >> >>`,
+    );
+
+    expect(
+      scripts.items
+        .map(({ detail, isUnused, trigger }) =>
+          [detail, trigger, isUnused ? "unused" : "used"].join(": "),
+        )
+        .sort(),
+    ).toEqual([
+      "after link: click: used",
+      "key: event: used",
+      "long script: open: used",
+      "open: open: used",
+      "page: event: used",
+      "unused: click: unused",
+    ]);
+  });
+
+  it("gives web addresses and other actions apart, as text", async () => {
+    const result = await inspect(
+      {
+        1: `/Annots [
+          ${link("/A << /S /URI /URI (https://example.com/a) >>")}
+          ${link("/A << /S /SubmitForm /F << /FS /URL /F (https://example.com/form) >> >>")}]`,
+      },
+      {},
+      "/OpenAction << /S /Launch /F (calc.exe) >>",
+    );
+
+    expect(result.webAddresses.items).toMatchObject([
+      { detail: "https://example.com/a", trigger: "click", type: "URI" },
+    ]);
+    expect(
+      result.actions.items
+        .map(({ detail, trigger, type }) => [type, trigger, detail])
+        .sort(),
+    ).toEqual([
+      ["Launch", "open", "calc.exe"],
+      ["SubmitForm", "click", "https://example.com/form"],
+    ]);
+    expect(result.scripts.count).toBe(0);
+  });
+
+  it("does not take tags for actions", async () => {
+    const result = await inspect(
+      {},
+      {
+        50: "<< /Type /StructElem /S /Sound /P 51 0 R >>",
+        51: "<< /Type /StructTreeRoot /K 50 0 R >>",
+      },
+      "/StructTreeRoot 51 0 R /Lang (en-GB)",
+    );
+
+    expect(result.actions.count).toBe(0);
+    expect(result).toMatchObject({ isTagged: true, language: "en-GB" });
+  });
+});
+
+describe("earlier versions", () => {
+  async function save(useObjectStreams: boolean): Promise<string> {
+    const pdf = await PDFDocument.create();
+
+    pdf.addPage();
+
+    return Buffer.from(await pdf.save({ useObjectStreams })).toString("latin1");
+  }
+  const count = async (text: string) =>
+    (await inspectPdf(encode(text))).earlierVersionCount;
+  const update = (text: string) =>
+    `${text}\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 2 0 R /Size 9 >>\nstartxref\n${text.length + 1}\n%%EOF\n`;
+
+  it.each([true, false])(
+    "counts each time that something was added",
+    async (useObjectStreams) => {
+      const original = await save(useObjectStreams);
+
+      expect(await count(original)).toBe(0);
+      expect(await count(update(original))).toBe(1);
+      expect(await count(update(update(original)))).toBe(2);
+    },
+  );
+
+  it("ignores the empty list that Word adds, and the first one of web files", async () => {
+    const original = await save(false);
+
+    expect(
+      await count(
+        `${original}\nxref\n0 0\ntrailer\n<< /Root 2 0 R >>\nstartxref\n${original.length + 1}\n%%EOF`,
+      ),
+    ).toBe(0);
+    expect(await count(`${original}\nstartxref\n0\n%%EOF\n`)).toBe(0);
+  });
+
+  it("says nothing if the file has no usable list", async () => {
+    expect(
+      (await inspectPdf(createPdf(threePages()))).earlierVersionCount,
+    ).toBeUndefined();
+  });
+});
