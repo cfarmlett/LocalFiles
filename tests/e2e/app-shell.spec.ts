@@ -673,7 +673,7 @@ test("PDF workflows share an accessible file picker", async ({ page }) => {
 
   await expect(fileInputs).toHaveCount(5);
 
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < 5; index += 1) {
     const fileInput = fileInputs.nth(index);
 
     await expect(fileInput).toHaveAttribute("accept", "application/pdf,.pdf");

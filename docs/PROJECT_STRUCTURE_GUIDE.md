@@ -80,7 +80,7 @@ switching to a branch or version without it, run `pnpm install`.
 | Organize Pages           | `apps/web/src/organize`                                                                     | Page arrangement, its grid, bar, and worker              |
 | Split points on pages    | `apps/web/src/split`                                                                        | Page groups, their grid, and the bar that lists files    |
 | Order of merged PDFs     | `apps/web/src/merge`                                                                        | Order and its history, first pages, list, and bar        |
-| Inspect PDF (prototype)  | `apps/web/src/inspect`                                                                      | What a PDF contains, and the text of its pages           |
+| Inspect PDF              | `apps/web/src/inspect`                                                                      | What a PDF contains, and the text of its pages           |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
 | PDF processing           | `packages/pdf/src`, apart from `preview.ts`                                                 | Adapter contracts and local PDF operations               |

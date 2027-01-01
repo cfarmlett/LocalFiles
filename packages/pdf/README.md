@@ -31,8 +31,8 @@ part of the bundle, so a document cannot cause a request.
 
 `inspectPdf` says what a PDF contains beside its visible pages. A count of zero means that
 there is none only if `isComplete` is true. A signature is found, never verified.
-`extractPdfText` reads the text of each page and can be cancelled. Both are for the
-Inspect PDF prototype, and neither runs or changes anything in the PDF. The
+`extractPdfText` reads the text of each page and can be cancelled. Both are for
+Inspect PDF, and neither runs or changes anything in the PDF. The
 [investigation](../../docs/investigations/pdf-inspection.md) says what they cannot detect.
 
 Splitting and deleting pages use `extractPages.ts` instead of the page copying in

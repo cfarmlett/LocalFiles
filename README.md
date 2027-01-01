@@ -23,6 +23,7 @@ LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
 - Split PDF: choose on the pages where each new file starts, or enter page ranges
 - Merge PDF: order PDFs by their first pages
 - Metadata Removal
+- Inspect PDF: see what a PDF contains beside its pages, and the text of each page
 
 Files can be chosen before a tool and stay selected while moving between tools.
 Split PDF also supports local ZIP export for multi-output jobs. See the

@@ -206,7 +206,8 @@ WebAssembly, opening PDFs, and downloads.
 
 ### DOC-INSPECT-001: Document Inspection
 
-**Status:** Investigating
+**Status:** Planned for 1.8.0. Inspect PDF is implemented and awaits an independent review. See
+the [PDF inspection investigation](investigations/pdf-inspection.md).
 
 Investigate whether LocalFiles can reliably inventory sensitive or hidden PDF
 features before modification, including standard metadata, XMP, attachments,

@@ -11,6 +11,10 @@ operate in browser memory. Organize Pages, Split, and Merge also draw pictures o
 pages there, small ones and, if you magnify a page, a large one. They do not run
 scripts that a PDF contains.
 
+Inspect PDF also works in browser memory. It reads what a PDF contains and the text of
+its pages, and draws pictures of them. It does not change the PDF, run its scripts or
+actions, or open its links or attached files.
+
 The basic flow is:
 
 ```text
@@ -31,6 +35,10 @@ more application file, which draws the pages. In Merge, that is as soon as it ha
 every PDF. The request can show the host that one of these tools is used, but nothing
 about your PDF.
 
+When you first open a PDF in Inspect PDF, your browser downloads that file too, and one or
+two more application files. One of them only Inspect PDF uses, so the request can show the
+host that you use it. They are the same for every PDF and say nothing about yours.
+
 The current application code does not send file data or workflow activity
 to remote APIs. It includes no analytics, telemetry, advertising, tracking,
 external fonts, or CDN-loaded application assets.
@@ -48,7 +56,7 @@ not the application, and does not include your files.
 
 ## Storage and Retention
 
-Selected documents, page pictures, and generated results are held in browser memory
+Selected documents, page pictures, text read from them, and generated results are held in browser memory
 for the current page session. The application does not put documents into local
 storage, session storage, IndexedDB, cloud storage, or a LocalFiles account.
 
@@ -59,7 +67,7 @@ already holds. Cancelling, leaving the tool or changing the request discards
 the pending choice. Processing you already confirmed can finish in another
 view. Nothing is downloaded automatically.
 
-Using Clear files takes your documents, page pictures, and results out of the
+Using Clear files takes your documents, page pictures, text, and results out of the
 application. The browser then frees that memory when it chooses. Until you close or
 reload the page, small parts can stay in memory: the browser's reference to a file you
 chose, and names that a PDF uses inside, such as those of fonts, which the PDF library
@@ -132,6 +140,10 @@ Files made with Split PDF, Organize Pages, or the former Delete Pages tool befor
 before version 1.5.1. Files made with Remove Metadata before version 1.7.1 can still
 contain values that it removed from view. In both cases, the content is not shown but can
 be recovered; make such files again from the original.
+
+Inspect PDF helps you to look into a PDF. It does not prove that a PDF is safe or free of
+hidden content. It does not check whether a digital signature is valid, read text in
+pictures, or look inside attached files. It says so if parts of a PDF cannot be read.
 
 Browser redaction is intentionally unavailable. Hiding content visually is not
 enough to guarantee that sensitive information has been removed from a PDF.
