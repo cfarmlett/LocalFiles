@@ -126,6 +126,28 @@ scan even when the text beside them wraps. Choosing a reference still leads to i
 it does now. Ask PDF is an experiment that is not part of LocalFiles; see the
 [AI features investigation](investigations/ai-features.md).
 
+### UX-015: Web Links and Page References in Inspect PDF
+
+**Status:** Deferred until after 1.8.0. The owner proposed it on 2027-01-01, when accepting the
+preview of 1.8.0, and approved this way of organizing the results. Implementation is not yet
+authorized. It does not block anything.
+
+**Priority:** Medium
+
+Inspect PDF lists a link to a web address both under Links to web addresses and under Comments
+and annotations. List it once, where people look for it:
+
+- Show web links in their own section, each with a reference that leads to its page wherever
+  the page is known.
+- Do not repeat the same web links under Comments and annotations.
+- Keep the number of annotations accurate, and say that web links are listed separately.
+- Keep every comment, and all other details of annotations.
+- Keep links on different pages as separate entries, even if they lead to the same address.
+
+More generally, give every item a reference that leads to its page, wherever the page can be
+identified reliably. Annotations and object-level XMP metadata have one now. Say nothing about a
+page that is not certain.
+
 ### FN-001: Consistent Output Filenames
 
 **Status:** Candidate

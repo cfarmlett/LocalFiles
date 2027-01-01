@@ -6,7 +6,7 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. Version `1.8.0` is in preparation.
+the latest `main`. This release is version `1.8.0`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.8.0
 
-Awaiting owner preview acceptance. The release date remains open.
+Release date: 2027-01-01.
 
 Adds Inspect PDF, a read-only tool. Beside the pages, it shows document properties and XMP
 metadata, attached files, links, annotations, layers, form fields, scripts and other actions,
@@ -65,7 +65,25 @@ One of 290 browser tests failed for `10b4d2c`: "WebKit keeps the warning start a
 visible on short phones" ran into its time limit. Repeated 80 times on a desktop computer, the
 same test also did so once with the released 1.7.2. There, all of its checks had passed, and
 closing the test browser never ended. The application is not involved. The test was not
-changed, so this can happen again.
+changed, so this can happen again. All 290 tests passed for `530c324`.
+
+### Preview acceptance
+
+The owner completed all smoke checks and accepted the Cloudflare preview at
+`530c32457bc76ce4d5c6cb563908f9a80a92a824` on 2027-01-01. All seven preview files matched the
+local build byte for byte. In Chromium, Firefox, and WebKit, all five tools worked with network
+access blocked after loading, made no further requests, and stored nothing.
+
+The owner noticed that the page picture of a Japanese sample PDF is blank, although its text is
+listed. The PDF does not contain its font. An independent viewer shows the text of the same PDF
+once the appropriate font is installed. So this is a limitation of drawing the page picture,
+not a loss of visible content: Inspect PDF does not change the PDF.
+
+### Production verification
+
+Still to be done after the merge: compare the files that localfiles.org serves with the accepted
+build, and repeat the offline checks there, including the Japanese, Chinese, and Korean text
+extraction that needs the character maps.
 
 ## 1.7.2
 

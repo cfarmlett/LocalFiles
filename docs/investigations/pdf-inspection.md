@@ -141,8 +141,9 @@ No defect of confidentiality or integrity was found. Two observations:
 - The early notices of Organize Pages depend in part on the PDF.js functions above, so
   they can come later than possible. The result is checked separately.
 
-## If This Is to Be Released
+## Open After 1.8.0
 
 - Test with real PDFs from common programs, and in Safari on a Mac and an iPhone.
-- Decide how much detail a first version shows. It now shows everything it finds.
+- Organize web links and page references as described in
+  [UX-015](../FEATURE_BACKLOG.md#ux-015-web-links-and-page-references-in-inspect-pdf).
 - Decide whether the page pictures of the other tools should get the character maps.
