@@ -1,0 +1,111 @@
+# PDF Inspection and Text Investigation
+
+**Status:** Prototype on the branch `prototype/document-inspection`, not released.
+
+Investigation does not imply a commitment to ship.
+
+## Question
+
+What can LocalFiles tell about a PDF reliably, in the browser, with the two PDF
+libraries it already has? What must it leave uncertain?
+
+## Approach
+
+Each library sees what the other one does not:
+
+- **pdf-lib** keeps every object of the file, also those that nothing leads to any
+  more. The inspection uses it for the structure:
+  `packages/pdf/src/inspect.ts`.
+- **PDF.js** interprets fonts and drawing commands. The text comes from it:
+  `packages/pdf/src/text.ts`.
+
+Only both together tell an empty page from a scanned or a damaged one. PDF.js gives
+empty text for a page with missing or damaged commands, without an error.
+
+A count of zero means "none" only if every object could be read. If not, Inspect PDF
+says that the PDF may contain some. A PDF is never changed, its scripts never run, and
+its links are shown as text only.
+
+## What Can Be Detected
+
+"Reliable" means that the format says it in a fixed place, and that the search covers
+all objects of the file. It always assumes that every object can be read.
+
+| Area                     | Reliable                                                      | Best effort                                                                        | Not supported                                  |
+| ------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Pages                    | Count, rotation, size as shown                                | A picture on a page suggests a scan, but does not prove one                        | Whether something visible is covered           |
+| Properties               | The eight standard ones, and added ones                       | Dates that do not follow the format are shown as written                           |                                                |
+| XMP metadata             | Whether there is some, for the document and for parts         | Names and values, in both common ways of writing them                              | The meaning of company-specific entries        |
+| Attached files           | In the list, behind comments, and as associated files         | Left-over ones that nothing leads to                                               | What is inside of them                         |
+| Layers                   | Names, and which are hidden at first, by the default settings | Layers missing in the list                                                         | What content is on a layer; rules for printing |
+| Forms                    | Kinds of fields, and how many are filled in                   | Fields missing in the list                                                         | XFA forms: only that there is one              |
+| Comments and annotations | Kinds, pages, and which are hidden                            |                                                                                    | Their content is not shown                     |
+| Signatures               | That there is a signature, and which bytes it says it covers  | The stated name and date, which anyone can write there                             | **Whether it is valid.** Who signed            |
+| Actions and scripts      | Scripts, what starts them, addresses, and programs to start   | Actions of a kind that the format does not define                                  | What a script does                             |
+| Earlier versions         |                                                               | How often the file was added to, from its structure                                | What the earlier versions contained            |
+| Encryption, restrictions | That a PDF is encrypted, which LocalFiles refuses             |                                                                                    | Which restrictions, or anything else about it  |
+| Text                     | Pages whose fonts say which characters they use               | Order of columns and tables; right-to-left writing; fonts without that information | Text in pictures (OCR); text drawn as shapes   |
+
+LocalFiles refuses encrypted PDFs in all tools. This prototype did not change that.
+
+### What PDF.js Alone Would Miss
+
+Tested with synthetic PDFs. Its ready-made functions are not enough for an
+inspection, because they leave out without notice:
+
+- `getAttachments`: associated files, and files behind comments.
+- `getJSActions`: scripts of pages.
+- `getOpenAction`: an action that starts a program.
+- `getMetadata`: XMP that is written as attributes, which is common.
+- Signatures whose stated byte range is unusual.
+
+## Text
+
+`extractPdfText` returns one entry per page, in page order: its number, whether it has
+text, and the text. It can be cancelled, and then frees the document and its worker.
+Nothing is stored or sent.
+
+| Case                                     | Result                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Latin, Greek, Cyrillic, Hindi, ligatures | Right                                                                                      |
+| Japanese, Chinese, Korean                | Right, but only with the character maps of PDF.js. Without them, the text is silently lost |
+| Arabic, Hebrew                           | Often in the wrong order. Inspect PDF calls such text doubtful                             |
+| Several columns                          | In the order of the file, usually column by column. Nothing is guessed                     |
+| Turned text                              | Right, as a paragraph of its own                                                           |
+| Tables                                   | Row by row, without the structure                                                          |
+| Fonts that do not name their characters  | Wrong letters. Detected, and called doubtful                                               |
+| Scanned pages                            | No text. Called "Picture, no text"                                                         |
+| Damaged pages                            | Called unreadable, never empty                                                             |
+
+Time for a dense PDF, as measured on the production build on a desktop computer:
+
+| Browser engine | Pages | Inspection | Text  |
+| -------------- | ----- | ---------- | ----- |
+| Chromium 148   | 2,000 | 0.2 s      | 3.6 s |
+| Firefox 150    | 2,000 | 0.2 s      | 6.2 s |
+| WebKit 26.4    | 200   | 0.2 s      | 7.3 s |
+
+WebKit took about 36 ms per page, some 20 times as long as Chromium. This is the
+Windows build of WebKit, so it says little about Safari. The page shows its progress
+and can be left at any time.
+
+The character maps add 1.5 MB to the part of the app that only Inspect PDF loads
+(1.2 MB compressed for the whole part). Other tools do not load it. A test checks that
+the requests are the same for an English and a Japanese PDF, because a request for a
+single map would reveal the language.
+
+## Observations About the Released Tools
+
+No defect of confidentiality or integrity was found. Two observations:
+
+- The page pictures of the released tools do not have the character maps. Text in a
+  Chinese, Japanese, or Korean font that is not embedded can be missing in them. The
+  created files are not affected.
+- The early notices of Organize Pages depend in part on the PDF.js functions above, so
+  they can come later than possible. The result is checked separately.
+
+## If This Is to Be Released
+
+- Test with real PDFs from common programs, and in Safari on a Mac and an iPhone.
+- Decide how much detail a first version shows. It now shows everything it finds.
+- Decide whether the page pictures of the other tools should get the character maps.

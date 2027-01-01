@@ -54,10 +54,11 @@ File selected by user
 ```
 
 The main boundary is `packages/pdf`, which owns the PDF libraries. Split PDF, Merge
-PDF, and Metadata Removal use its `PdfAdapter` interface. Two separate entry points
-load only when a tool needs them: `@localfiles/pdf/organize`, which Organize Pages
-runs in a worker, and `@localfiles/pdf/preview`, which draws the pages for Organize
-Pages, Split PDF, and Merge PDF.
+PDF, and Metadata Removal use its `PdfAdapter` interface. Separate entry points load
+only when a tool needs them: `@localfiles/pdf/organize`, which Organize Pages
+runs in a worker, `@localfiles/pdf/preview`, which draws the pages for Organize Pages,
+Split PDF, Merge PDF, and Inspect PDF, and `@localfiles/pdf/inspect` and
+`@localfiles/pdf/text`, which read what Inspect PDF shows.
 
 pnpm applies `patches/pdf-lib@1.17.1.patch` to pdf-lib. `pnpm-workspace.yaml` says why. After
 switching to a branch or version without it, run `pnpm install`.
@@ -79,6 +80,7 @@ switching to a branch or version without it, run `pnpm install`.
 | Organize Pages           | `apps/web/src/organize`                                                                     | Page arrangement, its grid, bar, and worker              |
 | Split points on pages    | `apps/web/src/split`                                                                        | Page groups, their grid, and the bar that lists files    |
 | Order of merged PDFs     | `apps/web/src/merge`                                                                        | Order and its history, first pages, list, and bar        |
+| Inspect PDF (prototype)  | `apps/web/src/inspect`                                                                      | What a PDF contains, and the text of its pages           |
 | Split ZIP generation     | `apps/web/src/splitZip.ts`                                                                  | Local ZIP32 creation and limits                          |
 | Domain rules             | `packages/core/src/index.ts`                                                                | Shared types and page-range logic                        |
 | PDF processing           | `packages/pdf/src`, apart from `preview.ts`                                                 | Adapter contracts and local PDF operations               |

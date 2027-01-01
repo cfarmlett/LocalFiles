@@ -10,6 +10,8 @@ PDF implementation details stay in this package so app code does not depend dire
   `PdfDocumentMetadata`, `PdfProcessingError`, `InseparableSplitError` and `IncompatibleLayersError`
 - `@localfiles/pdf/organize`: `organizePages`
 - `@localfiles/pdf/preview`: `openPdfPreview`
+- `@localfiles/pdf/inspect`: `inspectPdf`
+- `@localfiles/pdf/text`: `extractPdfText`
 
 `LocalPdfAdapter` uses `pdf-lib` to read metadata, split PDFs, merge PDFs, and
 remove standard document metadata in memory.
@@ -26,6 +28,12 @@ The result says whether files, scripts, tags, or a valid signature were lost.
 
 `openPdfPreview` draws pages with PDF.js. The PDF.js workers, fonts, and decoders are
 part of the bundle, so a document cannot cause a request.
+
+`inspectPdf` says what a PDF contains beside its visible pages. A count of zero means that
+there is none only if `isComplete` is true. A signature is found, never verified.
+`extractPdfText` reads the text of each page and can be cancelled. Both are for the
+Inspect PDF prototype, and neither runs or changes anything in the PDF. The
+[investigation](../../docs/investigations/pdf-inspection.md) says what they cannot detect.
 
 Splitting and deleting pages use `extractPages.ts` instead of the page copying in
 `pdf-lib`, which also copies the content of pages that a copied page refers to.
