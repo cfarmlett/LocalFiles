@@ -184,6 +184,7 @@ test("one PDF leads to compatible tools and carries into them", async ({
     "Organize Pages",
     "Split PDF",
     "Remove Metadata",
+    "Inspect PDF",
   ]);
   await expect(
     page.getByText("Add another PDF to use Merge PDF."),
@@ -238,6 +239,7 @@ test("a one-page PDF is not offered tools that need more pages", async ({
   expect(await page.locator(".tool-option strong").allTextContents()).toEqual([
     "Organize Pages",
     "Remove Metadata",
+    "Inspect PDF",
   ]);
   await expect(
     page.getByText("Split PDF needs a PDF with more than one page."),
@@ -858,7 +860,7 @@ test("clearing files releases them from every tool", async ({ page }) => {
   await expectOnlyVisibleTool(page, undefined);
   await expect(page.locator(".landing h1")).toBeFocused();
   await expect(page.getByText("private.pdf")).toHaveCount(0);
-  await expect(page.getByText("No PDF selected yet.")).toHaveCount(3);
+  await expect(page.getByText("No PDF selected yet.")).toHaveCount(4);
   await expect(page.getByRole("region", { name: "Export result" })).toHaveCount(
     0,
   );
@@ -947,7 +949,7 @@ async function expectFreshSession(page: Page): Promise<void> {
   await expect(page.locator(".carried-files, .workspace")).toHaveCount(0);
   await expect(page.locator(".merge-file")).toHaveCount(0);
   await expect(exportResult(page.locator("main"))).toHaveCount(0);
-  await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(4);
+  await expect(page.getByText(/^No PDFs? selected yet\.$/)).toHaveCount(5);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await toolScenarios[0].expectDefaults(page.locator("#split"));
 }

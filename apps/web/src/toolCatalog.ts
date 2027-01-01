@@ -1,4 +1,4 @@
-export type ToolId = "organize" | "split" | "merge" | "metadata";
+export type ToolId = "organize" | "split" | "merge" | "metadata" | "inspect";
 
 export type Tool = Readonly<{
   id: ToolId;
@@ -37,6 +37,13 @@ export const tools: readonly Tool[] = [
     id: "metadata",
     label: "Remove Metadata",
     summary: "Clear standard fields such as title and author.",
+    accepts: "one",
+    minimumPages: 1,
+  },
+  {
+    id: "inspect",
+    label: "Inspect PDF",
+    summary: "See what a PDF contains, including what its pages do not show.",
     accepts: "one",
     minimumPages: 1,
   },
