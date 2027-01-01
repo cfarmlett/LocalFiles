@@ -1,0 +1,284 @@
+import {
+  PDFArray,
+  PDFDict,
+  PDFHexString,
+  PDFName,
+  PDFNumber,
+  PDFString,
+  type PDFContext,
+  type PDFObject,
+  type PDFPageLeaf,
+} from "pdf-lib";
+
+import { readNameTree, toDict } from "./documentFeatures";
+
+/** Where a link leads. It is only read, and never followed. */
+export type PdfLinkTarget =
+  | Readonly<{ kind: "page"; pageNumber: number }>
+  | Readonly<{ kind: "web"; address?: string }>
+  | Readonly<{ kind: "file"; name?: string }>
+  /** The name in the document, such as "JavaScript". */
+  | Readonly<{ kind: "action"; type: string }>
+  | Readonly<{ kind: "unknown" }>;
+
+/** Anything that is laid over a page: a link as well as a comment or a highlight. */
+export type PdfAnnotation = Readonly<{
+  pageNumber: number;
+  /** The name in the document, such as "Highlight" or "FileAttachment". */
+  type: string;
+  isHidden: boolean;
+  /** An answer to another comment. */
+  isReply: boolean;
+  /** What someone wrote in it. Most links and many highlights have nothing. */
+  text?: string;
+  /** As the document states it. */
+  author?: string;
+  /** The name of its file, or the words of a stamp. */
+  name?: string;
+  /** Only links have one. */
+  target?: PdfLinkTarget;
+}>;
+
+export type AnnotationSource = Readonly<{
+  catalog: PDFDict;
+  context: PDFContext;
+  pages: readonly PDFPageLeaf[];
+  /** Cleaned text to be shown, or nothing. */
+  readText: (
+    object: PDFObject | undefined,
+    options?: Readonly<{ keepsLines?: boolean; maxLength?: number }>,
+  ) => string;
+}>;
+
+/** Long enough for every comment that someone typed. */
+const maxCommentLength = 20_000;
+
+const name = (text: string) => PDFName.of(text);
+
+export function getAnnotationDicts(
+  context: PDFContext,
+  page: PDFPageLeaf,
+): readonly PDFDict[] {
+  const annotations = context.lookup(page.get(name("Annots")));
+
+  return annotations instanceof PDFArray
+    ? annotations
+        .asArray()
+        .map((annotation) => toDict(context, annotation))
+        .filter((annotation) => annotation !== undefined)
+    : [];
+}
+
+/** In the order of the pages. Form fields, which are listed apart, are left out. */
+export function readAnnotations(
+  source: AnnotationSource,
+): readonly PdfAnnotation[] {
+  const { context, pages, readText } = source;
+  const readDestination = createDestinationReader(source);
+
+  return pages.flatMap((page, index) =>
+    getAnnotationDicts(context, page).flatMap((annotation) => {
+      const type = readText(annotation.get(name("Subtype"))) || "Unknown";
+
+      // A popup is the window of a comment, which is there by itself.
+      if (type === "Widget" || type === "Popup") {
+        return [];
+      }
+
+      const pageNumber = index + 1;
+      const flags = context.lookup(annotation.get(name("F")));
+
+      return [
+        {
+          author: readText(annotation.get(name("T"))) || undefined,
+          // "Hidden" and "NoView" (ISO 32000-2, table 167).
+          isHidden:
+            flags instanceof PDFNumber && (flags.asNumber() & 0b100010) !== 0,
+          isReply:
+            annotation.has(name("IRT")) &&
+            context.lookup(annotation.get(name("RT"))) !== name("Group"),
+          name: readName(source, annotation, type),
+          pageNumber,
+          target:
+            type === "Link"
+              ? readTarget(source, annotation, pageNumber, readDestination)
+              : undefined,
+          text: readComment(source, annotation),
+          type,
+        },
+      ];
+    }),
+  );
+}
+
+function readComment(
+  { readText }: AnnotationSource,
+  annotation: PDFDict,
+): string | undefined {
+  const options = { keepsLines: true, maxLength: maxCommentLength };
+
+  return (
+    readText(annotation.get(name("Contents")), options) ||
+    toPlainText(readText(annotation.get(name("RC")), options)) ||
+    undefined
+  );
+}
+
+/** Formatted comments are written as a small part of HTML. Only the words are used. */
+function toPlainText(text: string): string {
+  const entities: Readonly<Record<string, string>> = {
+    amp: "&",
+    apos: "'",
+    gt: ">",
+    lt: "<",
+    quot: '"',
+  };
+
+  return text
+    .replace(/<\?[^>]*\?>/g, "")
+    .replace(/<br[^>]*>|<\/(?:p|div|li)>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|apos|gt|lt|quot);/g, (_, entity) => entities[entity])
+    .trim();
+}
+
+function readName(
+  { context, readText }: AnnotationSource,
+  annotation: PDFDict,
+  type: string,
+): string | undefined {
+  if (type === "FileAttachment") {
+    const file = toDict(context, annotation.get(name("FS")));
+
+    return (
+      readText(file?.get(name("UF"))) ||
+      readText(file?.get(name("F"))) ||
+      undefined
+    );
+  }
+
+  return type === "Stamp"
+    ? readText(annotation.get(name("Name"))) || undefined
+    : undefined;
+}
+
+type ReadDestination = (object: PDFObject | undefined) => number | undefined;
+
+function readTarget(
+  { context, pages, readText }: AnnotationSource,
+  annotation: PDFDict,
+  pageNumber: number,
+  readDestination: ReadDestination,
+): PdfLinkTarget {
+  const toPage = (target: number | undefined): PdfLinkTarget =>
+    target !== undefined && target >= 1 && target <= pages.length
+      ? { kind: "page", pageNumber: target }
+      : { kind: "unknown" };
+
+  if (annotation.has(name("Dest"))) {
+    return toPage(readDestination(annotation.get(name("Dest"))));
+  }
+
+  const action = toDict(context, annotation.get(name("A")));
+  const type = readText(action?.get(name("S")));
+
+  switch (type) {
+    case "":
+      return { kind: "unknown" };
+    case "GoTo":
+      return toPage(readDestination(action?.get(name("D"))));
+    case "Named":
+      return toPage(
+        {
+          FirstPage: 1,
+          LastPage: pages.length,
+          NextPage: pageNumber + 1,
+          PrevPage: pageNumber - 1,
+        }[readText(action?.get(name("N")))],
+      );
+    case "URI":
+      return {
+        address: readText(action?.get(name("URI"))) || undefined,
+        kind: "web",
+      };
+    case "GoToE":
+    case "GoToR":
+    case "Launch": {
+      const file = action?.get(name("F"));
+      const details = toDict(context, file);
+
+      return {
+        kind: "file",
+        name:
+          readText(details?.get(name("UF"))) ||
+          readText(details?.get(name("F"))) ||
+          readText(file) ||
+          undefined,
+      };
+    }
+    default:
+      return { kind: "action", type };
+  }
+}
+
+/** Finds the page that a destination names, be it by its name or directly. */
+function createDestinationReader({
+  catalog,
+  context,
+  pages,
+}: AnnotationSource): ReadDestination {
+  const pageNumbers = new Map<PDFObject, number>(
+    pages.map((page, index) => [page, index + 1]),
+  );
+  let named: ReadonlyMap<string, PDFObject> | undefined;
+
+  const readNamed = () => {
+    const names = toDict(context, catalog.get(name("Names")));
+    const older = toDict(context, catalog.get(name("Dests")));
+
+    return new Map<string, PDFObject>([
+      ...(older?.entries() ?? []).map(
+        ([key, value]) => [key.decodeText(), value] as const,
+      ),
+      ...readNameTree(context, names?.get(name("Dests"))).flatMap(
+        ({ key, value }) =>
+          isText(key) ? [[key.decodeText(), value] as const] : [],
+      ),
+    ]);
+  };
+
+  return (object) => {
+    let target = context.lookup(object);
+
+    if (isText(target)) {
+      named ??= readNamed();
+      target = context.lookup(named.get(target.decodeText()));
+    }
+
+    if (target instanceof PDFDict) {
+      target = context.lookup(target.get(name("D")));
+    }
+
+    if (!(target instanceof PDFArray) || target.size() === 0) {
+      return undefined;
+    }
+
+    const page = context.lookup(target.get(0));
+
+    return page instanceof PDFNumber
+      ? page.asNumber() + 1
+      : page === undefined
+        ? undefined
+        : pageNumbers.get(page);
+  };
+}
+
+function isText(
+  object: PDFObject | undefined,
+): object is PDFName | PDFString | PDFHexString {
+  return (
+    object instanceof PDFName ||
+    object instanceof PDFString ||
+    object instanceof PDFHexString
+  );
+}

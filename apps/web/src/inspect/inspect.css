@@ -120,8 +120,126 @@ summary .fact__title::after {
 }
 
 .fact__details dd,
-.fact__note {
+.fact__note,
+.entry__note {
   color: #536171;
+}
+
+.fact__entries {
+  border-left: 3px solid #d7dde4;
+  margin: 10px 0 4px;
+  max-height: 26rem;
+  overflow-y: auto;
+  padding-left: 12px;
+  position: relative;
+}
+
+.fact__entries h4 {
+  background: #ffffff;
+  font-size: 0.95rem;
+  margin: 0;
+  padding: 6px 0;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.fact__entries h4 span {
+  color: #536171;
+  font-weight: 400;
+}
+
+.fact__entries section + section {
+  margin-top: 12px;
+}
+
+.fact__entries ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Those out of view are not drawn, as there can be thousands. */
+.entry {
+  column-gap: 12px;
+  contain-intrinsic-size: auto 42px;
+  content-visibility: auto;
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  padding: 6px 3px;
+  /* A page that gets the focus is not behind the title. */
+  scroll-margin-top: 40px;
+}
+
+.entry + .entry {
+  border-top: 1px solid #e3e8ed;
+}
+
+.entry p {
+  margin: 0;
+}
+
+.entry__label {
+  font-weight: 700;
+}
+
+.entry__note {
+  font-size: 0.9rem;
+}
+
+.entry .fact__details {
+  max-height: none;
+}
+
+.entry summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.long-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.page-link,
+.text-button {
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  color: #1f4f7f;
+  font-weight: 400;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.page-link {
+  align-self: start;
+  justify-self: start;
+  scroll-margin-top: 48px;
+}
+
+.long-text .text-button {
+  margin-left: 8px;
+}
+
+.page-link:hover,
+.text-button:hover {
+  color: #25313d;
+  text-decoration-thickness: 2px;
+}
+
+.page-link:focus-visible,
+.text-button:focus-visible,
+.entry summary:focus-visible {
+  outline: 3px solid #5d6f82;
+  outline-offset: 1px;
+}
+
+.page-text__back {
+  align-self: start;
+  margin-top: 6px;
 }
 
 .fact__note {
@@ -241,6 +359,17 @@ summary .fact__title::after {
   .fact__details div,
   .page-text__columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entry {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  /* Large enough for a finger. */
+  .page-link,
+  .text-button {
+    margin-block: -4px;
+    padding-block: 4px;
   }
 
   /* Above the pages, and in view while another one is chosen. */

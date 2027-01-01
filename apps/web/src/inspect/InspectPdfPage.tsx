@@ -19,8 +19,9 @@ import { PdfFilePicker } from "../PdfFilePicker";
 import { describeInspection } from "./describeInspection";
 import { FactList } from "./FactList";
 import "./inspect.css";
-import { PageTextViewer } from "./PageTextViewer";
+import { PageTextViewer, type PageRequest } from "./PageTextViewer";
 import { useInspection } from "./useInspection";
+import { readXmpProperties } from "./xmp";
 
 export type InspectPdfPageProps = Readonly<{
   carried?: CarriedFiles;
@@ -38,6 +39,7 @@ export function InspectPdfPage({
 }: InspectPdfPageProps) {
   const [heldFile, setFile] = useState<File>();
   const [pickProblem, setPickProblem] = useState<string>();
+  const [pageRequest, setPageRequest] = useState<PageRequest>();
   const inputRef = useRef<HTMLInputElement>(null);
   const isCarried = carried !== undefined;
   const isOpen = carried?.isOpen ?? true;
@@ -48,7 +50,15 @@ export function InspectPdfPage({
     pickProblem ??
     (error === undefined ? undefined : `${error.file.name}: ${error.message}`);
   const problems = problem === undefined ? [] : [problem];
-  const pageCount = document?.inspection.pageCount;
+  const inspection = document?.inspection;
+  const pageCount = inspection?.pageCount;
+  const groups = useMemo(
+    () =>
+      inspection === undefined
+        ? []
+        : describeInspection(inspection, readXmpProperties),
+    [inspection],
+  );
   const openedFile = useMemo(
     () =>
       file === undefined || pageCount === undefined
@@ -82,6 +92,7 @@ export function InspectPdfPage({
       files.length === 1 ? validatePdfFile(files[0]) : undefined;
 
     setFile(validation?.valid ? files[0] : undefined);
+    setPageRequest(undefined);
     setPickProblem(
       files.length === 0 || validation?.valid
         ? undefined
@@ -140,16 +151,20 @@ export function InspectPdfPage({
             </p>
           )}
           <FactList
-            groups={describeInspection(
-              document.inspection,
-              document.xmpProperties,
-            )}
+            groups={groups}
+            onShowPage={(pageNumber, button) =>
+              setPageRequest({ button, pageNumber })
+            }
           />
           <p className="metadata-limits">
             This list helps you to look into a PDF. It is not proof that a PDF
             is safe or free of hidden content.
           </p>
-          <PageTextViewer document={document} thumbnails={thumbnails} />
+          <PageTextViewer
+            document={document}
+            request={pageRequest}
+            thumbnails={thumbnails}
+          />
         </>
       )}
     </div>

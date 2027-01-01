@@ -9,6 +9,8 @@ import {
 } from "./describeInspection";
 import type { XmpProperties } from "./xmp";
 
+type Annotation = PdfInspection["annotations"]["items"][number];
+
 const nothing: Finding<never> = { count: 0, isComplete: true, items: [] };
 const uncertain: Finding<never> = { count: 0, isComplete: false, items: [] };
 const page = (pageNumber: number) =>
@@ -31,7 +33,7 @@ const plain: PdfInspection = {
   isTagged: false,
   layers: nothing,
   otherProperties: [],
-  otherXmpCount: 0,
+  objectXmp: nothing,
   pageCount: 1,
   pages: [page(1)],
   scripts: nothing,
@@ -46,7 +48,7 @@ function getFacts(
   xmp?: XmpProperties,
 ): ReadonlyMap<string, Fact> {
   return new Map(
-    describeInspection({ ...plain, ...changes }, xmp)
+    describeInspection({ ...plain, ...changes }, () => xmp)
       .flatMap(({ facts }) => facts)
       .map((fact) => [fact.title, fact]),
   );
@@ -61,6 +63,7 @@ const searched = [
   ["Form fields", "fields"],
   ["Comments and annotations", "annotations"],
   ["Digital signatures", "signatures"],
+  ["Object-level XMP metadata", "objectXmp"],
 ] as const;
 
 describe("describeInspection", () => {
@@ -180,21 +183,157 @@ describe("describeInspection", () => {
     ]);
   });
 
-  it("does not hide XMP metadata that it cannot read", () => {
-    expect(
-      getFacts({ xmp: { status: "unreadable" } }).get("XMP metadata"),
-    ).toMatchObject({ status: "unknown" });
-    expect(
-      getFacts({
-        xmp: { isShortened: false, status: "found", text: "<broken" },
-      }).get("XMP metadata"),
-    ).toMatchObject({
-      details: [{ label: "Beginning", value: "<broken" }],
-      status: "unknown",
+  it("tells the metadata of the document from that of objects", () => {
+    const facts = getFacts(
+      {
+        objectXmp: {
+          count: 2,
+          isComplete: true,
+          items: [
+            {
+              isUnused: false,
+              objectType: "picture",
+              pageNumbers: [4, 5],
+              xmp: { isShortened: false, status: "found", text: "<x/>" },
+            },
+            {
+              isUnused: false,
+              objectType: "unknown",
+              pageNumbers: [],
+              xmp: { status: "unreadable" },
+            },
+          ],
+        },
+      },
+      [{ name: "Author (dc:creator)", value: "Ann" }, { name: "dc:type" }],
+    );
+    const entries = facts.get("Object-level XMP metadata")?.entryGroups?.[0]
+      .entries;
+
+    expect(facts.get("Document-level XMP metadata")).toMatchObject({
+      status: "none",
+      summary: "None found",
     });
-    expect(getFacts({ otherXmpCount: 2 }).get("XMP metadata")).toMatchObject({
+    expect(facts.get("Object-level XMP metadata")).toMatchObject({
       status: "found",
+      summary: "Found in 2 objects, 1 of them not readable",
     });
+    expect(entries).toMatchObject([
+      { label: "Picture", note: "On pages 4–5", pageNumber: 4 },
+      {
+        label: "Object of an unknown kind",
+        note: "Its page could not be determined. Its metadata could not be read",
+      },
+    ]);
+    expect(entries?.[0].getDetails?.()).toEqual([
+      { label: "Author (dc:creator)", value: "Ann" },
+      { label: "dc:type", value: "Empty" },
+    ]);
+    expect(entries?.[1].getDetails).toBeUndefined();
+  });
+
+  it.each([
+    [{ status: "unreadable" } as const, /could not be read/, 0],
+    [
+      { isShortened: false, status: "found", text: "<broken" } as const,
+      /not written as it should be/,
+      1,
+    ],
+    [
+      { isShortened: true, status: "found", text: "<x>" } as const,
+      /too long/,
+      1,
+    ],
+  ])("says why it cannot show XMP metadata: %j", (xmp, summary, count) => {
+    const fact = getFacts({ xmp }).get("Document-level XMP metadata");
+
+    expect(fact?.status).toBe("unknown");
+    expect(fact?.summary).toMatch(summary);
+    expect(fact?.details).toHaveLength(count);
+  });
+});
+
+describe("annotations", () => {
+  const annotation = (changes: Partial<Annotation>): Annotation => ({
+    isHidden: false,
+    isReply: false,
+    pageNumber: 1,
+    type: "Text",
+    ...changes,
+  });
+  const describeAll = (...items: readonly Annotation[]) =>
+    getFacts({
+      annotations: { count: items.length, isComplete: true, items },
+    }).get("Comments and annotations");
+
+  it("keeps comments, marks, and the kinds of links apart", () => {
+    const fact = describeAll(
+      annotation({ target: { kind: "page", pageNumber: 9 }, type: "Link" }),
+      annotation({
+        target: { address: "https://example.com", kind: "web" },
+        type: "Link",
+      }),
+      annotation({
+        target: { kind: "action", type: "JavaScript" },
+        type: "Link",
+      }),
+      annotation({ target: { kind: "unknown" }, type: "Link" }),
+      annotation({ type: "Highlight" }),
+      annotation({ type: "constructor" }),
+      annotation({ author: "Ann", text: "Why?" }),
+    );
+
+    expect(fact?.summary).toBe(
+      "7 items: 1 note or comment, 1 highlight or other mark, 1 link to a web address, 1 link within this PDF, 2 other links, 1 other item",
+    );
+    expect(
+      fact?.entryGroups?.map(({ entries, title }) => [
+        title,
+        entries.map(({ label }) => label),
+      ]),
+    ).toEqual([
+      ["Notes and comments", ["Note"]],
+      ["Highlights and other marks", ["Highlight"]],
+      ["Links to web addresses", ["Web link"]],
+      ["Links within this PDF", ["Link to"]],
+      [
+        "Other links",
+        [
+          "Link that runs a script",
+          "Link whose destination could not be determined",
+        ],
+      ],
+      ["Other items", ["Item of the type “constructor”"]],
+    ]);
+  });
+
+  it("only says that there are words if there are some", () => {
+    const entries = describeAll(
+      annotation({ author: "Ann", isHidden: true, text: "Why?" }),
+      annotation({ isReply: true }),
+      annotation({ type: "Underline" }),
+    )?.entryGroups?.flatMap((group) => group.entries);
+
+    expect(entries).toMatchObject([
+      { note: "Author stated as Ann. Hidden on the page", text: "Why?" },
+      { label: "Reply", note: "No text", text: undefined },
+      { label: "Underline", note: undefined, text: undefined },
+    ]);
+  });
+
+  it("says how many are not listed", () => {
+    const fact = getFacts({
+      annotations: {
+        count: 7_000,
+        isComplete: false,
+        items: [annotation({ type: "Highlight" })],
+      },
+    }).get("Comments and annotations");
+
+    expect(fact?.summary).toBe(
+      "At least 7000 items. Among the first: 1 highlight or other mark",
+    );
+    expect(fact?.entryGroups?.at(-1)?.title).toBe("And 6999 more");
   });
 });
 

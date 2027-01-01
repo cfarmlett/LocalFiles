@@ -1,4 +1,7 @@
+import { useState } from "react";
+
 import type { Fact, FactGroup, FactStatus } from "./describeInspection";
+import { DetailList, EntryList, type ShowPage } from "./EntryList";
 
 const statusLabels: Readonly<Record<FactStatus, string | undefined>> = {
   fact: undefined,
@@ -7,10 +10,13 @@ const statusLabels: Readonly<Record<FactStatus, string | undefined>> = {
   unknown: "Uncertain",
 };
 
+export type FactListProps = Readonly<{
+  groups: readonly FactGroup[];
+  onShowPage: ShowPage;
+}>;
+
 /** What was found, by subject. Everything from the document is shown as plain text. */
-export function FactList({
-  groups,
-}: Readonly<{ groups: readonly FactGroup[] }>) {
+export function FactList({ groups, onShowPage }: FactListProps) {
   return (
     <div className="fact-groups">
       {groups.map(({ facts, title }) => (
@@ -18,7 +24,7 @@ export function FactList({
           <h3>{title}</h3>
           <ul className="fact-list">
             {facts.map((fact) => (
-              <FactRow fact={fact} key={fact.title} />
+              <FactRow fact={fact} key={fact.title} onShowPage={onShowPage} />
             ))}
           </ul>
         </section>
@@ -27,8 +33,12 @@ export function FactList({
   );
 }
 
-function FactRow({ fact }: Readonly<{ fact: Fact }>) {
-  const { details = [], note, status, summary, title } = fact;
+function FactRow({
+  fact,
+  onShowPage,
+}: Readonly<{ fact: Fact; onShowPage: ShowPage }>) {
+  const { details = [], entryGroups = [], note, status, summary, title } = fact;
+  const [isOpen, setIsOpen] = useState(false);
   const label = statusLabels[status];
   const heading = (
     <>
@@ -44,25 +54,20 @@ function FactRow({ fact }: Readonly<{ fact: Fact }>) {
 
   return (
     <li className="fact" data-fact={title}>
-      {details.length === 0 ? (
+      {details.length === 0 && entryGroups.length === 0 ? (
         <div className="fact__heading">{heading}</div>
       ) : (
-        <details>
+        <details onToggle={(event) => setIsOpen(event.currentTarget.open)}>
           <summary className="fact__heading">{heading}</summary>
-          <dl className="fact__details">
-            {details.map(({ label: detail, value }, index) => (
-              <div key={index}>
-                <dt>
-                  <bdi>{detail}</bdi>
-                </dt>
-                {value === undefined ? null : (
-                  <dd>
-                    <bdi>{value}</bdi>
-                  </dd>
-                )}
-              </div>
-            ))}
-          </dl>
+          {details.length === 0 ? null : <DetailList details={details} />}
+          {/* There can be thousands, so they exist only while they are shown. */}
+          {isOpen && entryGroups.length > 0 ? (
+            <EntryList
+              groups={entryGroups}
+              label={title}
+              onShowPage={onShowPage}
+            />
+          ) : null}
         </details>
       )}
       {note === undefined ? null : <p className="fact__note">{note}</p>}

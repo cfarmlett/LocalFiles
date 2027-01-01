@@ -19,6 +19,7 @@ const attachment = {
 };
 /** Cannot be parsed, and might be anything. */
 const broken = { 99: "<< /S /JavaScript /JS (x) /Broken [ ( >>" };
+const xmp = (text: string) => ["/Type /Metadata /Subtype /XML", text] as const;
 const inspect = (...parts: Parameters<typeof threePages>) =>
   inspectPdf(createPdf(threePages(...parts)));
 const searches = [
@@ -27,6 +28,7 @@ const searches = [
   "fields",
   "files",
   "layers",
+  "objectXmp",
   "scripts",
   "signatures",
   "webAddresses",
@@ -48,7 +50,6 @@ describe("inspectPdf", () => {
       hasXfaForm: false,
       isTagged: false,
       otherProperties: [],
-      otherXmpCount: 0,
       pageCount: 3,
       unreadableObjectCount: 0,
       version: "1.7",
@@ -224,18 +225,11 @@ describe("properties", () => {
     });
   });
 
-  it("returns XMP metadata as text, and counts that of other parts", async () => {
-    const xmp = (text: string) =>
-      ["/Type /Metadata /Subtype /XML", text] as const;
-
+  it("returns XMP metadata as text", async () => {
     expect(
-      await inspect(
-        { 1: "/Metadata 71 0 R" },
-        { 70: xmp("<x>main</x>"), 71: xmp("<x>page</x>") },
-        "/Metadata 70 0 R",
-      ),
+      await inspect({}, { 70: xmp("<x>main</x>") }, "/Metadata 70 0 R"),
     ).toMatchObject({
-      otherXmpCount: 1,
+      objectXmp: { count: 0, isComplete: true, items: [] },
       xmp: { isShortened: false, status: "found", text: "<x>main</x>" },
     });
   });
@@ -383,19 +377,175 @@ describe("forms and annotations", () => {
     expect(result.scripts).toMatchObject({ count: 0, isComplete: false });
     expect(result.files.isComplete).toBe(true);
   });
+});
 
-  it("groups annotations, and says where they are and which are hidden", async () => {
-    const note = (flags: number) =>
-      `<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /F ${flags} >>`;
-    const { annotations } = await inspect({
-      1: `/Annots [${note(0)} ${note(2)} << /Subtype /Popup >>]`,
-      3: `/Annots [${note(0)} ${link("")}]`,
+describe("annotations", () => {
+  const annotation = (type: string, entries = "") =>
+    `<< /Type /Annot /Subtype /${type} /Rect [0 0 9 9] ${entries} >>`;
+  const read = async (...parts: Parameters<typeof threePages>) =>
+    (await inspect(...parts)).annotations;
+
+  it("lists each one with its page and words, without popups and form fields", async () => {
+    const { count, isComplete, items } = await read({
+      1: `/Annots [${annotation("Text", "/Contents (First\\rSecond) /T (Ann)")} << /Subtype /Popup >>
+           ${widget(1, "/FT /Tx /T (name)")}]`,
+      3: `/Annots [${annotation("Highlight", "/F 2")}
+           ${annotation("Text", '/IRT 11 0 R /RC (<?xml version="1.0"?><body><p>A &lt; <b>B</b></p><p>C</p></body>)')}
+           ${annotation("Stamp", "/Name /Approved")}
+           ${annotation("FileAttachment", "/FS << /F (plan.txt) >>")}]`,
     });
 
-    expect(annotations.count).toBe(4);
-    expect(annotations.items).toEqual([
-      { count: 3, hiddenCount: 1, pageNumbers: [1, 3], type: "Text" },
-      { count: 1, hiddenCount: 0, pageNumbers: [3], type: "Link" },
+    expect({ count, isComplete }).toEqual({ count: 5, isComplete: true });
+    expect(items).toMatchObject([
+      {
+        author: "Ann",
+        isHidden: false,
+        isReply: false,
+        pageNumber: 1,
+        text: "First\nSecond",
+        type: "Text",
+      },
+      { isHidden: true, pageNumber: 3, type: "Highlight" },
+      { isReply: true, pageNumber: 3, text: "A < B\nC" },
+      { name: "Approved", type: "Stamp" },
+      { name: "plan.txt", type: "FileAttachment" },
+    ]);
+    // Nothing is made up for a highlight without words.
+    expect(items[1].text).toBeUndefined();
+  });
+
+  it.each([
+    ["a page", "/Dest [13 0 R /Fit]", { kind: "page", pageNumber: 3 }],
+    ["a name", "/Dest (third)", { kind: "page", pageNumber: 3 }],
+    ["an older name", "/Dest /second", { kind: "page", pageNumber: 2 }],
+    [
+      "an action",
+      "/A << /S /GoTo /D [12 0 R /Fit] >>",
+      { kind: "page", pageNumber: 2 },
+    ],
+    [
+      "the next page",
+      "/A << /S /Named /N /NextPage >>",
+      { kind: "page", pageNumber: 2 },
+    ],
+    ["the page before the first", "/A << /S /Named /N /PrevPage >>", "unknown"],
+    ["a page that is gone", "/Dest [99 0 R /Fit]", "unknown"],
+    ["a name that is not there", "/Dest (nowhere)", "unknown"],
+    ["nothing", "", "unknown"],
+    [
+      "a web address",
+      "/A << /S /URI /URI (https://example.com/a) >>",
+      { address: "https://example.com/a", kind: "web" },
+    ],
+    [
+      "another file",
+      "/A << /S /GoToR /F (other.pdf) /D [0 /Fit] >>",
+      { kind: "file", name: "other.pdf" },
+    ],
+    [
+      "a script",
+      "/A << /S /JavaScript /JS (app.alert\\(1\\)) >>",
+      { kind: "action", type: "JavaScript" },
+    ],
+  ])("says that a link leads to %s", async (_, entries, target) => {
+    const { items } = await read(
+      { 1: `/Annots [${link(entries)}]` },
+      {},
+      `/Dests << /second [12 0 R /Fit] >>
+       /Names << /Dests << /Names [(third) << /D [13 0 R /Fit] >>] >> >>`,
+    );
+
+    expect(items[0].target).toEqual(
+      target === "unknown" ? { kind: "unknown" } : target,
+    );
+  });
+
+  it("lists hundreds, and long comments in full", async () => {
+    const comment = "word ".repeat(1_000).trim();
+    const { count, items } = await read({
+      2: `/Annots [${annotation("Text", `/Contents (${comment})`)}
+           ${link("/Dest [11 0 R /Fit]").repeat(900)}]`,
+    });
+
+    expect(count).toBe(901);
+    expect(items).toHaveLength(901);
+    expect(items[0].text).toBe(comment);
+  });
+
+  it("does not claim to have all if a part cannot be read", async () => {
+    expect(
+      await read({ 1: `/Annots [${annotation("Text")} 99 0 R]` }, broken),
+    ).toMatchObject({ count: 1, isComplete: false });
+  });
+});
+
+describe("XMP metadata of objects", () => {
+  it("names the object and every page that shows it", async () => {
+    const { objectXmp, xmp: documentXmp } = await inspect(
+      {
+        1: "/Metadata 70 0 R",
+        2: "/Resources << /XObject << /A 50 0 R >> /Properties << /MC0 60 0 R >> >>",
+        3: "/Resources << /XObject << /B 51 0 R >> >>",
+      },
+      {
+        50: form(
+          "",
+          "/Metadata 71 0 R /Resources << /XObject << /B 51 0 R >> >>",
+        ),
+        51: [`${picture(1)[0]} /Metadata 72 0 R`, "x"],
+        60: "<< /Metadata 73 0 R >>",
+        70: xmp("<page/>"),
+        71: xmp("<drawing/>"),
+        72: xmp("<picture/>"),
+        73: xmp("<content/>"),
+      },
+    );
+
+    expect(documentXmp).toEqual({ status: "none" });
+    expect(objectXmp).toMatchObject({ count: 4, isComplete: true });
+    expect(
+      Object.fromEntries(
+        objectXmp.items.map(({ isUnused, objectType, pageNumbers, xmp }) => [
+          objectType,
+          [pageNumbers, isUnused, xmp.status === "found" && xmp.text],
+        ]),
+      ),
+    ).toEqual({
+      content: [[2], false, "<content/>"],
+      drawing: [[2], false, "<drawing/>"],
+      page: [[1], false, "<page/>"],
+      picture: [[2, 3], false, "<picture/>"],
+    });
+  });
+
+  it("finds a reference to nothing that has the next free number", async () => {
+    // pdf-lib would give this number to an object of its own.
+    const { objectXmp } = await inspect({ 2: "/Metadata 24 0 R" });
+
+    expect(objectXmp.items).toMatchObject([
+      { objectType: "page", pageNumbers: [2], xmp: { status: "unreadable" } },
+    ]);
+  });
+
+  it("does not hide what it cannot read or attribute", async () => {
+    const { objectXmp } = await inspect(
+      { 1: "/Metadata 98 0 R" },
+      {
+        60: "<< /Metadata 71 0 R >>",
+        70: xmp("<alone/>"),
+        71: ["/Type /Metadata /Subtype /XML /Filter /FlateDecode", "x"],
+      },
+    );
+
+    expect(objectXmp.items).toMatchObject([
+      { objectType: "page", pageNumbers: [1], xmp: { status: "unreadable" } },
+      { isUnused: true, objectType: "unknown", xmp: { status: "unreadable" } },
+      {
+        isUnused: true,
+        objectType: "unknown",
+        pageNumbers: [],
+        xmp: { status: "found", text: "<alone/>" },
+      },
     ]);
   });
 });
