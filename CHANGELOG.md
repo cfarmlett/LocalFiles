@@ -13,14 +13,29 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
+No changes yet.
+
+## 1.7.2
+
+Split PDF and Organize Pages still stop by default when they cannot safely
+separate shared content. **Review risk** identifies the affected files.
+After acknowledging the warning, you can explicitly confirm one retry that
+keeps uncertain resources to protect the pages you keep.
+
+**Cancel if the excluded pages must stay private.** Text or pictures from
+them may be recoverable even when invisible. Neither tool redacts or sanitizes
+documents. Processing stays in your browser.
+
+- Warnings stay beside affected PDFs and Download ZIP. Unaffected Split files
+  keep their usual protections. Nothing downloads automatically.
+- The dialog opens at the beginning of the warning on short screens, with the
+  actions in view. Long filenames wrap so creation buttons stay reachable.
+- Split avoids allocating a second archive-sized buffer for ZIP downloads.
 - The maintenance cleanup through `975d96b` passed independent review. Vitest
   runs each workspace test once, the production build checks types once and
-  Split avoids copying the ZIP buffer. Adapter validation tests now exercise
+  adapter validation tests now exercise
   the production implementation. Obsolete code and instructions were removed.
-- Split PDF and Organize Pages still stop by default if they cannot separate
-  shared content safely. A one-time confirmation can keep uncertain resources.
-  Affected files can contain recoverable content from excluded pages, even
-  when it is invisible. Merge layer refusals are unchanged.
+- Merge layer refusals and technical failures cannot be overridden.
 
 ## 1.7.1 - 2026-12-31
 

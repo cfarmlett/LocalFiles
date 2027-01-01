@@ -1,6 +1,6 @@
 # UX-011 — Protective refusals
 
-**Awaiting independent implementation review.** The owner approved the Split and
+**[Implementation and closure reviews passed](../RELEASE_HISTORY.md#172).** The owner approved the Split and
 Organize exception for [UX-011](../FEATURE_BACKLOG.md#ux-011-override-a-protective-refusal)
 after independent design review. The inventory describes the 1.7.1 refusals.
 Only the first case below has an exception in the 1.7.2 candidate.

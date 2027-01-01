@@ -6,12 +6,48 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. The current version is `1.7.1`.
+the latest `main`. Version `1.7.2` is in preparation.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
+
+## 1.7.2
+
+Awaiting owner preview acceptance. The release date remains open.
+
+Split PDF and Organize Pages refuse uncertain shared content by default. Only
+after an explicit warning and confirmation can the same request be retried
+with uncertain resources retained. Split names each affected position, even
+for repeated ranges, and warns beside those results and Download ZIP.
+Organize uses the exact bytes the worker read and warns beside its result.
+The decision is used once. Processing stays local and downloads remain manual.
+
+**Excluded text or pictures may be recoverable even when invisible.** Cancel
+if excluded pages must stay private. Neither path guarantees sanitization.
+The [privacy model](../PRIVACY.md) explains other limitations. Technical errors
+still stop processing. Merge still refuses incompatible layer settings.
+[Future feasibility work](investigations/protective-refusals.md) is deferred.
+
+Split avoids a redundant archive-sized allocation. Development builds avoid
+repeated TypeScript checks and Vitest avoids duplicate workspace discovery.
+The mobile dialog keeps its actions visible while the warning scrolls. Long
+filenames wrap without pushing the main action off screen.
+
+### Independent reviews
+
+- Claude passed the maintenance cleanup at
+  `975d96bb210dfde35fa85243b9e0f06f800b00f4` and reviewed the UX-011 design.
+- Claude passed the implementation at
+  `a0bc0b5adde4d76d6d6a41b27a415340b8747b82`. In 636 comparisons, 476 ordinary
+  outputs were byte-identical, 151 protective refusals remained the default
+  and the other nine failures were unchanged. The review identified mobile
+  layout and regression coverage improvements.
+- Claude passed the focused closure review at
+  `63961dc83dc8acef94c6f8aaa5d402c3bcc2a2cb`. The corrections cover WebKit
+  dialog scrolling, long filenames, navigation during review or processing,
+  and distinguishing copying failures from protective refusals.
 
 ## 1.7.1
 

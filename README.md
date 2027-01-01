@@ -14,8 +14,8 @@ limits.
 
 ## Project Status
 
-LocalFiles is public at [localfiles.org](https://localfiles.org). The current
-version is `1.7.1`.
+LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
+`main`. This checkout declares version `1.7.2`.
 
 ## Implemented Features
 
@@ -28,6 +28,11 @@ Files can be chosen before a tool and stay selected while moving between tools.
 Split PDF also supports local ZIP export for multi-output jobs. See the
 [release history](docs/RELEASE_HISTORY.md) for completed workflow polish and
 milestones.
+
+Split and Organize stop by default if they cannot safely separate shared content.
+**Review risk** offers a one-time choice to keep uncertain content. Someone may
+recover text or pictures from excluded pages even when the result looks right.
+Cancel if those pages must stay private.
 
 Browser redaction is intentionally excluded from V1. The current browser-only
 architecture does not meet the project's definition of successful redaction, and

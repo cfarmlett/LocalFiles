@@ -68,7 +68,8 @@ pages back. No wrong file is created.
 
 ### UX-011: Override a Protective Refusal
 
-**Status:** Split and Organize implemented for 1.7.2, awaiting independent implementation review.
+**Status:** Complete for Split and Organize in 1.7.2.
+[Independent implementation and closure reviews passed](RELEASE_HISTORY.md#172).
 
 Sometimes LocalFiles could create a file, but refuses because it cannot establish its usual
 assurances about confidentiality or document integrity. For example, it may be unclear whether
