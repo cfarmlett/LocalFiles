@@ -52,6 +52,13 @@ Selected documents, page pictures, and generated results are held in browser mem
 for the current page session. The application does not put documents into local
 storage, session storage, IndexedDB, cloud storage, or a LocalFiles account.
 
+If Organize Pages stops because it cannot separate shared content, it keeps the
+bytes it read in memory while you decide. If you confirm, it uses those same
+bytes once, even if the file on disk has changed. Split PDF uses the copy it
+already holds. Cancelling, leaving the tool or changing the request discards
+the pending choice. Processing you already confirmed can finish in another
+view. Nothing is downloaded automatically.
+
 Using Clear files takes your documents, page pictures, and results out of the
 application. The browser then frees that memory when it chooses. Until you close or
 reload the page, small parts can stay in memory: the browser's reference to a file you
@@ -81,10 +88,16 @@ data that other programs stored, and properties left over from an earlier saved 
 the PDF. Any of them can have the very value that was removed, and it can be recovered. It is
 not a forensic sanitization guarantee.
 
-Split PDF and Organize Pages are made to leave out content that only the pages you remove
-use, and to stop without creating a file if they cannot tell which shared content that is.
-This is tested with many kinds of PDFs, but it is not a guarantee for every PDF. They do
-not redact or sanitize a document. Everything that belongs to a page you keep stays
+Split PDF and Organize Pages try to leave out content used only by excluded pages.
+By default, if they cannot tell which pages need some shared content, they stop
+without creating any files. **Review risk** lets you confirm one retry that keeps
+that uncertain content to avoid damaging the pages you keep. Someone could recover
+text or pictures from excluded pages even if the PDF looks right. Split identifies
+the affected files, including their copies in the ZIP. **Cancel if the excluded
+pages must stay private.**
+
+Even without this exception, neither tool guarantees removal of all traces of other
+pages. They do not redact or sanitize a document. Everything that belongs to a page you keep stays
 in the new file, even if it is hidden or cropped. What stays can include traces of other
 pages, such as the fonts they shared or editing data that another program stored with
 the page. Do not rely on these tools to remove hidden information from a sensitive

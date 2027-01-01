@@ -1,7 +1,9 @@
 # UX-011 — Protective refusals
 
-**Design for owner review.** The owner selected [UX-011](../FEATURE_BACKLOG.md#ux-011-override-a-protective-refusal)
-for 1.7.2. No override is implemented. The following inventory describes 1.7.1.
+**Awaiting independent implementation review.** The owner approved the Split and
+Organize exception for [UX-011](../FEATURE_BACKLOG.md#ux-011-override-a-protective-refusal)
+after independent design review. The inventory describes the 1.7.1 refusals.
+Only the first case below has an exception in the 1.7.2 candidate.
 
 ## A. A specific alternative appears feasible
 
@@ -33,22 +35,11 @@ lists to continue. Preserve page selection, order, rotation, links, annotation
 filtering, resource analysis, layer settings, loss notices and all validation.
 Never switch to unrestricted page copying or in-place deletion.
 
-Split processes ranges concurrently. Its first rejection cannot establish which
-other outputs are affected. Ask once for the exact ordered batch including the ZIP.
-Limit the exception to that conflict in each output. Release results only if the
-whole batch succeeds. Any other error still blocks delivery.
-
-**Split warning**
-
-> A file may contain information from pages outside its range. Someone could
-> recover it even if it isn't visible. This risk applies to every file in this
-> split, including copies in the ZIP. Cancel if those pages must stay private.
-
-**Organize warning**
-
-> Information from deleted pages may remain in the new PDF. Someone could
-> recover it even if the pages are gone. Cancel if you need that information
-> removed. The preview cannot tell you what can be recovered.
+Split collects every affected position before asking once for the exact ordered
+batch. The [review dialog](../../apps/web/src/PageRisk.tsx) identifies each by
+position, filename and range, even for repeated ranges. Only those positions
+can retain uncertain resources. Release results only if the whole batch succeeds.
+Any other error still blocks delivery. A ZIP contains those same files.
 
 ### Merge PDF with alternative layer configurations
 
@@ -66,8 +57,12 @@ Never remove all settings or flatten pages.
 
 The alternatives check runs first and identifies only one pair. Before offering
 the choice, check intent compatibility across every contributing source and name
-all sources losing alternatives. Repeat the check on retry. Defer this option
-until the owner has reviewed screen and print comparisons.
+all sources losing alternatives. Repeat the check on retry. This is future
+feasibility work only. Compare originals with default-only output on screen and
+in print in Chrome, Firefox and Acrobat. Cover alternatives that show more,
+hide more or have no intent. Chrome can choose an alternative in place of the
+default, so agreement in PDF.js alone is insufficient. Keep refusing different
+intents even when a source also has alternatives.
 
 **Merge warning**
 
@@ -115,47 +110,62 @@ available operations. Redaction remains unavailable.
 
 ## One decision for one operation
 
-1. Try the safe operation first. Preserve the structured error code, and Merge
-   reason and source positions, before formatting any message. Never offer an
+1. Try the safe operation first. Preserve the structured error code and affected
+   positions before formatting any message. Never offer an
    exception from generic failure text. Expose no results yet.
 2. Offer **Review risk** beside the refusal. Show a labelled dialog with focus on
-   **Cancel**. Summarize the exact inputs and ranges, deletion and arrangement,
-   or Merge order. Distinguish same-named files by position and identifying
-   details. Say that a correct appearance cannot establish confidentiality or
-   completeness.
+   **Cancel**. Name the source and affected files or the deletion count and
+   result name. Explain that invisible content may be recoverable. Close the
+   dialog if the tool is hidden. Isolate shortcuts from the underlying tool.
 3. Require an unchecked acknowledgement of the consequence followed by **Create
-   split files anyway**, **Create PDF anyway** or **Merge using defaults**.
+   split files anyway** or **Create PDF anyway**.
    Escape or dismissal cancels. Restore focus. Ordinary Create always starts safe.
 4. Bind the choice to the reason, source identities and exact request revision.
    Check synchronously on confirmation and before publishing. Consume it once
    before retry. Invalidate on selection changes, pending additions, edits, mode
    changes, undo, redo, reset, clear, navigation or another attempt, even if an
    edit is reversed. Discard stale completions. A failed retry needs a new decision.
-5. Reuse the same held bytes for Split and Merge. Organize rereads a File in
-   another worker. Compare the refused and retried bytes, for example via an
-   ephemeral local digest. If equality cannot be established, stop and require
-   a fresh safe attempt. Name, size and page count are insufficient. Discard
-   comparison data with the request.
+5. Retain the exact Split plan and bytes, or the exact Organize arrangement
+   and source bytes returned by the refusing worker. Transfer those bytes to
+   the new worker without rereading the file. Release the pending reference
+   on invalidation. A confirmed job may finish after navigation with its warning
+   intact if the result is still current.
 6. Keep a warning with affected results and ZIP actions. Announce the limitation
    with success. Keep user-chosen Open and Download. No automatic download,
    remembered consent, global switch, logging, persistence or new requests.
    Originals stay unchanged.
 
-## Approval and evidence needed
+## Evidence from the candidate
 
-Decide on the retention tradeoff, a single decision for the whole Split batch,
-and separate deferral of Merge. Before shipping, distinguish default behavior
-and confirmed exceptions in the tools, [privacy model](../../PRIVACY.md) and
-[threat model](../security/threat-model.md). Require independent review.
+Production downloads in Chromium and WebKit were checked independently of the
+writer. For the shared pattern and cross-stream comment cases in
+[`removed-pages.spec.ts`](../../tests/e2e/removed-pages.spec.ts), object and
+stream inspection found the pattern or second picture in the first Split file
+and after deleting page 2. In the Chromium exports, following `/P1` and
+`/Im2` led to streams containing `pattern-2` and `picture-2`, respectively.
+Page 2's own text was absent. The first Split file
+did not keep the third picture. The two-page 1.7.1 shared-pattern sample also
+retained its pattern. Across 22 downloaded PDFs, all 26 kept pages matched
+the corresponding original pixels in Poppler at 96 dpi. ZIP entries matched
+the individual files byte for byte. Appearance alone cannot establish privacy.
+
+Each fresh load requested only the page, CSS, main script and shared PDF engine.
+Chromium ran offline after preview. Playwright's WebKit offline simulation
+blocked even a standalone local Blob worker, so WebKit was checked by blocking
+all HTTP and HTTPS after preview. No further network requests occurred.
+
+## Independent review criteria
+
+Check default behavior and confirmed exceptions against the
+[privacy model](../../PRIVACY.md) and [threat model](../security/threat-model.md).
 
 - Keep default refusal tests. Cover nested drawings, separate and shared lists,
   patterns, ambiguous images, unreadable streams and certain shared uses. Check
   decompressed markers and rendered kept pages, order and rotation. Verify
   unrelated excluded content is still filtered. Exercise multiple conflicts,
   repeated ranges, mixed failures, atomic results and exact ZIP entries.
-- Check single layered sources, empty and nonempty alternatives, equivalent and
-  different intents, mixed reasons and reordered inputs. Compare independent
-  viewers and printing before enabling Merge.
+- Preserve the existing Merge refusals. The feasibility work above is outside
+  this release.
 - In Chromium and WebKit test cancel, keyboard focus, small screens, double
   confirmation, edits during review and retry, same-name replacements, changed
   bytes with equal page counts, reset, clear, navigation, failed workers, result

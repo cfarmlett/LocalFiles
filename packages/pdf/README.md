@@ -7,7 +7,7 @@ PDF implementation details stay in this package so app code does not depend dire
 ## Current API
 
 - `@localfiles/pdf`: `PdfAdapter`, `LocalPdfAdapter`,
-  `PdfDocumentMetadata`, `PdfProcessingError`, and `IncompatibleLayersError`
+  `PdfDocumentMetadata`, `PdfProcessingError`, `InseparableSplitError` and `IncompatibleLayersError`
 - `@localfiles/pdf/organize`: `organizePages`
 - `@localfiles/pdf/preview`: `openPdfPreview`
 
@@ -32,8 +32,15 @@ Splitting and deleting pages use `extractPages.ts` instead of the page copying i
 `resourceUse.ts` finds out which shared pictures, forms, patterns, and other
 resources the kept pages use, so that the rest can be left out. If that cannot be
 established, because a page is unreadable or viewers differ in what a name stands
-for, the operation fails with the code `inseparable-pages`. This leaves out other
-pages; it does not sanitize the pages that are kept.
+for, a possible use shared only with excluded pages causes `inseparable-pages` by default.
+
+`InseparableSplitError.outputIndexes` lists every affected zero-based position,
+including repeated ranges. Only after review may the caller pass those positions
+as `keepUncertainResourcesFor` on the identical batch, or `keepUncertainResources: true`
+on an identical Organize deletion. The copier still traces uses and filters unrelated
+resources. It keeps uncertain ones that might be needed. Excluded content can then
+be recoverable even when invisible. Neither path sanitizes a document. Technical
+errors still reject the entire operation.
 
 Which layers are hidden is a setting of a document, so pages alone would show what the
 source hides. `copyLayerSettings` in `documentFeatures.ts` copies it for the layers that
