@@ -1,7 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 
-import { LocalPdfAdapter } from "./index";
+import { LocalPdfAdapter, PdfProcessingError } from "./index";
 import { organizePages } from "./organize";
 import {
   createPdf,
@@ -1428,6 +1428,26 @@ describe("keeping uncertain shared resources after confirmation", () => {
           keepUncertainResourcesFor,
         }),
       ).rejects.toMatchObject({ code: "invalid-page-range" });
+    }
+  });
+
+  it("never offers a technical page copying failure for confirmation", async () => {
+    const failure = new PdfProcessingError(
+      "processing-failed",
+      "Cannot add page",
+    );
+    const add = vi.spyOn(PDFDocument.prototype, "addPage");
+    try {
+      for (const keepUncertainResourcesFor of [undefined, new Set([0, 2])]) {
+        add.mockImplementationOnce(() => {
+          throw failure;
+        });
+        await expect(
+          adapter.split({ document, ranges, keepUncertainResourcesFor }),
+        ).rejects.toBe(failure);
+      }
+    } finally {
+      add.mockRestore();
     }
   });
 

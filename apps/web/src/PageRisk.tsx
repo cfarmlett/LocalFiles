@@ -151,7 +151,7 @@ function RiskDialog({
         if (event.target === event.currentTarget) dismiss();
       }}
     >
-      <div>
+      <div className="page-risk__body" tabIndex={0}>
         <h2 id={title}>
           {split
             ? "Some files may contain content from other pages"
@@ -207,23 +207,23 @@ function RiskDialog({
             ? "I understand that these files may contain recoverable content from other pages."
             : "I understand that content from deleted pages may be recoverable."}
         </label>
-        <div className="page-risk__actions">
-          <button
-            className="button-secondary"
-            ref={cancel}
-            type="button"
-            onClick={dismiss}
-          >
-            Cancel
-          </button>
-          <button
-            disabled={!accepted}
-            type="button"
-            onClick={() => onFinish(true)}
-          >
-            {split ? "Create split files anyway" : "Create PDF anyway"}
-          </button>
-        </div>
+      </div>
+      <div className="page-risk__actions">
+        <button
+          className="button-secondary"
+          ref={cancel}
+          type="button"
+          onClick={dismiss}
+        >
+          Cancel
+        </button>
+        <button
+          disabled={!accepted}
+          type="button"
+          onClick={() => onFinish(true)}
+        >
+          {split ? "Create split files anyway" : "Create PDF anyway"}
+        </button>
       </div>
     </dialog>
   );

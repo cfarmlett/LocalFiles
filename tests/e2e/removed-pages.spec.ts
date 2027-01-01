@@ -515,6 +515,86 @@ test("Split reviews only the affected positions and marks the same files in the 
   expect(requests).toEqual([]);
 });
 
+test("WebKit keeps the warning start and actions visible on short phones", async ({
+  baseURL,
+  playwright,
+}) => {
+  const browser = await playwright.webkit.launch();
+  try {
+    const page = await browser.newPage({ baseURL });
+    const tool = await refuseSplit(page);
+    await tool.getByLabel("Page ranges").fill("1, 2, 1, 3, 1");
+    for (const [width, height] of [
+      [320, 568],
+      [375, 667],
+      [568, 320],
+      [667, 375],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await tool
+        .getByRole("button", { name: "Split PDF", exact: true })
+        .click();
+      await tool.getByRole("button", { name: "Review risk" }).click();
+      const dialog = page.getByRole("dialog");
+      const cancel = dialog.getByRole("button", { name: "Cancel" });
+      const create = dialog.getByRole("button", {
+        name: "Create split files anyway",
+      });
+      await expect(cancel).toBeFocused();
+      await expect(dialog.getByRole("listitem")).toHaveCount(3);
+      await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+      await expect(dialog.locator("p").first()).toBeInViewport({ ratio: 0.2 });
+      await expect(cancel).toBeInViewport({ ratio: 1 });
+      await expect(create).toBeDisabled();
+      const check = dialog.getByRole("checkbox");
+      await check.check();
+      await expect(
+        dialog.getByText("Cancel if those pages must stay private."),
+      ).toBeInViewport();
+      await expect(create).toBeEnabled();
+      await expect(create).toBeInViewport({ ratio: 1 });
+      await cancel.click();
+      await expect(dialog).toHaveCount(0);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("long filenames keep primary actions on narrow screens", async ({
+  page,
+}) => {
+  const pdf = { ...riskyPattern, name: "W".repeat(65) + ".pdf" };
+  for (const mode of ["split", "organize", "metadata", "merge"]) {
+    await page.goto("/#" + mode);
+    const tool = page.locator("#" + mode);
+    await tool
+      .locator("#" + mode + "-file-input")
+      .setInputFiles(mode === "merge" ? [pdf, linkedPdf] : pdf);
+    await expect(
+      tool.getByText(pdf.name, { exact: false }).first(),
+    ).toBeVisible();
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 568 });
+      const action = tool
+        .getByRole("button", {
+          name: /^(Split PDF|Create PDF|Remove Metadata|Merge PDF)/,
+        })
+        .first();
+      await expect(action).toBeVisible();
+      expect(
+        await action.evaluate((el) => el.getBoundingClientRect().right),
+      ).toBeLessThanOrEqual(width);
+      expect(
+        await tool
+          .locator(".merge-summary")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    }
+    await page.goto("about:blank");
+  }
+});
+
 test("WebKit history keys in the dialog cannot edit the ranges behind it", async ({
   baseURL,
   playwright,
@@ -617,8 +697,8 @@ async function refuseDeletion(
 }
 
 /** Observe the actual transfer without holding the application open or changing its requests. */
-async function watchWorker(page: Page) {
-  await page.addInitScript(() => {
+async function watchWorker(page: Page, holdInitial = false) {
+  await page.addInitScript((holdInitial) => {
     const original = Worker.prototype.postMessage;
     const state = {
       source: undefined as Uint8Array | undefined,
@@ -666,11 +746,17 @@ async function watchWorker(page: Page) {
           this.addEventListener("message", (event) => {
             state.source = event.data.source;
           });
+          if (holdInitial) {
+            Object.assign(window, {
+              resumeWorker: () => original.call(this, message, ...rest),
+            });
+            return;
+          }
         }
       }
       original.call(this, message, ...rest);
     };
-  });
+  }, holdInitial);
 }
 
 function observed(page: Page) {
@@ -780,6 +866,59 @@ test("hiding the tool closes the modal and drops the refused bytes", async ({
   await expect(tool).toBeVisible();
   await expect(review).toHaveCount(0);
   expect((await observed(page)).retries).toBe(0);
+});
+
+async function sharedDeletion(page: Page) {
+  await page.goto("/");
+  await page.locator("#workspace-file-input").setInputFiles(riskyPattern);
+  await page.locator(".tool-option", { hasText: "Organize Pages" }).click();
+  const tool = page.locator("#organize");
+  await changePage(tool, 2, "Delete page 2");
+  await tool.getByRole("button", { name: /^Create PDF/ }).click();
+  return tool;
+}
+
+test("hiding shared Organize closes its review without changing the selection", async ({
+  page,
+}) => {
+  await watchWorker(page);
+  const tool = await sharedDeletion(page);
+  await tool.getByRole("button", { name: "Review risk" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#split";
+  });
+  await expect(tool).toBeHidden();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect.poll(async () => (await observed(page)).bytes).toBe(0);
+  await page
+    .locator("#split")
+    .getByRole("radio", { name: "Custom Ranges" })
+    .check();
+});
+
+test("leaving during the initial safe operation invalidates a late refusal", async ({
+  page,
+}) => {
+  await watchWorker(page, true);
+  const tool = await sharedDeletion(page);
+  await expect.poll(async () => (await observed(page)).requests.length).toBe(1);
+  await page.evaluate(() => {
+    location.hash = "#split";
+  });
+  await expect(tool).toBeHidden();
+  await page.goBack();
+  await expect(tool).toBeVisible();
+  await page.evaluate(() =>
+    (window as unknown as { resumeWorker: () => void }).resumeWorker(),
+  );
+  await expect(tool.getByRole("alert")).toContainText(
+    "No output file was created",
+  );
+  await expect(tool.getByRole("button", { name: "Review risk" })).toHaveCount(
+    0,
+  );
+  await expect.poll(async () => (await observed(page)).bytes).toBe(0);
 });
 
 test("a failed retry needs a fresh decision, and undo terminates a confirmed worker", async ({

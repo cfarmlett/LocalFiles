@@ -65,8 +65,16 @@ button:disabled {
   background: rgb(17 24 32 / 55%);
 }
 
-.page-risk > div {
-  padding: clamp(16px, 4vw, 28px);
+/* Keep focused Cancel in view without scrolling past the warning in WebKit. */
+.page-risk[open] {
+  --risk-padding: clamp(16px, 4vw, 28px);
+  display: flex;
+  flex-direction: column;
+}
+
+.page-risk__body {
+  overflow-y: auto;
+  padding: var(--risk-padding) var(--risk-padding) 12px;
 }
 
 .page-risk h2 {
@@ -94,10 +102,11 @@ button:disabled {
 
 .page-risk__actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 12px;
   justify-content: flex-end;
-  margin-top: 20px;
+  padding: 8px var(--risk-padding) var(--risk-padding);
 }
 
 .page-risk-warning {
@@ -858,6 +867,7 @@ h3 {
 .merge-summary {
   color: #3d4a57;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .split-options {
