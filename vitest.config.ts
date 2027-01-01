@@ -10,6 +10,6 @@ export default defineConfig({
       "apps/**/*.test.tsx",
       "tests/**/*.test.ts",
     ],
-    exclude: ["node_modules", "dist", "build"],
+    exclude: ["**/node_modules/**", "**/dist/**", "**/build/**"],
   },
 });
