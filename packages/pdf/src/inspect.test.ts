@@ -47,13 +47,14 @@ describe("inspectPdf", () => {
     const result = await inspect();
 
     for (const search of searches) {
-      expect(result[search], search).toEqual({
+      expect(result[search], search).toMatchObject({
         count: 0,
         isComplete: true,
         items: [],
       });
     }
 
+    expect(result.annotations.webLinkCount).toBe(0);
     expect(result).toMatchObject({
       hasXfaForm: false,
       isTagged: false,
@@ -376,23 +377,32 @@ describe("files", () => {
       "the list of the document",
       {},
       `/Names << /EmbeddedFiles << /Names [(a) ${file(90, "a.txt")}] >> >>`,
+      [],
     ],
-    ["associated files", {}, `/AF [${file(90, "a.txt")}]`],
+    ["associated files", {}, `/AF [${file(90, "a.txt")}]`, []],
+    ["associated files of a page", { 3: `/AF ${file(90, "a.txt")}` }, "", [3]],
     [
       "a comment",
       {
         1: `/Annots [<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS ${file(90, "a.txt")} >>]`,
       },
       "",
+      [1],
     ],
-  ])("finds one in %s", async (_, pages, catalog) => {
+  ])("finds one in %s", async (_, pages, catalog, pageNumbers) => {
     const { files } = await inspect(pages, attachment, catalog);
 
     expect(files).toEqual({
       count: 1,
       isComplete: true,
       items: [
-        { description: undefined, isUnused: false, name: "a.txt", size: 5 },
+        {
+          description: undefined,
+          isUnused: false,
+          name: "a.txt",
+          pageNumbers,
+          size: 5,
+        },
       ],
     });
   });
@@ -483,9 +493,9 @@ describe("forms and annotations", () => {
     expect(
       [...fields.items].sort((a, b) => (a.type < b.type ? -1 : 1)),
     ).toEqual([
-      { count: 1, filledCount: 0, type: "button" },
-      { count: 1, filledCount: 0, type: "signature" },
-      { count: 1, filledCount: 1, type: "text" },
+      { count: 1, filledCount: 0, pageNumbers: [1], type: "button" },
+      { count: 1, filledCount: 0, pageNumbers: [1], type: "signature" },
+      { count: 1, filledCount: 1, pageNumbers: [1, 2], type: "text" },
     ]);
   });
 
@@ -613,7 +623,7 @@ describe("annotations", () => {
     ["nothing", "", "unknown"],
     [
       "a web address",
-      "/A << /S /URI /URI (https://example.com/a) >>",
+      "/Contents (a) /A << /S /URI /URI (https://example.com/a) >>",
       { address: "https://example.com/a", kind: "web" },
     ],
     [
@@ -721,6 +731,276 @@ describe("annotations", () => {
     expect(
       await read({ 1: `/Annots [${annotation("Text")} 99 0 R]` }, broken),
     ).toMatchObject({ count: 1, isComplete: false });
+  });
+});
+
+describe("links to web addresses", () => {
+  const uri = (address: string, entries = "") =>
+    `<< /S /URI /URI (https://example.com/${address}) ${entries} >>`;
+  const webLink = (address: string, entries = "") =>
+    link(`/A ${uri(address)} ${entries}`);
+  const read = async (...parts: Parameters<typeof threePages>) => {
+    const { annotations, webAddresses } = await inspect(...parts);
+
+    return {
+      annotations,
+      places: webAddresses.items.map(({ address, pageNumber, place }) => [
+        address?.replace("https://example.com/", ""),
+        place,
+        pageNumber,
+      ]),
+      webAddresses,
+    };
+  };
+
+  it("are listed once for each place, in the order of the pages", async () => {
+    const { annotations, places, webAddresses } = await read(
+      {
+        1: `/Annots [${webLink("b")} ${webLink("a")} 60 0 R]`,
+        // The same link, the same action, and the same address once more.
+        3: `/Annots [60 0 R ${link("/A 61 0 R")} ${webLink("a")}]`,
+      },
+      { 60: link("/A 61 0 R"), 61: uri("shared") },
+    );
+
+    expect(places).toEqual([
+      ["b", "link", 1],
+      ["a", "link", 1],
+      ["shared", "link", 1],
+      ["shared", "link", 3],
+      ["shared", "link", 3],
+      ["a", "link", 3],
+    ]);
+    expect(webAddresses).toMatchObject({ count: 6, isComplete: true });
+    expect(annotations).toMatchObject({ count: 6, items: [], webLinkCount: 6 });
+  });
+
+  it("say where they are if it is not a link on a page", async () => {
+    const { annotations, places, webAddresses } = await read(
+      {
+        1: `/AA << /O ${uri("page")} >>`,
+        2: `/Annots [${widget(2, `/FT /Btn /T (b) /A ${uri("button")}`)} 64 0 R
+             << /Type /Annot /Subtype /Screen /Rect [0 0 9 9] /A ${uri("screen")} >>]`,
+      },
+      {
+        60: "<< /First 61 0 R /Last 61 0 R >>",
+        61: `<< /Title (Chapter) /Parent 60 0 R /A ${uri("bookmark")} >>`,
+        62: uri("left over"),
+        63: `<< /FT /Tx /T (c) /Kids [64 0 R] /AA << /K ${uri("field")} >> >>`,
+        64: widget(2, "/Parent 63 0 R"),
+        // Nothing says what this is for, but something leads to it.
+        65: `<< /Something ${uri("elsewhere")} >>`,
+      },
+      `/OpenAction ${uri("document")} /Outlines 60 0 R /Private 65 0 R
+       /AcroForm << /Fields [63 0 R] >>`,
+    );
+
+    expect(places).toEqual([
+      ["page", "page", 1],
+      ["button", "field", 2],
+      ["screen", "annotation", 2],
+      ["field", "field", 2],
+      ["document", "document", undefined],
+      ["bookmark", "bookmark", undefined],
+      ["elsewhere", undefined, undefined],
+      ["left over", undefined, undefined],
+    ]);
+    expect(
+      webAddresses.items.map(({ bookmark, isUnused, trigger }) =>
+        [trigger, bookmark, isUnused].join(),
+      ),
+    ).toEqual([
+      "event,,false",
+      "click,,false",
+      "click,,false",
+      "event,,false",
+      "open,,false",
+      "click,Chapter,false",
+      "click,,false",
+      "click,,true",
+    ]);
+    // Only the area for media. Form fields are listed apart.
+    expect(annotations).toMatchObject({ count: 1, webLinkCount: 0 });
+  });
+
+  it.each([
+    ["a description", "/Contents (Read this)", { text: "Read this" }],
+    [
+      "a description that cannot be read",
+      "/Contents 98 0 R",
+      { isTextUnreadable: true },
+    ],
+    ["an author", "/T (Ann)", { author: "Ann" }],
+    ["a flag that hides it", "/F 2", { isHidden: true }],
+    [
+      "something that happens on its own",
+      "/AA << /E << /S /JavaScript /JS (a) >> >>",
+      { hasFurtherActions: true },
+    ],
+  ])("stay among the annotations with %s", async (_, entries, expected) => {
+    const { annotations, places } = await read({
+      2: `/Annots [${webLink("plain")} ${webLink("a", entries)}]`,
+    });
+
+    expect(annotations).toMatchObject({
+      count: 2,
+      items: [
+        {
+          pageNumber: 2,
+          target: { address: "https://example.com/a", kind: "web" },
+          type: "Link",
+          ...expected,
+        },
+      ],
+      webLinkCount: 1,
+    });
+    expect(places).toEqual([
+      ["plain", "link", 2],
+      ["a", "link", 2],
+    ]);
+  });
+
+  it("stay among the annotations if another action follows", async () => {
+    const { annotations, places } = await read(
+      {
+        1: `/Annots [${link(`/A ${uri("first", `/Next [${uri("second")} << /S /Launch /F (calc.exe) >>]`)}`)}
+             ${link("/A 60 0 R")} ${link(`/A << /S /GoTo /D [12 0 R /Fit] /Next ${uri("third")} >>`)}]`,
+      },
+      // It is a script, and listed as such.
+      { 60: uri("script", "/JS (app.alert\\(1\\))") },
+    );
+
+    expect(places).toEqual([
+      ["first", "link", 1],
+      ["second", "link", 1],
+      ["third", "link", 1],
+    ]);
+    expect(annotations.webLinkCount).toBe(0);
+    expect(annotations.items).toMatchObject([
+      { hasFurtherActions: true, target: { kind: "web" } },
+      { hasFurtherActions: false, target: { kind: "web" } },
+      { hasFurtherActions: true, target: { kind: "page", pageNumber: 2 } },
+    ]);
+  });
+
+  it("are counted even if the address cannot be read", async () => {
+    const { annotations, webAddresses } = await read({
+      2: `/Annots [${link("/A << /S /URI /URI 98 0 R >>")} ${link("/A << /S /URI >>")}]`,
+    });
+
+    expect(annotations).toMatchObject({ count: 2, webLinkCount: 2 });
+    expect(webAddresses).toMatchObject({
+      count: 2,
+      items: [{ pageNumber: 2 }, { pageNumber: 2 }],
+    });
+    expect(webAddresses.items[0].address).toBeUndefined();
+  });
+
+  it("keep what can be read of a damaged list", async () => {
+    const { annotations, webAddresses } = await read(
+      { 1: `/Annots [98 0 R ${webLink("a")} 99 0 R]` },
+      broken,
+    );
+
+    expect(annotations).toMatchObject({
+      count: 1,
+      isComplete: false,
+      webLinkCount: 1,
+    });
+    expect(webAddresses).toMatchObject({ count: 1, isComplete: false });
+  });
+
+  it("leave out ordinary links first if there are too many", async () => {
+    const { annotations, webAddresses } = await read(
+      {
+        1: `/Annots [${link("/A 60 0 R").repeat(5_100)}]`,
+      },
+      { 60: uri("a") },
+      `/OpenAction ${uri("open")}`,
+    );
+
+    expect(webAddresses.count).toBe(5_101);
+    expect(webAddresses.items).toHaveLength(5_000);
+    expect(webAddresses.items[0]).toMatchObject({
+      address: "https://example.com/open",
+      trigger: "open",
+    });
+    expect(annotations).toMatchObject({
+      count: 5_100,
+      items: [],
+      webLinkCount: 5_100,
+    });
+  });
+
+  it("do not multiply without limit if many links share many actions", async () => {
+    const { webAddresses } = await read(
+      { 1: `/Annots [${link("/A 1000 0 R").repeat(3_000)}]` },
+      Object.fromEntries(
+        Array.from({ length: 1_000 }, (_, index) => [
+          1_000 + index,
+          // The last one leads to the first one again.
+          uri(`${index}`, `/Next ${1_000 + ((index + 1) % 1_000)} 0 R`),
+        ]),
+      ),
+    );
+
+    // Each of the actions is still there, if only without its place.
+    expect(webAddresses.count).toBe(3_000 * 21 + 1_000 - 21);
+    expect(webAddresses.items[0]).toMatchObject({
+      address: "https://example.com/21",
+    });
+    expect(webAddresses.items[0].place).toBeUndefined();
+  });
+});
+
+describe("pages of what was found", () => {
+  it("names every page that starts a script or another action", async () => {
+    const { actions, scripts } = await inspect(
+      {
+        1: `/Annots [${link("/A 60 0 R")}]`,
+        3: `/Annots [${link("/A 60 0 R")} ${link("/A 60 0 R")}]
+            /AA << /O << /S /Launch /F (a) >> >>`,
+      },
+      { 60: "<< /S /JavaScript /JS (shared) >>" },
+      "/OpenAction << /S /JavaScript /JS (open) >>",
+    );
+
+    expect(
+      scripts.items
+        .map(({ detail, pageNumbers }) => `${detail}: ${pageNumbers}`)
+        .sort(),
+    ).toEqual(["open: ", "shared: 1,3"]);
+    expect(actions.items).toMatchObject([{ pageNumbers: [3], type: "Launch" }]);
+  });
+
+  it("does not name a page for a field or signature that is on none", async () => {
+    const { fields, signatures } = await inspect(
+      {},
+      {
+        60: "<< /FT /Sig /T (a) /V 61 0 R >>",
+        61: "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>",
+      },
+      "/AcroForm << /Fields [60 0 R] >>",
+    );
+
+    expect(fields.items).toMatchObject([{ pageNumbers: [] }]);
+    expect(signatures.items).toMatchObject([{ pageNumbers: [] }]);
+  });
+
+  it("finds the page of a signature through the field above its place", async () => {
+    const { signatures } = await inspect(
+      { 2: "/Annots [62 0 R]" },
+      {
+        60: "<< /FT /Sig /T (a) /V 61 0 R /Kids [62 0 R] >>",
+        61: "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>",
+        // Leads in a circle, as damaged files can.
+        62: widget(2, "/Parent 63 0 R"),
+        63: "<< /Parent 60 0 R /Kids [62 0 R] >>",
+      },
+      "/AcroForm << /Fields [60 0 R] >>",
+    );
+
+    expect(signatures.items).toMatchObject([{ pageNumbers: [2] }]);
   });
 });
 
@@ -851,6 +1131,7 @@ describe("signatures", () => {
           format: "adbe.pkcs7.detached",
           isUnused: false,
           kind: "signature",
+          pageNumbers: [1],
           statedName: "Ann",
         },
       ],
@@ -866,7 +1147,7 @@ describe("signatures", () => {
 
     expect(result.signatures.count).toBe(0);
     expect(result.fields.items).toEqual([
-      { count: 1, filledCount: 0, type: "signature" },
+      { count: 1, filledCount: 0, pageNumbers: [1], type: "signature" },
     ]);
   });
 
@@ -932,7 +1213,12 @@ describe("actions", () => {
     );
 
     expect(result.webAddresses.items).toMatchObject([
-      { detail: "https://example.com/a", trigger: "click", type: "URI" },
+      {
+        address: "https://example.com/a",
+        pageNumber: 1,
+        place: "link",
+        trigger: "click",
+      },
     ]);
     expect(
       result.actions.items

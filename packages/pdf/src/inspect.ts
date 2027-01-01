@@ -30,10 +30,19 @@ import { readDocumentInfo, type PdfDocumentInfo } from "./documentInfo";
 import { PdfProcessingError } from "./errors";
 import { assertDocumentBytes, loadPdfDocument } from "./index";
 import { findXmpOwners, type PdfObjectType } from "./objectXmp";
+import {
+  findActionUses,
+  findFieldPages,
+  findFilePages,
+  type ActionUse,
+  type PdfActionPlace,
+  type PdfActionTrigger,
+} from "./places";
 import { countEarlierVersions, readHeaderVersion } from "./savedVersions";
 
 export type { PdfAnnotation, PdfLinkTarget } from "./annotations";
 export type { PdfObjectType } from "./objectXmp";
+export type { PdfActionPlace, PdfActionTrigger } from "./places";
 
 /**
  * What was looked for. Without items, it is absent only if the search was complete:
@@ -48,6 +57,9 @@ export type Finding<Item> = Readonly<{
 
 /** Found in the file, although nothing in the document leads to it any more. */
 type Leftover = Readonly<{ isUnused: boolean }>;
+
+/** Where it is, in order. Empty if it is on no page, or if that cannot be told. */
+type OnPages = Readonly<{ pageNumbers: readonly number[] }>;
 
 export type PdfPageFacts = Readonly<{
   pageNumber: number;
@@ -67,6 +79,7 @@ export type PdfPageFacts = Readonly<{
 }>;
 
 export type PdfAttachedFile = Leftover &
+  OnPages &
   Readonly<{ name: string; description?: string; size?: number }>;
 
 export type PdfLayer = Readonly<{ name: string; isShown: boolean }>;
@@ -78,11 +91,12 @@ export type PdfFieldType =
   | "signature"
   | "unknown";
 
-export type PdfFieldGroup = Readonly<{
-  type: PdfFieldType;
-  count: number;
-  filledCount: number;
-}>;
+export type PdfFieldGroup = OnPages &
+  Readonly<{
+    type: PdfFieldType;
+    count: number;
+    filledCount: number;
+  }>;
 
 /** XMP metadata as text. Without any, it is undefined where this is used. */
 export type PdfXmp =
@@ -91,15 +105,15 @@ export type PdfXmp =
 
 /** The XMP metadata of one part of the document, such as a picture. */
 export type PdfObjectXmp = Leftover &
+  OnPages &
   Readonly<{
     objectType: PdfObjectType;
-    /** Where it is used. Empty if that cannot be told. */
-    pageNumbers: readonly number[];
     xmp: PdfXmp;
   }>;
 
 /** That there is a signature. Whether it is valid is not checked. */
 export type PdfSignature = Leftover &
+  OnPages &
   Readonly<{
     kind: "signature" | "timestamp";
     /** As the document states it, which anyone could have written. */
@@ -112,15 +126,32 @@ export type PdfSignature = Leftover &
   }>;
 
 export type PdfActionItem = Leftover &
+  OnPages &
   Readonly<{
-    /** The name in the document, such as "JavaScript", "Launch", or "URI". */
+    /** The name in the document, such as "JavaScript" or "Launch". */
     type: string;
-    /** On opening, on an event such as leaving a field, or on a click. */
-    trigger: "open" | "event" | "click";
-    /** An address, a file, or the beginning of a script. */
+    trigger: PdfActionTrigger;
+    /** A file, an address for form data, or the beginning of a script. */
     detail?: string;
     /** It has an entry for that, which cannot be read. */
     isDetailUnreadable: boolean;
+  }>;
+
+/**
+ * One link to a web address. The same address, or even the same action, can be in several
+ * places, and each of them counts.
+ */
+export type PdfWebAddress = Leftover &
+  Readonly<{
+    /** Undefined if it cannot be read. */
+    address?: string;
+    trigger: PdfActionTrigger;
+    /** Undefined if it cannot be told what leads there. */
+    place?: PdfActionPlace;
+    /** Undefined if it is on no page. */
+    pageNumber?: number;
+    /** The words of the bookmark, if it is one. */
+    bookmark?: string;
   }>;
 
 export type PdfProperty = Readonly<{ name: string; value?: string }>;
@@ -149,11 +180,15 @@ export type PdfInspection = Readonly<{
   fields: Finding<PdfFieldGroup>;
   /** A second form in another format, which is not examined. */
   hasXfaForm: boolean;
-  annotations: Finding<PdfAnnotation>;
+  /**
+   * The count includes `webLinkCount`: links that say nothing but their web address. They
+   * are not among the items, because `webAddresses` has each of them.
+   */
+  annotations: Finding<PdfAnnotation> & Readonly<{ webLinkCount: number }>;
   signatures: Finding<PdfSignature>;
   changeLimit?: PdfChangeLimit;
   scripts: Finding<PdfActionItem>;
-  webAddresses: Finding<PdfActionItem>;
+  webAddresses: Finding<PdfWebAddress>;
   /** Actions that reach beyond the pages, other than scripts and web addresses. */
   actions: Finding<PdfActionItem>;
   /** Undefined if the structure of the file does not show it. */
@@ -164,7 +199,7 @@ export type PdfInspection = Readonly<{
 
 const maxItems = 200;
 /** A book can have thousands of links. */
-const maxAnnotations = 5_000;
+const maxPageItems = 5_000;
 const maxTextLength = 500;
 const maxXmpLength = 500_000;
 
@@ -238,6 +273,9 @@ class Inspector {
   private readonly hasReadableAnnotations: boolean;
   /** Whether all that the document names as an action can be read, other than details. */
   private readonly hasReadableActions: boolean;
+  /** Where actions are, in the order of the pages. */
+  private readonly actionUses: readonly ActionUse[];
+  private readonly fieldPages: ReadonlyMap<PDFDict, readonly number[]>;
   /** Pages can share their commands and drawings, which are then read once. */
   private readonly contentStates = new Map<
     PDFStream,
@@ -266,42 +304,53 @@ class Inspector {
     this.hasReadableAnnotations = this.pages.every((page) =>
       hasReadableAnnotations(this.context, page),
     );
+    // What nothing leads to cannot start an action either.
+    const usedDicts = [...this.dicts].flatMap(([dict, { isUnused }]) =>
+      isUnused ? [] : [dict],
+    );
+
     this.hasReadableActions = hasReadableActions(
       this.context,
       this.catalog,
       this.pages,
-      // What nothing leads to cannot start an action either.
-      [...this.dicts].flatMap(([dict, { isUnused }]) =>
-        isUnused ? [] : [dict],
-      ),
+      usedDicts,
+    );
+    this.fieldPages = findFieldPages(this.context, this.pages);
+    this.actionUses = findActionUses(
+      this.context,
+      this.catalog,
+      this.pages,
+      usedDicts,
+      this.fieldPages,
     );
   }
 
   inspect(): PdfInspection {
     const form = toDict(this.context, this.catalog.get(name("AcroForm")));
     const hasXfaForm = form?.has(name("XFA")) ?? false;
-    const actions = this.readActions();
+    const allActions = this.readActions();
+    const webActions = new Map(
+      [...allActions].filter(([, { type }]) => type === "URI"),
+    );
+    const actions = [...allActions.values()].filter(
+      ({ type }) => type !== "URI",
+    );
     const isScript = ({ type }: PdfActionItem) => type === "JavaScript";
-    const isAddress = ({ type }: PdfActionItem) => type === "URI";
-    const toActionFinding = (items: readonly PdfActionItem[]) => {
-      const finding = this.toFinding(items);
-
-      // One that cannot be read can be of any kind.
-      return {
-        ...finding,
-        isComplete: finding.isComplete && this.hasReadableActions,
-      };
-    };
-    const scripts = toActionFinding(actions.filter(isScript));
+    // One that cannot be read can be of any kind.
+    const toActionFinding = <Item>(finding: Finding<Item>): Finding<Item> => ({
+      ...finding,
+      isComplete: finding.isComplete && this.hasReadableActions,
+    });
+    const scripts = toActionFinding(this.toFinding(actions.filter(isScript)));
     // Without the form, it is not known whether there is one in the other format.
     const isFormLost =
       form === undefined && this.isPresent(this.catalog.get(name("AcroForm")));
 
     const found: Omit<PdfInspection, "info"> = {
       actions: toActionFinding(
-        actions.filter((action) => !isScript(action) && !isAddress(action)),
+        this.toFinding(actions.filter((action) => !isScript(action))),
       ),
-      annotations: this.readAnnotations(),
+      annotations: this.readAnnotations(new Set(webActions.keys())),
       changeLimit: this.readChangeLimit(),
       earlierVersionCount: countEarlierVersions(this.bytes),
       fields: this.readFields(form, isFormLost),
@@ -324,7 +373,7 @@ class Inspector {
       version:
         this.readText(this.catalog.get(name("Version"))) ||
         readHeaderVersion(this.bytes),
-      webAddresses: toActionFinding(actions.filter(isAddress)),
+      webAddresses: toActionFinding(this.readWebAddresses(webActions)),
       xmp: this.readXmp(),
     };
 
@@ -706,6 +755,7 @@ class Inspector {
   /** Wherever they are: in the list of the document, behind a comment, and so on. */
   private readFiles(): Finding<PdfAttachedFile> {
     const files: PdfAttachedFile[] = [];
+    const filePages = findFilePages(this.context, this.pages);
 
     for (const [dict, use] of this.dicts) {
       const versions = toDict(this.context, dict.get(name("EF")));
@@ -730,6 +780,7 @@ class Inspector {
         name:
           this.readOptionalText(dict, "UF", "F", "DOS", "Mac", "Unix") ??
           "Unnamed file",
+        pageNumbers: filePages.get(dict) ?? [],
         size: size instanceof PDFNumber ? size.asNumber() : undefined,
       });
     }
@@ -792,7 +843,10 @@ class Inspector {
         .map((field) => this.getTopField(toDict(this.context, field)))
         .filter((field) => field !== undefined),
     );
-    const groups = new Map<PdfFieldType, { count: number; filled: number }>();
+    const groups = new Map<
+      PdfFieldType,
+      { count: number; filled: number; pageNumbers: Set<number> }
+    >();
     const visited = new Set<PDFDict>();
     const pending = [...roots].map((field) => ({
       field,
@@ -830,7 +884,11 @@ class Inspector {
       }
 
       const key = fieldTypes.get(type) ?? "unknown";
-      const group = groups.get(key) ?? { count: 0, filled: 0 };
+      const group = groups.get(key) ?? {
+        count: 0,
+        filled: 0,
+        pageNumbers: new Set<number>(),
+      };
       const isFilled =
         value !== undefined &&
         value !== name("Off") &&
@@ -840,16 +898,19 @@ class Inspector {
         );
 
       count += 1;
-      groups.set(key, {
-        count: group.count + 1,
-        filled: group.filled + (isFilled ? 1 : 0),
-      });
+      group.count += 1;
+      group.filled += isFilled ? 1 : 0;
+      this.fieldPages
+        .get(field)
+        ?.forEach((pageNumber) => group.pageNumbers.add(pageNumber));
+      groups.set(key, group);
     }
 
     const finding = this.toPageFinding(
       [...groups].map(([type, group]) => ({
         count: group.count,
         filledCount: group.filled,
+        pageNumbers: toSorted(group.pageNumbers),
         type,
       })),
       count,
@@ -877,33 +938,51 @@ class Inspector {
     return top;
   }
 
-  private readAnnotations(): Finding<PdfAnnotation> {
+  private readAnnotations(
+    webActions: ReadonlySet<PDFDict>,
+  ): PdfInspection["annotations"] {
+    const actions = new Map<PDFDict, Set<PDFDict>>();
+
+    for (const { action, owner } of this.actionUses) {
+      actions.set(owner, (actions.get(owner) ?? new Set()).add(action));
+    }
+
     const annotations = readAnnotations({
+      actions,
       catalog: this.catalog,
       context: this.context,
       pages: this.pages,
       readText: (...options) => this.readText(...options),
+      webActions,
     });
+    const items = annotations.filter((annotation) => annotation !== "web-link");
 
-    const isLink = ({ type }: PdfAnnotation) => type === "Link";
-
-    return this.toPageFinding(
-      // Of too many, links are left out first. Comments matter more.
-      annotations.length <= maxAnnotations
-        ? annotations
-        : [
-            ...annotations.filter((annotation) => !isLink(annotation)),
-            ...annotations.filter(isLink),
-          ],
-      annotations.length,
-      maxAnnotations,
-    );
+    return {
+      ...this.toPageFinding(
+        putLast(items, ({ type }) => type === "Link"),
+        annotations.length,
+        maxPageItems,
+      ),
+      webLinkCount: annotations.length - items.length,
+    };
   }
 
   // Signatures
 
   private readSignatures(): Finding<PdfSignature> {
     const signatures: PdfSignature[] = [];
+    const places = new Map<PDFDict, Set<number>>();
+
+    for (const [field, pageNumbers] of this.fieldPages) {
+      const value = toDict(this.context, field.get(name("V")));
+
+      if (value !== undefined) {
+        const known = places.get(value) ?? new Set();
+
+        pageNumbers.forEach((pageNumber) => known.add(pageNumber));
+        places.set(value, known);
+      }
+    }
 
     for (const [dict, use] of this.dicts) {
       const type = this.context.lookup(dict.get(name("Type")));
@@ -921,6 +1000,7 @@ class Inspector {
         coverage: this.readCoverage(dict),
         format: this.readOptionalText(dict, "SubFilter"),
         kind: isTimestamp ? "timestamp" : "signature",
+        pageNumbers: toSorted(places.get(dict) ?? []),
         statedDate: this.readOptionalText(dict, "M"),
         statedName: this.readOptionalText(dict, "Name"),
         statedReason: this.readOptionalText(dict, "Reason"),
@@ -980,9 +1060,16 @@ class Inspector {
 
   // Actions
 
-  private readActions(): readonly PdfActionItem[] {
+  private readActions(): ReadonlyMap<PDFDict, PdfActionItem> {
     const triggers = this.readTriggers();
-    const actions: PdfActionItem[] = [];
+    const actions = new Map<PDFDict, PdfActionItem>();
+    const places = new Map<PDFDict, Set<number>>();
+
+    for (const { action, pageNumber } of this.actionUses) {
+      if (pageNumber !== undefined) {
+        places.set(action, (places.get(action) ?? new Set()).add(pageNumber));
+      }
+    }
 
     for (const [dict, use] of this.dicts) {
       const script = dict.get(name("JS")) ?? dict.get(name("OnInstantiate"));
@@ -1007,7 +1094,7 @@ class Inspector {
           "F",
         );
 
-      actions.push({
+      actions.set(dict, {
         ...use,
         detail,
         isDetailUnreadable:
@@ -1015,6 +1102,7 @@ class Inspector {
           [script, dict.get(name("URI")), dict.get(name("F"))].some(
             (entry) => this.isPresent(entry) && !this.isReadableText(entry),
           ),
+        pageNumbers: toSorted(places.get(dict) ?? []),
         trigger: triggers.get(dict) ?? "click",
         type,
       });
@@ -1023,13 +1111,50 @@ class Inspector {
     return actions;
   }
 
+  /** By page, and last those without one. */
+  private readWebAddresses(
+    webActions: ReadonlyMap<PDFDict, PdfActionItem>,
+  ): Finding<PdfWebAddress> {
+    const placed = new Set<PDFDict>();
+    const addresses: PdfWebAddress[] = [];
+
+    for (const { action, owner, pageNumber, place, trigger } of this
+      .actionUses) {
+      const item = webActions.get(action);
+
+      if (item !== undefined) {
+        placed.add(action);
+        addresses.push({
+          address: item.detail,
+          bookmark:
+            place === "bookmark"
+              ? this.readOptionalText(owner, "Title")
+              : undefined,
+          isUnused: item.isUnused,
+          pageNumber,
+          place,
+          trigger,
+        });
+      }
+    }
+
+    for (const [action, { detail, isUnused, trigger }] of webActions) {
+      if (!placed.has(action)) {
+        addresses.push({ address: detail, isUnused, trigger });
+      }
+    }
+
+    return this.toFinding(
+      putLast(addresses, ({ place }) => place === "link"),
+      addresses.length,
+      maxPageItems,
+    );
+  }
+
   /** The actions that do not wait for a click, and those that follow them. */
-  private readTriggers(): ReadonlyMap<PDFDict, PdfActionItem["trigger"]> {
-    const triggers = new Map<PDFDict, PdfActionItem["trigger"]>();
-    const mark = (
-      action: PDFObject | undefined,
-      trigger: PdfActionItem["trigger"],
-    ) => {
+  private readTriggers(): ReadonlyMap<PDFDict, PdfActionTrigger> {
+    const triggers = new Map<PDFDict, PdfActionTrigger>();
+    const mark = (action: PDFObject | undefined, trigger: PdfActionTrigger) => {
       const pending = [action];
 
       while (pending.length > 0) {
@@ -1062,6 +1187,22 @@ class Inspector {
 
     return triggers;
   }
+}
+
+const toSorted = (pageNumbers: Iterable<number>) =>
+  [...pageNumbers].sort((a, b) => a - b);
+
+/**
+ * What is less important goes to the end if there are too many to keep all of them, so
+ * that it is left out first. Otherwise, the order stays.
+ */
+function putLast<Item>(
+  items: readonly Item[],
+  isLast: (item: Item) => boolean,
+): readonly Item[] {
+  return items.length <= maxPageItems
+    ? items
+    : [...items.filter((item) => !isLast(item)), ...items.filter(isLast)];
 }
 
 function decodeStream(stream: PDFStream): Uint8Array {

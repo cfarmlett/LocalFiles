@@ -15,10 +15,18 @@ export type EntryListProps = Readonly<{
   onShowPage: ShowPage;
 }>;
 
-/** A scrolling list of what is in a document, by kind, each with its page. */
+/** A scrolling list of what is in a document, each with its page if it is known. */
 export function EntryList({ groups, label, onShowPage }: EntryListProps) {
+  const hasPages = groups.some(({ entries }) =>
+    entries.some(({ pageNumber }) => pageNumber !== undefined),
+  );
+
   return (
-    <div aria-label={label} className="fact__entries" role="group">
+    <div
+      aria-label={label}
+      className={`fact__entries${hasPages ? "" : " fact__entries--no-pages"}`}
+      role="group"
+    >
       {groups.map((group, index) => (
         <EntrySection group={group} key={index} onShowPage={onShowPage} />
       ))}
@@ -69,7 +77,7 @@ function EntryRow({
   return (
     <li className="entry">
       {pageNumber === undefined ? (
-        <span />
+        <span className="entry__no-page" />
       ) : (
         <PageButton
           name={label === "Link to" ? `Link to page ${targetPage}` : label}
@@ -79,7 +87,7 @@ function EntryRow({
       )}
       <div className="entry__content">
         <p>
-          <span className="entry__label">{label}</span>{" "}
+          <bdi className="entry__label">{label}</bdi>{" "}
           {targetPage === undefined ? null : (
             <PageButton
               name="where the link leads"

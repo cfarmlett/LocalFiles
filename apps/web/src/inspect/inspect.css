@@ -175,8 +175,18 @@ summary .fact__title::after {
   border-top: 1px solid #e3e8ed;
 }
 
+/* Without any page, there is no column for it. */
+.fact__entries--no-pages .entry {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fact__entries--no-pages .entry__no-page {
+  display: none;
+}
+
 .entry p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .entry__label {

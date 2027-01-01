@@ -40,6 +40,8 @@ export type PdfAnnotation = Readonly<{
   name?: string;
   /** Only links have one. */
   target?: PdfLinkTarget;
+  /** A link that starts more than the action that its target is about. */
+  hasFurtherActions: boolean;
 }>;
 
 export type AnnotationSource = Readonly<{
@@ -51,7 +53,14 @@ export type AnnotationSource = Readonly<{
     object: PDFObject | undefined,
     options?: Readonly<{ keepsLines?: boolean; maxLength?: number }>,
   ) => string;
+  /** The actions that each annotation starts. */
+  actions: ReadonlyMap<PDFDict, ReadonlySet<PDFDict>>;
+  /** Those of them that are listed by their web address. */
+  webActions: ReadonlySet<PDFDict>;
 }>;
+
+/** An annotation, unless it says nothing but a web address that is listed anyway. */
+export type ReadAnnotation = PdfAnnotation | "web-link";
 
 /** Long enough for every comment that someone typed. */
 const maxCommentLength = 20_000;
@@ -98,8 +107,8 @@ export function hasReadableAnnotations(
 /** In the order of the pages. Form fields, which are listed apart, are left out. */
 export function readAnnotations(
   source: AnnotationSource,
-): readonly PdfAnnotation[] {
-  const { context, pages, readText } = source;
+): readonly ReadAnnotation[] {
+  const { actions, context, pages, readText, webActions } = source;
   const readDestination = createDestinationReader(source);
 
   return pages.flatMap((page, index) =>
@@ -115,27 +124,41 @@ export function readAnnotations(
       const text = readComment(source, annotation);
       const flags = context.lookup(annotation.get(name("F")));
 
-      return [
-        {
-          author: readText(annotation.get(name("T"))) || undefined,
-          // "Hidden" and "NoView" (ISO 32000-2, table 167).
-          isHidden:
-            flags instanceof PDFNumber && (flags.asNumber() & 0b100010) !== 0,
-          isReply:
-            annotation.has(name("IRT")) &&
-            context.lookup(annotation.get(name("RT"))) !== name("Group"),
-          isTextUnreadable:
-            text === undefined && hasUnreadableComment(context, annotation),
-          name: readName(source, annotation, type),
-          pageNumber,
-          target:
-            type === "Link"
-              ? readTarget(source, annotation, pageNumber, readDestination)
-              : undefined,
-          text,
-          type,
-        },
-      ];
+      const own = actions.get(annotation);
+      const read: PdfAnnotation = {
+        author: readText(annotation.get(name("T"))) || undefined,
+        hasFurtherActions: type === "Link" && own !== undefined && own.size > 1,
+        // "Hidden" and "NoView" (ISO 32000-2, table 167).
+        isHidden:
+          flags instanceof PDFNumber && (flags.asNumber() & 0b100010) !== 0,
+        isReply:
+          annotation.has(name("IRT")) &&
+          context.lookup(annotation.get(name("RT"))) !== name("Group"),
+        isTextUnreadable:
+          text === undefined && hasUnreadableComment(context, annotation),
+        name: readName(source, annotation, type),
+        pageNumber,
+        target:
+          type === "Link"
+            ? readTarget(source, annotation, pageNumber, readDestination)
+            : undefined,
+        text,
+        type,
+      };
+      const action = toDict(context, annotation.get(name("A")));
+      const isOnlyWebLink =
+        read.target?.kind === "web" &&
+        action !== undefined &&
+        webActions.has(action) &&
+        // Anything else that it says would be lost.
+        !read.hasFurtherActions &&
+        !read.isHidden &&
+        !read.isReply &&
+        !read.isTextUnreadable &&
+        read.author === undefined &&
+        read.text === undefined;
+
+      return [isOnlyWebLink ? "web-link" : read];
     }),
   );
 }
