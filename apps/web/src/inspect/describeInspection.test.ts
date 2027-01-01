@@ -24,7 +24,7 @@ const page = (pageNumber: number) =>
   }) as const;
 const plain: PdfInspection = {
   actions: nothing,
-  annotations: nothing,
+  annotations: { ...nothing, webLinkCount: 0 },
   earlierVersionCount: 0,
   fields: nothing,
   files: nothing,
@@ -54,6 +54,10 @@ function getFacts(
   );
 }
 
+/** What the lists of a fact contain. */
+const getEntries = (fact: Fact | undefined) =>
+  fact?.entryGroups?.flatMap(({ entries }) => entries);
+
 const searched = [
   ["Attached files", "files"],
   ["Scripts", "scripts"],
@@ -75,7 +79,9 @@ describe("describeInspection", () => {
         summary: "None found",
       });
 
-      const fact = getFacts({ [key]: uncertain }).get(title);
+      const fact = getFacts({ [key]: { ...uncertain, webLinkCount: 0 } }).get(
+        title,
+      );
 
       expect(fact?.status).toBe("unknown");
       expect(fact?.summary).toMatch(/may contain some/);
@@ -87,15 +93,29 @@ describe("describeInspection", () => {
       count: 2,
       isComplete: false,
       items: [
-        { isUnused: false, name: "a.txt", size: 5_000 },
-        { isUnused: true, name: "b.txt" },
+        { isUnused: false, name: "a.txt", pageNumbers: [], size: 5_000 },
+        {
+          description: "Budget",
+          isUnused: true,
+          name: "b.txt",
+          pageNumbers: [2, 3],
+        },
       ],
     };
 
     expect(getFacts({ files }).get("Attached files")).toMatchObject({
-      details: [
-        { label: "a.txt", value: "5 KB" },
-        { label: "b.txt", value: "left over, no longer used" },
+      entryGroups: [
+        {
+          entries: [
+            { label: "a.txt", note: "5 KB", pageNumber: undefined },
+            {
+              label: "b.txt",
+              note: "On pages 2–3. Left over, no longer used",
+              pageNumber: 2,
+              text: "Budget",
+            },
+          ],
+        },
       ],
       status: "found",
       summary: "At least 2 files",
@@ -103,22 +123,30 @@ describe("describeInspection", () => {
   });
 
   it("says how many are not listed, but not for groups", () => {
-    const item = { isUnused: false, name: "a.txt" };
+    const item = { isUnused: false, name: "a.txt", pageNumbers: [] };
 
     expect(
       getFacts({ files: { count: 300, isComplete: true, items: [item] } })
         .get("Attached files")
-        ?.details?.at(-1),
-    ).toEqual({ label: "And 299 more" });
+        ?.entryGroups?.slice(1),
+    ).toEqual([{ entries: [], title: "And 299 more" }]);
     expect(
       getFacts({
         fields: {
           count: 300,
           isComplete: true,
-          items: [{ count: 300, filledCount: 2, type: "text" }],
+          items: [
+            { count: 300, filledCount: 2, pageNumbers: [1], type: "text" },
+          ],
         },
-      }).get("Form fields")?.details,
-    ).toEqual([{ label: "300 text fields", value: "2 filled in" }]);
+      }).get("Form fields")?.entryGroups,
+    ).toEqual([
+      {
+        entries: [
+          { label: "300 text fields", note: "2 filled in", pageNumber: 1 },
+        ],
+      },
+    ]);
   });
 
   it("never presents a signature as verified", () => {
@@ -132,6 +160,7 @@ describe("describeInspection", () => {
             coverage: "whole-file",
             isUnused: false,
             kind: "signature",
+            pageNumbers: [3],
             statedDate: "D:20260301120000Z",
             statedName: "Ann",
           },
@@ -139,10 +168,11 @@ describe("describeInspection", () => {
       },
     }).get("Digital signatures");
 
-    expect(fact?.details).toEqual([
+    expect(getEntries(fact)).toEqual([
       {
         label: "Signature, name stated as Ann",
-        value: "Dated 2026-03-01. Covers the whole file",
+        note: "Dated 2026-03-01. Covers the whole file",
+        pageNumber: 3,
       },
     ]);
     expect(fact?.note).toMatch(/^Not verified\./);
@@ -160,7 +190,14 @@ describe("describeInspection", () => {
         signatures: {
           count: 1,
           isComplete: true,
-          items: [{ coverage: "part", isUnused: false, kind: "signature" }],
+          items: [
+            {
+              coverage: "part",
+              isUnused: false,
+              kind: "signature",
+              pageNumbers: [],
+            },
+          ],
         },
       }).get("Digital signatures")?.note;
 
@@ -236,6 +273,7 @@ describe("describeInspection", () => {
     const action = {
       isDetailUnreadable: true,
       isUnused: false,
+      pageNumbers: [],
       trigger: "open",
       type: "JavaScript",
     } as const;
@@ -249,13 +287,70 @@ describe("describeInspection", () => {
       scripts: find(action, { ...action, isDetailUnreadable: false }),
     });
 
-    expect(facts.get("Scripts")?.details).toEqual([
-      { label: "Runs when the PDF is opened", value: "It could not be read" },
-      { label: "Runs when the PDF is opened", value: undefined },
+    expect(getEntries(facts.get("Scripts"))).toMatchObject([
+      { label: "Runs when the PDF is opened", note: "It could not be read" },
+      { label: "Runs when the PDF is opened", note: undefined },
     ]);
-    expect(facts.get("Other actions")?.details?.[0].value).toBe(
+    expect(getEntries(facts.get("Other actions"))?.[0].note).toBe(
       "Its details could not be read",
     );
+  });
+
+  it("says of a web address where it is, as far as that is known", () => {
+    const address = "https://example.com";
+    const use = { address, isUnused: false, trigger: "click" } as const;
+    const fact = getFacts({
+      webAddresses: {
+        count: 9,
+        isComplete: false,
+        items: [
+          { ...use, pageNumber: 1, place: "link" },
+          { ...use, address: undefined, pageNumber: 1, place: "link" },
+          { ...use, pageNumber: 2, place: "field" },
+          { ...use, pageNumber: 2, place: "page", trigger: "event" },
+          { ...use, pageNumber: 3, place: "annotation" },
+          { ...use, place: "document", trigger: "open" },
+          { ...use, bookmark: "Chapter 1", place: "bookmark" },
+          use,
+          { ...use, isUnused: true },
+        ],
+      },
+    }).get("Links to web addresses");
+
+    expect(fact?.summary).toBe("At least 9 links");
+    expect(
+      getEntries(fact)?.map(({ label, note, pageNumber, text }) => [
+        pageNumber,
+        label,
+        text,
+        note,
+      ]),
+    ).toEqual([
+      [1, "Link", address, undefined],
+      [1, "Link", undefined, "Its address cannot be read"],
+      [2, "Form field", address, undefined],
+      [
+        2,
+        "The page itself",
+        address,
+        "Opened on its own, such as when a page is shown or a field is left",
+      ],
+      [3, "Item on the page", address, undefined],
+      [
+        undefined,
+        "The document itself",
+        address,
+        "Opened when the PDF is opened",
+      ],
+      [undefined, "Bookmark “Chapter 1”", address, undefined],
+      [
+        undefined,
+        "Link",
+        address,
+        "Its place in the PDF could not be determined",
+      ],
+      [undefined, "Link", address, "Left over, no longer used"],
+    ]);
   });
 
   it("tells the metadata of the document from that of objects", () => {
@@ -372,6 +467,7 @@ describe("describeInspection", () => {
 
 describe("annotations", () => {
   const annotation = (changes: Partial<Annotation>): Annotation => ({
+    hasFurtherActions: false,
     isHidden: false,
     isReply: false,
     isTextUnreadable: false,
@@ -381,7 +477,12 @@ describe("annotations", () => {
   });
   const describeAll = (...items: readonly Annotation[]) =>
     getFacts({
-      annotations: { count: items.length, isComplete: true, items },
+      annotations: {
+        count: items.length,
+        isComplete: true,
+        items,
+        webLinkCount: 0,
+      },
     }).get("Comments and annotations");
 
   it("keeps comments, marks, and the kinds of links apart", () => {
@@ -425,6 +526,75 @@ describe("annotations", () => {
     ]);
   });
 
+  it("counts links that are only listed as web addresses, and says where they are", () => {
+    const webLink = annotation({
+      target: { address: "https://example.com", kind: "web" },
+      text: "Read this",
+      type: "Link",
+    });
+    const describeLinks = (
+      webLinkCount: number,
+      ...items: readonly Annotation[]
+    ) =>
+      getFacts({
+        annotations: {
+          count: items.length + webLinkCount,
+          isComplete: true,
+          items,
+          webLinkCount,
+        },
+      }).get("Comments and annotations");
+
+    expect(describeLinks(2)).toMatchObject({
+      entryGroups: [],
+      status: "found",
+      summary:
+        "2 items: 2 links to web addresses (see “Links to web addresses”)",
+    });
+    expect(describeLinks(2, webLink, annotation({}))).toMatchObject({
+      entryGroups: [
+        { title: "Notes and comments" },
+        {
+          entries: [
+            {
+              label: "Web link",
+              note: "Described as “Read this”",
+              text: "https://example.com",
+            },
+          ],
+          title: "Links to web addresses",
+        },
+      ],
+      summary:
+        "4 items: 1 note or comment, 3 links to web addresses (2 only under “Links to web addresses”)",
+    });
+  });
+
+  it("says all that a link has besides its destination", () => {
+    const link = { target: { kind: "web" }, type: "Link" } as const;
+
+    expect(
+      getEntries(
+        describeAll(
+          annotation({
+            ...link,
+            author: "Ann",
+            hasFurtherActions: true,
+            isHidden: true,
+            text: "Read this",
+          }),
+          annotation({ ...link, isTextUnreadable: true }),
+        ),
+      ),
+    ).toMatchObject([
+      {
+        label: "Link to a web address that cannot be read",
+        note: "Described as “Read this”. Author stated as Ann. Starts more than one action. Hidden on the page",
+      },
+      { note: "Its text could not be read" },
+    ]);
+  });
+
   it("only says that there are words if there are some", () => {
     const entries = describeAll(
       annotation({ author: "Ann", isHidden: true, text: "Why?" }),
@@ -444,9 +614,9 @@ describe("annotations", () => {
   it("says that there may be more if not all could be read", () => {
     const items = [annotation({ text: "Why?" })];
     const describeNote = (isComplete: boolean) =>
-      getFacts({ annotations: { count: 1, isComplete, items } }).get(
-        "Comments and annotations",
-      );
+      getFacts({
+        annotations: { count: 1, isComplete, items, webLinkCount: 0 },
+      }).get("Comments and annotations");
 
     expect(describeNote(false)).toMatchObject({
       note: expect.stringMatching(/could not be read, so there may be more/),
@@ -464,13 +634,14 @@ describe("annotations", () => {
         count: 7_000,
         isComplete: false,
         items: [annotation({ type: "Highlight" })],
+        webLinkCount: 1_000,
       },
     }).get("Comments and annotations");
 
     expect(fact?.summary).toBe(
-      "At least 7000 items. Listed here: 1 highlight or other mark",
+      "At least 7000 items. Listed: 1 highlight or other mark, 1000 links to web addresses (see “Links to web addresses”)",
     );
-    expect(fact?.entryGroups?.at(-1)?.title).toBe("And 6999 more");
+    expect(fact?.entryGroups?.at(-1)?.title).toBe("And 5999 more");
   });
 });
 

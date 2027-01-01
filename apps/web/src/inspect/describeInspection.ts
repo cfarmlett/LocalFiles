@@ -1,12 +1,13 @@
 import type {
   Finding,
-  PdfActionItem,
+  PdfActionTrigger,
   PdfAnnotation,
   PdfChangeLimit,
   PdfFieldType,
   PdfInspection,
   PdfObjectType,
   PdfPageFacts,
+  PdfWebAddress,
   PdfXmp,
 } from "@localfiles/pdf/inspect";
 
@@ -123,30 +124,21 @@ function describeFinding<Item>(
     found,
     note,
   }: Readonly<{
-    describe: (item: Item) => Detail;
+    describe: (item: Item) => Entry;
     /** Such as "3 files". */
     found: string;
     note?: string;
   }>,
 ): Fact {
   if (count === 0) {
-    return isComplete
-      ? { status: "none", summary: "None found", title }
-      : {
-          status: "unknown",
-          summary:
-            "None found, but some of this PDF could not be read. It may contain some.",
-          title,
-        };
+    return describeNothing(title, isComplete);
   }
 
-  const details = items.map(describe);
-
   return {
-    details:
-      items.length > 0 && items.length < count && !isGrouped(items)
-        ? [...details, { label: `And ${count - items.length} more` }]
-        : details,
+    entryGroups: [
+      { entries: items.map(describe) },
+      ...(isGrouped(items) ? [] : describeRest(count - items.length)),
+    ],
     note,
     status: "found",
     summary: isComplete ? found : `At least ${found}`,
@@ -154,33 +146,61 @@ function describeFinding<Item>(
   };
 }
 
+/** Only what was searched for everywhere is absent. */
+function describeNothing(title: string, isComplete: boolean): Fact {
+  return isComplete
+    ? { status: "none", summary: "None found", title }
+    : {
+        status: "unknown",
+        summary:
+          "None found, but some of this PDF could not be read. It may contain some.",
+        title,
+      };
+}
+
+/** What a list leaves out. */
+function describeRest(count: number): readonly EntryGroup[] {
+  return count === 0 ? [] : [{ entries: [], title: `And ${count} more` }];
+}
+
 /** Items that stand for several have a count of their own. */
 function isGrouped(items: readonly unknown[]): boolean {
-  return (items as readonly object[]).every((item) => "count" in item);
+  return (
+    items.length > 0 &&
+    (items as readonly object[]).every((item) => "count" in item)
+  );
 }
 
 const unused = (item: Readonly<{ isUnused: boolean }>) =>
-  item.isUnused ? "left over, no longer used" : undefined;
+  item.isUnused ? "Left over, no longer used" : undefined;
 
 const join = (...parts: readonly (string | undefined)[]) =>
   parts.filter(Boolean).join(". ") || undefined;
+
+/** The entry leads to the first page. If there are more, a note names all of them. */
+const allPages = (pageNumbers: readonly number[]) =>
+  pageNumbers.length > 1
+    ? `On ${describePageNumbers(pageNumbers).toLowerCase()}`
+    : undefined;
 
 function describeFiles({ files }: PdfInspection): Fact {
   return describeFinding("Attached files", files, {
     describe: (file) => ({
       label: file.name,
-      value: join(
+      note: join(
         file.size === undefined ? undefined : formatSize(file.size),
-        file.description,
+        allPages(file.pageNumbers),
         unused(file),
       ),
+      pageNumber: file.pageNumbers[0],
+      text: file.description,
     }),
     found: formatCount(files.count, "file"),
     note: "Attached files are not opened or checked.",
   });
 }
 
-const triggers: Readonly<Record<PdfActionItem["trigger"], string>> = {
+const triggers: Readonly<Record<PdfActionTrigger, string>> = {
   click: "when something is clicked",
   event: "on its own, such as when a page is shown or a field is left",
   open: "when the PDF is opened",
@@ -190,10 +210,13 @@ function describeScripts({ hasXfaForm, scripts }: PdfInspection): Fact {
   const fact = describeFinding("Scripts", scripts, {
     describe: (script) => ({
       label: `Runs ${triggers[script.trigger]}`,
-      value: join(
-        script.isDetailUnreadable ? "It could not be read" : script.detail,
+      note: join(
+        script.isDetailUnreadable ? "It could not be read" : undefined,
+        allPages(script.pageNumbers),
         unused(script),
       ),
+      pageNumber: script.pageNumbers[0],
+      text: script.detail,
     }),
     found: formatCount(scripts.count, "script"),
     note: "LocalFiles does not run them. Other PDF viewers may.",
@@ -227,28 +250,56 @@ function describeActions({ actions }: PdfInspection): Fact {
   return describeFinding("Other actions", actions, {
     describe: (action) => ({
       label: `${actionLabels[action.type] ?? action.type}, ${triggers[action.trigger]}`,
-      value: join(
-        action.isDetailUnreadable
-          ? "Its details could not be read"
-          : action.detail,
+      note: join(
+        action.isDetailUnreadable ? "Its details could not be read" : undefined,
+        allPages(action.pageNumbers),
         unused(action),
       ),
+      pageNumber: action.pageNumbers[0],
+      text: action.detail,
     }),
     found: formatCount(actions.count, "action"),
     note: "LocalFiles does not carry them out. Other PDF viewers may.",
   });
 }
 
+/** What leads to the address, next to its page if it has one. */
+function describePlace({ bookmark, place }: PdfWebAddress): string {
+  switch (place) {
+    case "annotation":
+      return "Item on the page";
+    case "bookmark":
+      return bookmark === undefined ? "Bookmark" : `Bookmark “${bookmark}”`;
+    case "document":
+      return "The document itself";
+    case "field":
+      return "Form field";
+    case "page":
+      return "The page itself";
+    default:
+      return "Link";
+  }
+}
+
+const webAddressTitle = "Links to web addresses";
+
+/** The only list of them. An address is never made a link that can be opened. */
 function describeWebAddresses({ webAddresses }: PdfInspection): Fact {
-  return describeFinding("Links to web addresses", webAddresses, {
+  return describeFinding(webAddressTitle, webAddresses, {
     describe: (link) => ({
-      label: link.detail ?? "Address cannot be read",
-      value: join(
+      label: describePlace(link),
+      note: join(
+        link.address === undefined ? "Its address cannot be read" : undefined,
         link.trigger === "click"
           ? undefined
           : `Opened ${triggers[link.trigger]}`,
+        link.place === undefined && !link.isUnused
+          ? "Its place in the PDF could not be determined"
+          : undefined,
         unused(link),
       ),
+      pageNumber: link.pageNumber,
+      text: link.address,
     }),
     found: formatCount(webAddresses.count, "link"),
   });
@@ -260,7 +311,7 @@ function describeLayers({ layers }: PdfInspection): Fact {
   return describeFinding("Layers", layers, {
     describe: ({ isShown, name }) => ({
       label: name,
-      value: isShown ? "Shown" : "Hidden at first",
+      note: isShown ? "Shown" : "Hidden at first",
     }),
     found: `${formatCount(layers.count, "layer")}${
       hidden > 0 ? `, ${hidden} hidden at first` : ""
@@ -279,12 +330,13 @@ const fieldLabels: Readonly<Record<PdfFieldType, [string, string?]>> = {
 
 function describeFields({ fields, hasXfaForm }: PdfInspection): Fact {
   const fact = describeFinding("Form fields", fields, {
-    describe: ({ count, filledCount, type }) => ({
+    describe: ({ count, filledCount, pageNumbers, type }) => ({
       label: formatCount(count, ...fieldLabels[type]),
-      value:
-        type === "signature"
-          ? `${filledCount} signed`
-          : `${filledCount} filled in`,
+      note: join(
+        `${filledCount} ${type === "signature" ? "signed" : "filled in"}`,
+        allPages(pageNumbers),
+      ),
+      pageNumber: pageNumbers[0],
     }),
     found: formatCount(fields.count, "field"),
   });
@@ -394,6 +446,7 @@ function describeAnnotation(annotation: PdfAnnotation): Entry {
   const { author, isHidden, isTextUnreadable, name, pageNumber, text, type } =
     annotation;
   const hidden = isHidden ? "Hidden on the page" : undefined;
+  const statedAuthor = author && `Author stated as ${author}`;
   const unreadable = isTextUnreadable
     ? "Its text could not be read"
     : undefined;
@@ -402,7 +455,15 @@ function describeAnnotation(annotation: PdfAnnotation): Entry {
     return {
       ...describeLink(annotation),
       // Written for people who cannot see the page.
-      note: join(text && `Described as “${text}”`, unreadable, hidden),
+      note: join(
+        text && `Described as “${text}”`,
+        unreadable,
+        statedAuthor,
+        annotation.hasFurtherActions
+          ? "Starts more than one action"
+          : undefined,
+        hidden,
+      ),
       pageNumber,
     };
   }
@@ -424,7 +485,7 @@ function describeAnnotation(annotation: PdfAnnotation): Entry {
     note: join(
       name && (type === "Stamp" ? `Stamp “${name}”` : `File “${name}”`),
       unreadable ?? (text === undefined && isComment ? "No text" : undefined),
-      author && `Author stated as ${author}`,
+      statedAuthor,
       hidden,
     ),
     pageNumber,
@@ -460,35 +521,45 @@ function describeLink({
   }
 }
 
+/** Most links to web addresses are only counted here, as they have a list of their own. */
 function describeAnnotations({ annotations }: PdfInspection): Fact {
-  const { count, isComplete, items } = annotations;
+  const { count, isComplete, items, webLinkCount } = annotations;
   const title = "Comments and annotations";
 
   if (count === 0) {
-    return describeFinding(title, annotations, {
-      describe: () => ({ label: "" }),
-      found: "",
-    });
+    return describeNothing(title, isComplete);
   }
 
-  const groups = annotationKinds.flatMap(({ kind, names, title }) => {
-    const entries = items
+  const groups = annotationKinds.map(({ kind, names, title }) => ({
+    entries: items
       .filter((annotation) => getAnnotationKind(annotation) === kind)
-      .map(describeAnnotation);
-
-    return entries.length === 0 ? [] : [{ entries, names, title }];
-  });
+      .map(describeAnnotation),
+    kind,
+    names,
+    title,
+  }));
   const total = formatCount(count, "item");
-  const parts = groups.map(({ entries, names }) =>
-    formatCount(entries.length, ...names),
-  );
+  const restCount = count - webLinkCount - items.length;
+  const parts = groups.flatMap(({ entries, kind, names }) => {
+    const elsewhere = kind === "web-link" ? webLinkCount : 0;
+
+    return entries.length + elsewhere === 0
+      ? []
+      : [
+          `${formatCount(entries.length + elsewhere, ...names)}${
+            elsewhere === 0
+              ? ""
+              : entries.length === 0
+                ? ` (see “${webAddressTitle}”)`
+                : ` (${elsewhere} only under “${webAddressTitle}”)`
+          }`,
+        ];
+  });
 
   return {
     entryGroups: [
-      ...groups,
-      ...(items.length < count
-        ? [{ entries: [], title: `And ${count - items.length} more` }]
-        : []),
+      ...groups.filter(({ entries }) => entries.length > 0),
+      ...describeRest(restCount),
     ],
     note: `${
       isComplete
@@ -497,7 +568,7 @@ function describeAnnotations({ annotations }: PdfInspection): Fact {
     }Annotations are everything that is laid over a page, such as links, notes, and highlights. Only some of them have words that a person wrote.`,
     status: "found",
     summary: `${isComplete ? total : `At least ${total}`}${
-      items.length < count ? ". Listed here" : ""
+      restCount > 0 ? ". Listed" : ""
     }: ${parts.join(", ")}`,
     title,
   };
@@ -524,12 +595,14 @@ function describeSignatures({ changeLimit, signatures }: PdfInspection): Fact {
           : signature.statedName === undefined
             ? "Signature, no name stated"
             : `Signature, name stated as ${signature.statedName}`,
-      value: join(
+      note: join(
         formatPdfDate(signature.statedDate),
         signature.statedReason,
         coverages[signature.coverage],
+        allPages(signature.pageNumbers),
         unused(signature),
       ),
+      pageNumber: signature.pageNumbers[0],
     }),
     found: formatCount(signatures.count, "signature"),
     note: `Not verified. LocalFiles does not check whether a signature is valid, who made it, or whether its name and date are true.${
@@ -714,10 +787,7 @@ function describeObjectXmp(
   const { count, isComplete, items } = objectXmp;
 
   if (count === 0) {
-    return describeFinding(title, objectXmp, {
-      describe: () => ({ label: "" }),
-      found: "",
-    });
+    return describeNothing(title, isComplete);
   }
 
   const unreadable = items.filter(
@@ -743,13 +813,11 @@ function describeObjectXmp(
                 },
           label: objectLabels[objectType],
           note: join(
-            pageNumbers.length > 1
-              ? `On ${describePageNumbers(pageNumbers).toLowerCase()}`
-              : undefined,
+            allPages(pageNumbers),
             pageNumbers.length === 0 && !isUnused
               ? "Its page could not be determined"
               : undefined,
-            isUnused ? "Left over, no longer used" : undefined,
+            unused({ isUnused }),
             xmp.status === "unreadable"
               ? "Its metadata could not be read"
               : undefined,
@@ -757,9 +825,7 @@ function describeObjectXmp(
           pageNumber: pageNumbers[0],
         })),
       },
-      ...(items.length < count
-        ? [{ entries: [], title: `And ${count - items.length} more` }]
-        : []),
+      ...describeRest(count - items.length),
     ],
     note: "Single parts of a PDF, such as a picture, can bring along information of their own, for example about the program or the camera that they come from.",
     status: "found",
@@ -824,10 +890,15 @@ function describePages(pages: readonly PdfPageFacts[]): Fact {
   return sizes.size === 1
     ? { status: "fact", summary: `${summary}, ${first}`, title: "Pages" }
     : {
-        details: [...sizes].map(([size, pageNumbers]) => ({
-          label: size,
-          value: describePageNumbers(pageNumbers),
-        })),
+        entryGroups: [
+          {
+            entries: [...sizes].map(([size, pageNumbers]) => ({
+              label: size,
+              note: allPages(pageNumbers),
+              pageNumber: pageNumbers[0],
+            })),
+          },
+        ],
         status: "fact",
         summary: `${summary} in ${sizes.size} sizes or rotations`,
         title: "Pages",

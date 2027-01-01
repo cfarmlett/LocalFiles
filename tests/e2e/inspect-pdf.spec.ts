@@ -108,6 +108,13 @@ test("shows what a PDF contains, without running or changing it", async ({
   });
   await open(page, file);
 
+  await expect(fact(page, "Attached files")).toContainText("1 file");
+
+  // Not with the mouse: a list that has just been opened still moves what is below it.
+  for (const title of ["Attached files", "Scripts", "Links to web addresses"]) {
+    await fact(page, title).locator("summary").press("Enter");
+  }
+
   await expect(fact(page, "Attached files")).toContainText("confidential.txt");
   await expect(fact(page, "Scripts")).toContainText(
     "Runs when the PDF is opened",
@@ -116,6 +123,9 @@ test("shows what a PDF contains, without running or changing it", async ({
     "LocalFiles does not run them",
   );
   await expect(fact(page, "Links to web addresses")).toContainText("1 link");
+  await expect(fact(page, "Links to web addresses")).toContainText(
+    "https://example.com/confidential",
+  );
   await expect(fact(page, "Layers")).toContainText("1 hidden at first");
   await expect(fact(page, "Digital signatures")).toContainText("Not verified");
   await expect(fact(page, "Other actions")).toContainText("None found");
@@ -372,7 +382,7 @@ test("lists annotations by kind, and leads to their pages and back", async ({
   const entries = annotations.locator(".entry");
 
   await expect(annotations).toContainText(
-    "6 items: 2 notes and comments, 1 highlight or other mark, 1 link to a web address, 1 link within this PDF, 1 other link",
+    "6 items: 2 notes and comments, 1 highlight or other mark, 1 link to a web address (see “Links to web addresses”), 1 link within this PDF, 1 other link",
   );
   await expect(tool(page).getByText("3 pages. Text: 3.")).toBeVisible();
   page.on("request", (request) => requests.push(request.url()));
@@ -383,7 +393,6 @@ test("lists annotations by kind, and leads to their pages and back", async ({
   await expect(annotations.getByRole("heading")).toHaveText([
     "Notes and comments 2",
     "Highlights and other marks 1",
-    "Links to web addresses 1",
     "Links within this PDF 1",
     "Other links 1",
   ]);
@@ -401,7 +410,7 @@ test("lists annotations by kind, and leads to their pages and back", async ({
   await expect(entries.nth(1)).toContainText("<img src=x");
   await expect(annotations.locator("img, a")).toHaveCount(0);
   await expect(entries.nth(2)).toHaveText(/^Page 2Highlight\s*$/);
-  await expect(entries.nth(5)).toContainText("could not be determined");
+  await expect(entries.nth(4)).toContainText("could not be determined");
 
   const target = annotations.getByRole("button", {
     name: "Page 3: where the link leads",
@@ -424,6 +433,129 @@ test("lists annotations by kind, and leads to their pages and back", async ({
   await target.click();
   await expect(panel(page).locator("pre")).toHaveText("three");
   expect(requests.filter((url) => !/^(data|blob):/.test(url))).toEqual([]);
+});
+
+test("lists links to web addresses once, with their pages", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  const uri = (path: string) =>
+    `/A << /S /URI /URI (https://example.com/${path}) >>`;
+
+  await open(
+    page,
+    pdf(
+      "links.pdf",
+      pages(
+        ["one", "two", "three"],
+        {
+          11: pageWith(
+            11,
+            annots(
+              `/Subtype /Link ${uri("repeated")}`,
+              `/Subtype /Link /Contents (Our terms) ${uri("terms")}`,
+            ),
+          ),
+          15: pageWith(
+            15,
+            annots(
+              `/Subtype /Link ${uri("repeated")}`,
+              "/Subtype /Link /A << /S /URI /URI (javascript:alert\\(1\\)) >>",
+            ),
+          ),
+          60: "<< /First 61 0 R /Last 61 0 R /Count 1 >>",
+          61: `<< /Title (Website) /Parent 60 0 R ${uri("bookmark")} >>`,
+        },
+        "/Outlines 60 0 R",
+      ),
+    ),
+  );
+
+  const links = fact(page, "Links to web addresses");
+  const annotations = fact(page, "Comments and annotations");
+
+  await expect(links).toContainText("5 links");
+  await expect(annotations).toContainText(
+    "4 items: 4 links to web addresses (3 only under “Links to web addresses”)",
+  );
+  await expect(tool(page).getByText("3 pages. Text: 3.")).toBeVisible();
+  page.on("request", (request) => requests.push(request.url()));
+
+  await links.locator("summary").click();
+  // The same address is listed for each of its places.
+  await expect(links.locator(".entry")).toHaveText([
+    /^Page 1\s*Link\s*https:\/\/example\.com\/repeated$/,
+    /^Page 1\s*Link\s*https:\/\/example\.com\/terms$/,
+    /^Page 3\s*Link\s*https:\/\/example\.com\/repeated$/,
+    /^Page 3\s*Link\s*javascript:alert\(1\)$/,
+    /^Bookmark “Website”\s*https:\/\/example\.com\/bookmark$/,
+  ]);
+  await expect(links.locator("a")).toHaveCount(0);
+  // A bookmark is on no page, so there is none to go to.
+  await expect(links.getByRole("button")).toHaveCount(4);
+
+  // Only what says more than its address is listed a second time.
+  await annotations.locator("summary").click();
+  await expect(annotations.locator(".entry")).toHaveCount(1);
+  await expect(annotations.locator(".entry")).toContainText("Our terms");
+
+  const second = links.getByRole("button", { name: "Page 3: Link" }).first();
+
+  await second.click();
+  await expect(pageButton(page, 3)).toBeFocused();
+  await expect(panel(page).locator("pre")).toHaveText("three");
+  await panel(page).getByRole("button", { name: "Back to the list" }).click();
+  await expect(second).toBeFocused();
+  expect(requests.filter((url) => !/^(data|blob):/.test(url))).toEqual([]);
+});
+
+test("stays quick with thousands of links to web addresses", async ({
+  page,
+}) => {
+  const count = 6000;
+
+  await open(
+    page,
+    pdf(
+      "links.pdf",
+      pages(["one", "two"], {
+        11: pageWith(
+          11,
+          annots(
+            ...Array.from(
+              { length: count },
+              (_, index) =>
+                `/Subtype /Link /A << /S /URI /URI (https://example.com/${index}) >>`,
+            ),
+          ),
+        ),
+      }),
+    ),
+  );
+
+  const links = fact(page, "Links to web addresses");
+  const entries = links.locator(".entry");
+
+  await expect(links).toContainText(`${count} links`);
+  await expect(fact(page, "Comments and annotations")).toContainText(
+    `${count} links to web addresses (see “Links to web addresses”)`,
+  );
+  await expect(
+    fact(page, "Comments and annotations").locator("summary"),
+  ).toHaveCount(0);
+  await links.locator("summary").click();
+  await expect(entries).toHaveCount(500);
+  await expect(links).toContainText("And 1000 more");
+  await links.getByRole("button", { name: "Show 500 more" }).click();
+  await expect(entries).toHaveCount(1000);
+  expect(
+    await links
+      .locator(".fact__entries")
+      .evaluate((list) => [
+        list.clientHeight < 500,
+        list.scrollHeight > 10_000,
+      ]),
+  ).toEqual([true, true]);
 });
 
 test("does not take annotations that it cannot read for none", async ({
@@ -758,9 +890,10 @@ test("fits a phone", async ({ page }) => {
 
   for (const title of [
     "Comments and annotations",
+    "Links to web addresses",
     "Object-level XMP metadata",
   ]) {
-    await fact(page, title).locator("summary").first().click();
+    await fact(page, title).locator("summary").first().press("Enter");
   }
 
   await fact(page, "Object-level XMP metadata")
