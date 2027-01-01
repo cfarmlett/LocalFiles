@@ -113,6 +113,19 @@ When a file is created with the keyboard, Organize Pages and Merge PDF move the 
 Download PDF. Split PDF and Remove Metadata do not. Use one convention that also suits several
 files and a ZIP, and check it with a screen reader.
 
+### UX-014: Aligned Page References in Summaries
+
+**Status:** Deferred until later UI polish. The owner proposed it on 2026-12-31, when
+accepting the Ask PDF prototype. It does not block anything.
+
+**Priority:** Low
+
+In a summary by Ask PDF, place the references to source pages at the beginning of each point
+instead of at its end. Keep them in a consistent, aligned column, so that they are easy to
+scan even when the text beside them wraps. Choosing a reference still leads to its page, as
+it does now. Ask PDF is an experiment that is not part of LocalFiles; see the
+[AI features investigation](investigations/ai-features.md).
+
 ### FN-001: Consistent Output Filenames
 
 **Status:** Candidate
