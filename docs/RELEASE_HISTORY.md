@@ -13,6 +13,43 @@ rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
 
+## Prepared for 1.8.1
+
+Implemented, but not reviewed, previewed, or released. The version is still `1.8.0`.
+
+- [UX-015](FEATURE_BACKLOG.md#ux-015-web-links-and-page-references-in-inspect-pdf): web links and page
+  references in Inspect PDF.
+- [PRIV-002](FEATURE_BACKLOG.md#priv-002-stricter-automated-privacy-checks) and the character maps:
+  [tests of the production build](../tests/production/README.md). They run within the required
+  check `Playwright E2E`. They have not run on GitHub or on Linux yet.
+- [SEC-001](FEATURE_BACKLOG.md#sec-001-content-security-policy): a
+  [content security policy](security/content-security-policy.md).
+
+### Required before the release
+
+- All [checks of the policy on the Cloudflare preview](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site),
+  and again on the live site. Only Cloudflare Pages applies the file with the policy.
+- Open PDF in Safari on an Apple device.
+- A first run of the new tests on GitHub.
+
+### WebKit tests that never end
+
+The test that failed in the first run for 1.8.0 was examined again on a desktop computer with
+Windows. It did not end in 1 of 200 runs, again after all of its checks had passed.
+
+- WebKit's main process had ended, but its process for network requests remained. Playwright
+  waits until every process has let go of the output of the browser. After its own time limit, it
+  only tries to end the main process, and then waits on.
+- **LocalFiles is not involved.** A script that only opens WebKit with a page of a few words and
+  closes it again hung in 3 of 1,642 runs. Once, the process for network requests remained. Twice,
+  the main process did.
+- Windows still listed the remaining network processes afterwards, and could not end them.
+
+The failure on GitHub, on Linux, looked the same, but its processes could not be examined. Sharing one
+browser between tests would only make this rarer. Ignoring a failure to close, or repeating failed
+tests automatically, could hide real failures. So the tests are unchanged, and this is
+[deferred](FEATURE_BACKLOG.md#ci-001-webkit-tests-that-never-end).
+
 ## 1.8.0
 
 Released on 2027-01-01 from `c6db90f`, tagged `v1.8.0`.

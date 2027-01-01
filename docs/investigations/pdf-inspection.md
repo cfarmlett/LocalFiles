@@ -67,22 +67,47 @@ Not noticed, so nothing is said about it:
 "Reliable" means that the format says it in a fixed place, and that the search covers
 all objects of the file. It always assumes that every object can be read.
 
-| Area                     | Reliable                                                                     | Best effort                                                                                                    | Not supported                                                                                  |
-| ------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Pages                    | Count, rotation, size as shown                                               | A picture on a page suggests a scan, but does not prove one                                                    | Whether something visible is covered                                                           |
-| Properties               | The eight standard ones, and added ones                                      | Dates that do not follow the format are shown as written                                                       |                                                                                                |
-| XMP metadata             | Whether there is some, for the document and for each object that has its own | Names and values, in both common ways of writing them. Which pages show the object                             | The meaning of company-specific entries                                                        |
-| Attached files           | In the list, behind comments, and as associated files                        | Left-over ones that nothing leads to                                                                           | What is inside of them                                                                         |
-| Layers                   | Names, and which are hidden at first, by the default settings                | Layers missing in the list                                                                                     | What content is on a layer; rules for printing                                                 |
-| Forms                    | Kinds of fields, and how many are filled in                                  | Fields missing in the list                                                                                     | XFA forms: only that there is one                                                              |
-| Comments and annotations | Kinds, pages, words, which are hidden, and where links lead                  | Words of formatted comments, without their format. Stated authors                                              | Which words on the page are highlighted or linked. Only the first action of a link is named    |
-| Signatures               | That there is a signature, and which bytes it says it covers                 | The stated name and date, and that the PDF is certified and permits some changes. Anyone can write these there | **Whether it is valid.** Who signed or certified, and whether only permitted changes were made |
-| Actions and scripts      | Scripts, what starts them, addresses, and programs to start                  | Actions of a kind that the format does not define                                                              | What a script does                                                                             |
-| Earlier versions         |                                                                              | How often the file was added to, from its structure                                                            | What the earlier versions contained                                                            |
-| Encryption, restrictions | That a PDF is encrypted, which LocalFiles refuses                            |                                                                                                                | Which restrictions, or anything else about it                                                  |
-| Text                     | Pages whose fonts say which characters they use                              | Order of columns and tables; right-to-left writing; fonts without that information                             | Text in pictures (OCR); text drawn as shapes                                                   |
+| Area                     | Reliable                                                                     | Best effort                                                                                                    | Not supported                                                                                              |
+| ------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Pages                    | Count, rotation, size as shown                                               | A picture on a page suggests a scan, but does not prove one                                                    | Whether something visible is covered                                                                       |
+| Properties               | The eight standard ones, and added ones                                      | Dates that do not follow the format are shown as written                                                       |                                                                                                            |
+| XMP metadata             | Whether there is some, for the document and for each object that has its own | Names and values, in both common ways of writing them. Which pages show the object                             | The meaning of company-specific entries                                                                    |
+| Attached files           | In the list, behind comments, and as associated files                        | Left-over ones that nothing leads to                                                                           | What is inside of them                                                                                     |
+| Layers                   | Names, and which are hidden at first, by the default settings                | Layers missing in the list                                                                                     | What content is on a layer; rules for printing                                                             |
+| Forms                    | Kinds of fields, and how many are filled in                                  | Fields missing in the list                                                                                     | XFA forms: only that there is one                                                                          |
+| Comments and annotations | Kinds, pages, words, which are hidden, and where links lead                  | Words of formatted comments, without their format. Stated authors                                              | Which words on the page are highlighted or linked. For further actions of a link, only that there are some |
+| Signatures               | That there is a signature, and which bytes it says it covers                 | The stated name and date, and that the PDF is certified and permits some changes. Anyone can write these there | **Whether it is valid.** Who signed or certified, and whether only permitted changes were made             |
+| Actions and scripts      | Scripts, what starts them, addresses, and programs to start                  | Actions of a kind that the format does not define                                                              | What a script does                                                                                         |
+| Earlier versions         |                                                                              | How often the file was added to, from its structure                                                            | What the earlier versions contained                                                                        |
+| Encryption, restrictions | That a PDF is encrypted, which LocalFiles refuses                            |                                                                                                                | Which restrictions, or anything else about it                                                              |
+| Text                     | Pages whose fonts say which characters they use                              | Order of columns and tables; right-to-left writing; fonts without that information                             | Text in pictures (OCR); text drawn as shapes                                                               |
 
 LocalFiles refuses encrypted PDFs in all tools. Inspect PDF does not change that.
+
+### Page References
+
+Since 1.8.1, everything that certainly belongs to a page leads to it. What is on several pages leads
+to the first one and names the others. A page is never guessed:
+
+| Area                                     | Its pages                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Comments and annotations                 | The page whose list has them                                                                             |
+| Links to web addresses                   | The same, also for form fields and for actions of a page. One entry for each place, even for one address |
+| Scripts and other actions                | The pages whose links, fields, or own actions start them                                                 |
+| Form fields, by kind, and signatures     | The pages that show them. A field that no page shows has none                                            |
+| Attached files                           | The pages whose comments or associated files they are. Files in the list of the document have none       |
+| XMP metadata of objects                  | The pages that use the object                                                                            |
+| Layers                                   | None. What is on a layer is not examined, so a page would be a guess                                     |
+| Properties, versions, actions on opening | None. They belong to the document                                                                        |
+
+- A web link in a bookmark is named with the title of the bookmark.
+- A web link that something in the PDF leads to, but not in one of these ways, says that its place
+  could not be determined. One that nothing leads to is called left over.
+- Of a chain of actions that follow each other, only the first 21 are connected with their place.
+  Any further ones are still listed, without a page.
+- Up to 5,000 web links are listed, with the full number. If there are more, ordinary links on
+  pages are left out first.
+- A web link is only left out of Comments and annotations if it has nothing but its address.
 
 ### What PDF.js Alone Would Miss
 
@@ -129,7 +154,8 @@ and can be left at any time.
 The character maps add 1.5 MB to the part of the app that only Inspect PDF loads
 (1.2 MB compressed for the whole part). Other tools do not load it. A test checks that
 the requests are the same for an English and a Japanese PDF, because a request for a
-single map would reveal the language.
+single map would reveal the language. Since 1.8.1, another one reads Japanese, Chinese, and Korean text
+with the built application, and fails if the maps are missing.
 
 ## Observations About the Released Tools
 
@@ -144,6 +170,4 @@ No defect of confidentiality or integrity was found. Two observations:
 ## Open After 1.8.0
 
 - Test with real PDFs from common programs, and in Safari on a Mac and an iPhone.
-- Organize web links and page references as described in
-  [UX-015](../FEATURE_BACKLOG.md#ux-015-web-links-and-page-references-in-inspect-pdf).
 - Decide whether the page pictures of the other tools should get the character maps.
