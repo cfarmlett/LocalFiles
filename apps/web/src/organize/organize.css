@@ -205,6 +205,22 @@
   white-space: nowrap;
 }
 
+.organize-bar--selection-warning {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.organize-bar--selection-warning .organize-bar__session {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.organize-bar--selection-warning .page-risk-warning {
+  flex: 1 1 24ch;
+  max-width: none;
+  white-space: normal;
+}
+
 .organize-bar__select {
   gap: 14px;
 }

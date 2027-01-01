@@ -321,6 +321,11 @@ export function App() {
       <Section {...getToolSectionProps("organize")} title="Organize Pages">
         <OrganizePagesPage
           key={sessionId}
+          reviewScope={
+            isToolHidden("organize") || workspace.isReading
+              ? undefined
+              : workspace.files
+          }
           carried={getCarriedFiles("organize")}
           carriedPageCount={getToolFiles("organize")[0]?.pageCount}
           onClearFiles={clearFiles}
@@ -331,6 +336,11 @@ export function App() {
       <Section {...getToolSectionProps("split")} title="Split PDF">
         <SplitPdfPage
           key={sessionId}
+          reviewScope={
+            isToolHidden("split") || workspace.isReading
+              ? undefined
+              : workspace.files
+          }
           carried={getCarriedFiles("split")}
           onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("split")}

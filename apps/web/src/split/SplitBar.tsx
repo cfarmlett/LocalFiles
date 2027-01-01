@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 
 import type { PageRange } from "@localfiles/core";
 
@@ -14,6 +14,8 @@ import {
 } from "./splitGroups";
 
 export type SplitBarProps = Readonly<{
+  review: ReactNode;
+  createButton: Ref<HTMLButtonElement>;
   canRedo: boolean;
   canReset: boolean;
   canSplit: boolean;
@@ -43,6 +45,8 @@ const longDocument = 30;
 
 /** What will be created and the actions, in one place that stays in view. */
 export function SplitBar({
+  review,
+  createButton,
   canRedo,
   canReset,
   canSplit,
@@ -96,7 +100,7 @@ export function SplitBar({
             className="organize-bar__message organize-bar__message--problem"
             role="alert"
           >
-            {problem}
+            {problem} {review}
           </p>
         ) : (
           <p className="organize-bar__message split-bar__summary">
@@ -137,6 +141,7 @@ export function SplitBar({
         </button>
         <button
           className="split-bar__primary"
+          ref={createButton}
           disabled={!canSplit}
           onClick={onSplit}
           type="button"

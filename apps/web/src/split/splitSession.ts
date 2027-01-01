@@ -323,16 +323,13 @@ export const nothingChosen =
 export const everythingLeftOut =
   "Every page is left out. Include at least one group of pages.";
 
-function getPlan({
-  choice,
-  groups,
-  interval,
-  pageCount,
-  ranges,
-}: SplitDefinition & Readonly<{ pageCount: number }>): Readonly<{
+function getPlan(
+  definition: SplitDefinition & Readonly<{ pageCount: number }>,
+): Readonly<{
   plan?: SplitPlan;
   problem?: string;
 }> {
+  const { choice, groups, pageCount } = definition;
   if (choice === "pages" && isUnsplit(groups)) {
     return { problem: nothingChosen };
   }
@@ -342,19 +339,8 @@ function getPlan({
   }
 
   try {
-    return {
-      plan:
-        choice === "interval"
-          ? createSplitPlan("interval", pageCount, {
-              interval: Number(interval),
-            })
-          : createSplitPlan("custom-ranges", pageCount, {
-              customRanges:
-                choice === "pages"
-                  ? formatRanges(getIncludedRanges(groups))
-                  : ranges,
-            }),
-    };
+    const { mode, options } = getSplitRequest(definition);
+    return { plan: createSplitPlan(mode, pageCount, options) };
   } catch (error) {
     return {
       problem: error instanceof Error ? error.message : String(error),
@@ -375,7 +361,7 @@ export function getSplitPreview(session: SplitSession): SplitPreview {
 }
 
 /** What the Split PDF workflow needs to create the files that are shown. */
-export function getSplitRequest(session: SplitSession): Readonly<{
+export function getSplitRequest(session: SplitDefinition): Readonly<{
   mode: SplitMode;
   options: Readonly<{ interval: number; customRanges: string }>;
 }> {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import { BarButton, HistoryButtons } from "../BarButton";
 import { formatCount } from "../fileWorkspace";
@@ -8,6 +8,7 @@ import { useBarNews } from "../useBarNews";
 import type { PageSet } from "./arrangement";
 
 export type CreatedPdf = Readonly<{
+  warning?: string;
   filename: string;
   /** What it could not keep from the original. Empty if nothing. */
   losses: string;
@@ -16,6 +17,8 @@ export type CreatedPdf = Readonly<{
 }>;
 
 export type OrganizeBarProps = Readonly<{
+  createButton: Ref<HTMLButtonElement>;
+  review: ReactNode;
   canRedo: boolean;
   canUndo: boolean;
   created: CreatedPdf | undefined;
@@ -48,6 +51,8 @@ type OpenForm = "move" | "select" | undefined;
  * the selected pages appears once there are some.
  */
 export function OrganizeBar({
+  createButton,
+  review,
   canRedo,
   canUndo,
   created,
@@ -72,6 +77,9 @@ export function OrganizeBar({
 }: OrganizeBarProps) {
   const [openForm, setOpenForm] = useState<OpenForm>();
   const hasSelection = selectedCount > 0;
+  // Selection controls take the place of the result message. Keep the
+  // limitation visible while the download is still available.
+  const selectionWarning = hasSelection ? created?.warning : undefined;
   const isEmpty = pageCount === 0;
 
   const { barRef, downloadRef } = useBarNews({ problem, url: created?.url });
@@ -103,7 +111,12 @@ export function OrganizeBar({
       );
     }
 
-    if (openForm === "select" && !hasSelection) {
+    if (
+      openForm === "select" &&
+      !hasSelection &&
+      !created?.warning &&
+      !review
+    ) {
       return (
         <PositionForm
           label="Select pages"
@@ -212,7 +225,7 @@ export function OrganizeBar({
       return (
         <CreatedPdfMessage
           filename={created.filename}
-          note={created.losses}
+          note={[created.warning, created.losses].filter(Boolean).join(" ")}
           pageCount={pageCount}
           size={created.size}
         />
@@ -225,7 +238,7 @@ export function OrganizeBar({
           className="organize-bar__message organize-bar__message--problem"
           role="alert"
         >
-          {problem}
+          {problem} {review}
         </p>
       );
     }
@@ -260,9 +273,19 @@ export function OrganizeBar({
   }
 
   return (
-    <div className="organize-bar" ref={barRef}>
+    <div
+      className={
+        selectionWarning
+          ? "organize-bar organize-bar--selection-warning"
+          : "organize-bar"
+      }
+      ref={barRef}
+    >
       <div className="organize-bar__pages">{renderPageActions()}</div>
       <div className="organize-bar__session">
+        {selectionWarning && (
+          <strong className="page-risk-warning">{selectionWarning}</strong>
+        )}
         <HistoryButtons
           canRedo={canRedo}
           canUndo={canUndo}
@@ -276,6 +299,7 @@ export function OrganizeBar({
           <button
             aria-busy={isCreating}
             className="organize-bar__primary"
+            ref={createButton}
             disabled={isCreating || isEmpty}
             onClick={onCreate}
             type="button"

@@ -16,6 +16,7 @@ export type SplitFileItem = Readonly<{
 }>;
 
 export type SplitOutput = Readonly<{
+  mayContainExcludedContent?: boolean;
   bytes: Uint8Array;
   filename: string;
   range: PageRange;
@@ -117,16 +118,13 @@ export function createSplitPlan(
 export async function splitFile(
   file: SplitFileItem,
   adapter: PdfAdapter,
-  mode: SplitMode,
-  options: Readonly<{
-    interval?: number;
-    customRanges?: string;
-  }> = {},
+  plan: SplitPlan,
+  confirmed?: ReadonlySet<number>,
 ): Promise<readonly SplitOutput[]> {
-  const plan = createSplitPlan(mode, file.metadata.pageCount, options);
   const outputBytes = await adapter.split({
     document: file.bytes,
     ranges: plan.ranges,
+    keepUncertainResourcesFor: confirmed,
   });
 
   if (outputBytes.length !== plan.ranges.length) {
@@ -138,6 +136,7 @@ export async function splitFile(
 
   return outputBytes.map((bytes, index) => ({
     bytes,
+    mayContainExcludedContent: confirmed?.has(index),
     filename: plan.filenames[index],
     range: plan.ranges[index],
   }));

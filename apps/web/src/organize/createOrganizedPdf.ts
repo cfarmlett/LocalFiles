@@ -10,10 +10,22 @@ import type {
 import { loadPdfEngine } from "./loadPdfEngine";
 
 export type OrganizedPdfRequest = Readonly<{
-  file: File;
   pages: readonly PdfOrganizedPage[];
   sourcePageCount: number;
-}>;
+}> &
+  (
+    | Readonly<{ file: File }>
+    | Readonly<{ confirmedSource: Uint8Array<ArrayBuffer> }>
+  );
+
+export class RefusedDeletion extends PdfProcessingError {
+  constructor(
+    readonly source: Uint8Array<ArrayBuffer>,
+    message: string,
+  ) {
+    super("inseparable-pages", message);
+  }
+}
 
 /** The new PDF, and what it could not keep. */
 export type OrganizedPdf = Readonly<{ pdf: Blob }> &
@@ -21,6 +33,11 @@ export type OrganizedPdf = Readonly<{ pdf: Blob }> &
 
 export type OrganizedPdfResponse =
   | OrganizedPdf
+  | Readonly<{
+      code: "inseparable-pages";
+      message: string;
+      source: Uint8Array<ArrayBuffer>;
+    }>
   | Readonly<{ code: PdfProcessingErrorCode; message: string }>;
 
 /**
@@ -52,6 +69,8 @@ export async function createOrganizedPdf(
 
       if ("pdf" in data) {
         resolve(data);
+      } else if ("source" in data && data.code === "inseparable-pages") {
+        reject(new RefusedDeletion(data.source, data.message));
       } else {
         reject(new PdfProcessingError(data.code, data.message));
       }
@@ -65,6 +84,14 @@ export async function createOrganizedPdf(
         ),
       );
     };
-    worker.postMessage(request);
+    try {
+      worker.postMessage(
+        request,
+        "confirmedSource" in request ? [request.confirmedSource.buffer] : [],
+      );
+    } catch (error) {
+      finish();
+      reject(error);
+    }
   });
 }
