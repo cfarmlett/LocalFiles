@@ -515,6 +515,34 @@ test("Split reviews only the affected positions and marks the same files in the 
   expect(requests).toEqual([]);
 });
 
+test("WebKit history keys in the dialog cannot edit the ranges behind it", async ({
+  baseURL,
+  playwright,
+}) => {
+  const browser = await playwright.webkit.launch();
+  try {
+    const page = await browser.newPage({ baseURL });
+    const tool = await refuseSplit(page);
+    await tool.getByRole("button", { name: "Review risk" }).click();
+    const dialog = page.getByRole("dialog");
+    const ranges = tool.getByLabel("Page ranges");
+    await page.keyboard.press("Control+z");
+    await expect(dialog).toBeVisible();
+    await expect(ranges).toHaveValue("1, 2, 1, 3");
+    await dialog.getByRole("checkbox").focus();
+    for (const key of ["Control+z", "Control+y", "Meta+Shift+z"]) {
+      await page.keyboard.press(key);
+      await expect(dialog).toBeVisible();
+      await expect(ranges).toHaveValue("1, 2, 1, 3");
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(ranges).toHaveValue("1, 2, 1, 3");
+  } finally {
+    await browser.close();
+  }
+});
+
 test("edits, undo, reset and replacement discard a Split review", async ({
   page,
 }) => {

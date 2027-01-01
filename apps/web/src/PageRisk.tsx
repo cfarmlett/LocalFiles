@@ -119,7 +119,17 @@ function RiskDialog({
       className="page-risk"
       aria-labelledby={title}
       aria-describedby={description}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        // WebKit can undo a range edit behind a modal even with focus on
+        // Cancel. Block native history as well as the tool's shortcuts.
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          ["z", "y"].includes(event.key.toLowerCase())
+        ) {
+          event.preventDefault();
+        }
+      }}
       onDragEnter={(event) => event.stopPropagation()}
       onDragOver={(event) => {
         event.preventDefault();

@@ -18,7 +18,8 @@ block local Blob workers.
 
 Most tests run in Chromium. The metadata date cases in `file-first.spec.ts` run in
 both Chromium and WebKit because browsers can interpret invalid dates differently.
-`webkit-dragging.spec.ts` runs in WebKit, the engine of Safari, because only there
+`removed-pages.spec.ts` also checks WebKit's native Undo while the risk dialog
+is open. `webkit-dragging.spec.ts` runs in WebKit, the engine of Safari, because only there
 does a drag also select text.
 
 These tests are part of release validation alongside format, typecheck, lint,
