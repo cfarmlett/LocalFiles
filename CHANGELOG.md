@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.8.0
+## 1.8.0 - 2027-01-01
 
 Adds **Inspect PDF**, a read-only tool that shows what a PDF contains beside its pages. It
 never changes the PDF, and nothing leaves your browser.
