@@ -47,11 +47,7 @@ import {
   type SplitFileItem,
   type SplitOutput,
 } from "./splitWorkflow";
-import {
-  createSplitZipEntries,
-  createSplitZipFilename,
-  createZipArchive,
-} from "./splitZip";
+import { createSplitZipFilename, createZipArchive } from "./splitZip";
 
 export type SplitPdfPageProps = Readonly<{
   adapter?: PdfAdapter;
@@ -378,9 +374,7 @@ export function SplitPdfPage({
         return;
       }
 
-      const zipBytes = createZipArchive(createSplitZipEntries(outputs));
-      const bytes = new ArrayBuffer(zipBytes.byteLength);
-      new Uint8Array(bytes).set(zipBytes);
+      const bytes = createZipArchive(outputs);
       objectUrl = URL.createObjectURL(
         new Blob([bytes], { type: "application/zip" }),
       );
