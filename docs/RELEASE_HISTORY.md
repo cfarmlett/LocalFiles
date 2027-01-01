@@ -57,7 +57,15 @@ likely in the environment of those two builds, and is not known.
 The build for 1.8.0 has all 168 maps, and reads Japanese, Chinese, and Korean test PDFs with the
 network blocked. The same test fails for a copy of the build without the maps. The usual browser
 tests use the development server, so they would not notice missing maps. Repeat this test on the
-preview and on the live site.
+preview and on the live site. The preview of `10b4d2c` passed it.
+
+### First run of the GitHub checks
+
+One of 290 browser tests failed for `10b4d2c`: "WebKit keeps the warning start and actions
+visible on short phones" ran into its time limit. Repeated 80 times on a desktop computer, the
+same test also did so once with the released 1.7.2. There, all of its checks had passed, and
+closing the test browser never ended. The application is not involved. The test was not
+changed, so this can happen again.
 
 ## 1.7.2
 

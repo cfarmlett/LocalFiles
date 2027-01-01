@@ -41,6 +41,8 @@ Inspect PDF runs no scripts or actions, and opens no links or attached files.
 - **It does not read text in pictures (OCR).** Scanned pages have no text here.
 - Text can be out of order in columns, in tables, and in Arabic or Hebrew. Encrypted PDFs
   cannot be opened, as in all tools.
+- The picture of a page can lack Chinese, Japanese, or Korean text whose font is not in the
+  PDF. Inspect PDF still lists that text.
 
 ## 1.7.2 - 2027-01-01
 
