@@ -5,6 +5,7 @@ import {
   PDFHexString,
   PDFInvalidObject,
   PDFName,
+  PDFNull,
   PDFNumber,
   PDFObject,
   PDFRawStream,
@@ -19,11 +20,13 @@ import {
 
 import {
   getAnnotationDicts,
+  hasReadableAnnotations,
   readAnnotations,
   type PdfAnnotation,
 } from "./annotations";
 import { readNameTree, toDict } from "./documentFeatures";
 import { readDocumentInfo, type PdfDocumentInfo } from "./documentInfo";
+import { PdfProcessingError } from "./errors";
 import { assertDocumentBytes, loadPdfDocument } from "./index";
 import { findXmpOwners, type PdfObjectType } from "./objectXmp";
 import { countEarlierVersions, readHeaderVersion } from "./savedVersions";
@@ -51,7 +54,10 @@ export type PdfPageFacts = Readonly<{
   size?: Readonly<{ width: number; height: number }>;
   /** Clockwise, in degrees. Undefined if it is not a quarter turn. */
   rotation?: number;
-  /** Whether the commands that draw the page can be read. */
+  /**
+   * Whether the commands that draw the page can be read. If any of them cannot, also
+   * within its drawings, it is unreadable: the page can have more than was found.
+   */
   content: "readable" | "unreadable" | "none";
   /** A picture is among the resources of the page, which a scan always has. */
   hasPicture: boolean;
@@ -116,7 +122,10 @@ export type PdfActionItem = Leftover &
 
 export type PdfProperty = Readonly<{ name: string; value?: string }>;
 
-/** What may be changed in a certified document without breaking its signature. */
+/**
+ * What a certified document says may be changed in it. Like the rest of a signature, it
+ * is only read, and nothing is known about who set it or whether it was kept to.
+ */
 export type PdfChangeLimit = "nothing" | "forms" | "forms-and-comments";
 
 export type PdfInspection = Readonly<{
@@ -193,10 +202,26 @@ const changeLimits: Readonly<Record<number, PdfChangeLimit>> = {
 export async function inspectPdf(document: Uint8Array): Promise<PdfInspection> {
   assertDocumentBytes(document);
 
-  return new Inspector(
-    await loadPdfDocument(document, ParseSpeeds.Fastest),
-    document,
-  ).inspect();
+  const pdf = await loadPdfDocument(document, ParseSpeeds.Fastest);
+
+  // The format does not allow it, and PDF.js refuses it in the same words.
+  if (!hasPages(pdf)) {
+    throw new PdfProcessingError(
+      "invalid-document",
+      "The PDF could not be read. It may be corrupted or unsupported.",
+    );
+  }
+
+  return new Inspector(pdf, document).inspect();
+}
+
+/** Without a list of pages, pdf-lib fails. */
+function hasPages(document: PDFDocument): boolean {
+  try {
+    return document.getPages().length > 0;
+  } catch {
+    return false;
+  }
 }
 
 class Inspector {
@@ -206,6 +231,13 @@ class Inspector {
   /** Every dictionary of the file, and whether it is still in use. */
   private readonly dicts = new Map<PDFDict, Leftover>();
   private readonly unreadableObjectCount: number;
+  /** Whether the lists of the pages lead to all of their annotations and form fields. */
+  private readonly hasReadableAnnotations: boolean;
+  /** Pages can share their commands and drawings, which are then read once. */
+  private readonly contentStates = new Map<
+    PDFStream,
+    PdfPageFacts["content"]
+  >();
 
   constructor(
     private readonly document: PDFDocument,
@@ -226,6 +258,9 @@ class Inspector {
     this.unreadableObjectCount = objects.filter(
       (object) => object instanceof PDFInvalidObject,
     ).length;
+    this.hasReadableAnnotations = this.pages.every((page) =>
+      hasReadableAnnotations(this.context, page),
+    );
   }
 
   inspect(): PdfInspection {
@@ -306,6 +341,18 @@ class Inspector {
       count,
       isComplete: this.unreadableObjectCount === 0,
       items: items.slice(0, limit),
+    };
+  }
+
+  /** For what is only found through the annotations of the pages. */
+  private toPageFinding<Item>(
+    ...options: Parameters<typeof this.toFinding<Item>>
+  ): Finding<Item> {
+    const finding = this.toFinding(...options);
+
+    return {
+      ...finding,
+      isComplete: finding.isComplete && this.hasReadableAnnotations,
     };
   }
 
@@ -394,12 +441,17 @@ class Inspector {
           ? ((rotation.asNumber() % 360) + 360) % 360
           : undefined;
 
+    const content = this.readContentState(page.get(name("Contents")));
+    const { hasUnreadableDrawing, ...resources } = this.readPageResources(page);
+
     return {
-      content: this.readContentState(page.get(name("Contents"))),
+      // Without commands, a page shows none of its drawings.
+      content:
+        content === "readable" && hasUnreadableDrawing ? "unreadable" : content,
       pageNumber,
       rotation: turn,
       size: this.readPageSize(page, turn ?? 0),
-      ...this.readPageResources(page),
+      ...resources,
     };
   }
 
@@ -450,33 +502,52 @@ class Inspector {
 
     const value = this.context.lookup(contents);
     const parts = value instanceof PDFArray ? value.asArray() : [value];
-    let isEmpty = true;
+    // All of them, because text that was found in one says nothing about the others.
+    const states = parts.map((part) =>
+      this.readStreamState(this.context.lookup(part)),
+    );
 
-    for (const part of parts) {
-      const stream = this.context.lookup(part);
+    return (
+      (["unreadable", "readable"] as const).find((state) =>
+        states.includes(state),
+      ) ?? "none"
+    );
+  }
 
-      if (!(stream instanceof PDFStream)) {
-        return "unreadable";
-      }
-
-      try {
-        isEmpty &&= decodeStream(stream).every((byte) => byte <= 0x20);
-      } catch {
-        return "unreadable";
-      }
+  private readStreamState(
+    stream: PDFObject | undefined,
+  ): PdfPageFacts["content"] {
+    if (!(stream instanceof PDFStream)) {
+      return "unreadable";
     }
 
-    return isEmpty ? "none" : "readable";
+    let state = this.contentStates.get(stream);
+
+    if (state === undefined) {
+      try {
+        state = decodeStream(stream).every((byte) => byte <= 0x20)
+          ? "none"
+          : "readable";
+      } catch {
+        state = "unreadable";
+      }
+
+      this.contentStates.set(stream, state);
+    }
+
+    return state;
   }
 
   /** What a page draws with, also inside its drawings. */
   private readPageResources(
     page: PDFPageLeaf,
-  ): Pick<PdfPageFacts, "hasPicture" | "hasUnmappedFont"> {
+  ): Pick<PdfPageFacts, "hasPicture" | "hasUnmappedFont"> &
+    Readonly<{ hasUnreadableDrawing: boolean }> {
     const visited = new Set<PDFDict>();
     const pending = [page.getInheritableAttribute(name("Resources"))];
     let hasPicture = false;
     let hasUnmappedFont = false;
+    let hasUnreadableDrawing = false;
 
     while (pending.length > 0) {
       const resources = toDict(this.context, pending.pop());
@@ -499,14 +570,21 @@ class Inspector {
         if (drawing instanceof PDFStream) {
           const { dict } = drawing;
 
-          hasPicture ||=
+          const isPicture =
             this.context.lookup(dict.get(name("Subtype"))) === name("Image");
+
+          hasPicture ||= isPicture;
+          // A picture has no text that could be missing.
+          hasUnreadableDrawing ||=
+            !isPicture && this.readStreamState(drawing) === "unreadable";
           pending.push(dict.get(name("Resources")));
+        } else {
+          hasUnreadableDrawing ||= drawing !== PDFNull;
         }
       }
     }
 
-    return { hasPicture, hasUnmappedFont };
+    return { hasPicture, hasUnmappedFont, hasUnreadableDrawing };
   }
 
   private isUnmappedFont(object: PDFObject): boolean {
@@ -707,7 +785,7 @@ class Inspector {
       });
     }
 
-    return this.toFinding(
+    return this.toPageFinding(
       [...groups].map(([type, group]) => ({
         count: group.count,
         filledCount: group.filled,
@@ -746,7 +824,7 @@ class Inspector {
 
     const isLink = ({ type }: PdfAnnotation) => type === "Link";
 
-    return this.toFinding(
+    return this.toPageFinding(
       // Of too many, links are left out first. Comments matter more.
       annotations.length <= maxAnnotations
         ? annotations
@@ -918,7 +996,8 @@ class Inspector {
 }
 
 function decodeStream(stream: PDFStream): Uint8Array {
-  return stream instanceof PDFRawStream
+  // pdf-lib cannot decompress nothing, which is how some software writes it.
+  return stream instanceof PDFRawStream && stream.getContentsSize() > 0
     ? decodePDFRawStream(stream).decode()
     : stream.getContents();
 }

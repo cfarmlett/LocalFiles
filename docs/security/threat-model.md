@@ -140,7 +140,8 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
   plainly that hidden layers stay in the file.
 - Show what Inspect PDF finds as plain text. Never run a script or an action, open an
   attached file, or make an address from a PDF a link. Say "none" only if every object
-  could be read, and never say that a signature is valid.
+  could be read, and say that a result may be incomplete if a part of it could not. Never
+  say that a signature is valid, and give a certification only as what the PDF says.
 - Avoid rendering untrusted filenames or metadata as HTML.
 - Keep PDF processing behind adapter interfaces.
 - Keep dependencies small, reviewable, and documented.

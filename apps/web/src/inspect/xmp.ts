@@ -1,7 +1,13 @@
 import type { PdfProperty } from "@localfiles/pdf/inspect";
 
 /** Undefined if the metadata is not in a form that can be read. */
-export type XmpProperties = readonly PdfProperty[] | undefined;
+export type XmpProperties =
+  | Readonly<{
+      /** How many there are, which can be more than the items. */
+      count: number;
+      items: readonly PdfProperty[];
+    }>
+  | undefined;
 
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const maxProperties = 200;
@@ -80,13 +86,16 @@ export function readXmpProperties(text: string): XmpProperties {
     }
   }
 
-  return properties.slice(0, maxProperties).map(({ name, value = "" }) => ({
-    name: Object.hasOwn(labels, name) ? `${labels[name]} (${name})` : name,
-    value:
-      value.length > maxValueLength
-        ? `${value.slice(0, maxValueLength)}…`
-        : value || undefined,
-  }));
+  return {
+    count: properties.length,
+    items: properties.slice(0, maxProperties).map(({ name, value = "" }) => ({
+      name: Object.hasOwn(labels, name) ? `${labels[name]} (${name})` : name,
+      value:
+        value.length > maxValueLength
+          ? `${value.slice(0, maxValueLength)}…`
+          : value || undefined,
+    })),
+  };
 }
 
 /** Without those that only say how the metadata is written. */

@@ -343,6 +343,7 @@ summary .fact__title::after {
 }
 
 .text-tile__caption--doubtful span,
+.text-tile__caption--incomplete span,
 .text-tile__caption--unreadable span {
   font-weight: 700;
 }
