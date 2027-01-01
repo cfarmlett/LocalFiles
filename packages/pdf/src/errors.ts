@@ -1,5 +1,4 @@
 export type PdfProcessingErrorCode =
-  | "unsupported-operation"
   | "invalid-document"
   | "encrypted-document"
   | "invalid-page-range"

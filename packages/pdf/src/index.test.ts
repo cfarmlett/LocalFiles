@@ -4,7 +4,6 @@ import { PDFDocument, degrees } from "pdf-lib";
 import {
   LocalPdfAdapter,
   PdfProcessingError,
-  StubLocalPdfAdapter,
   type PdfAdapter,
   type PdfDocumentMetadata,
 } from "./index";
@@ -356,33 +355,32 @@ describe("LocalPdfAdapter", () => {
       message: "The PDF could not be read. It may be corrupted or unsupported.",
     });
   });
-});
 
-describe("StubLocalPdfAdapter", () => {
   it("can be used through the PdfAdapter interface", () => {
-    const adapter: PdfAdapter = new StubLocalPdfAdapter();
+    const adapter: PdfAdapter = new LocalPdfAdapter();
 
-    expect(adapter.name).toBe("stub-local-pdf-adapter");
+    expect(adapter.name).toBe("local-pdf-lib-adapter");
     expect(typeof adapter.readMetadata).toBe("function");
     expect(typeof adapter.split).toBe("function");
     expect(typeof adapter.merge).toBe("function");
     expect(typeof adapter.removeMetadata).toBe("function");
   });
 
-  it("exposes a metadata shape for future adapters", () => {
-    const metadata: PdfDocumentMetadata = {
-      pageCount: 3,
-      title: "Local sample",
-    };
+  it("returns the shared metadata shape for a titled document", async () => {
+    const document = await PDFDocument.create();
+    document.addPage();
+    document.setTitle("Local sample");
+    const metadata: PdfDocumentMetadata =
+      await new LocalPdfAdapter().readMetadata(await document.save());
 
-    expect(metadata).toEqual({
-      pageCount: 3,
+    expect(metadata).toMatchObject({
+      pageCount: 1,
       title: "Local sample",
     });
   });
 
   it("rejects empty documents before attempting metadata processing", async () => {
-    const adapter = new StubLocalPdfAdapter();
+    const adapter = new LocalPdfAdapter();
 
     await expect(adapter.readMetadata(new Uint8Array())).rejects.toMatchObject({
       name: "PdfProcessingError",
@@ -391,19 +389,8 @@ describe("StubLocalPdfAdapter", () => {
     });
   });
 
-  it("reports metadata as an unsupported operation for valid bytes", async () => {
-    const adapter = new StubLocalPdfAdapter();
-
-    await expect(
-      adapter.readMetadata(await createPdf(1)),
-    ).rejects.toMatchObject({
-      code: "unsupported-operation",
-      message: "Reading PDF metadata is not implemented yet.",
-    });
-  });
-
-  it("validates split ranges before reporting unsupported processing", async () => {
-    const adapter = new StubLocalPdfAdapter();
+  it("rejects malformed split requests and reversed ranges", async () => {
+    const adapter = new LocalPdfAdapter();
     const samplePdfBytes = await createPdf(1);
 
     await expect(
@@ -422,20 +409,10 @@ describe("StubLocalPdfAdapter", () => {
       code: "invalid-page-range",
       message: "Page ranges must use positive one-based start and end values.",
     });
-
-    await expect(
-      adapter.split({
-        document: samplePdfBytes,
-        ranges: [{ start: 1, end: 2 }],
-      }),
-    ).rejects.toMatchObject({
-      code: "unsupported-operation",
-      message: "Splitting PDFs is not implemented yet.",
-    });
   });
 
-  it("validates merge inputs before reporting unsupported processing", async () => {
-    const adapter = new StubLocalPdfAdapter();
+  it("rejects malformed merge requests and empty document lists", async () => {
+    const adapter = new LocalPdfAdapter();
 
     await expect(
       adapter.merge(null as unknown as Parameters<PdfAdapter["merge"]>[0]),
@@ -448,17 +425,10 @@ describe("StubLocalPdfAdapter", () => {
       code: "invalid-document",
       message: "At least one PDF document is required.",
     });
-
-    await expect(
-      adapter.merge({ documents: [await createPdf(1), await createPdf(1)] }),
-    ).rejects.toMatchObject({
-      code: "unsupported-operation",
-      message: "Merging PDFs is not implemented yet.",
-    });
   });
 
-  it("validates remove metadata inputs before reporting unsupported processing", async () => {
-    const adapter = new StubLocalPdfAdapter();
+  it("rejects malformed metadata removal requests", async () => {
+    const adapter = new LocalPdfAdapter();
 
     await expect(
       adapter.removeMetadata(
@@ -467,15 +437,6 @@ describe("StubLocalPdfAdapter", () => {
     ).rejects.toMatchObject({
       code: "invalid-document",
       message: "PDF remove metadata request must be an object.",
-    });
-
-    await expect(
-      adapter.removeMetadata({
-        document: await createPdf(1),
-      }),
-    ).rejects.toMatchObject({
-      code: "unsupported-operation",
-      message: "Removing PDF metadata is not implemented yet.",
     });
   });
 });

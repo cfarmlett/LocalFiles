@@ -6,7 +6,7 @@ PDF implementation details stay in this package so app code does not depend dire
 
 ## Current API
 
-- `@localfiles/pdf`: `PdfAdapter`, `LocalPdfAdapter`, `StubLocalPdfAdapter`,
+- `@localfiles/pdf`: `PdfAdapter`, `LocalPdfAdapter`,
   `PdfDocumentMetadata`, `PdfProcessingError`, and `IncompatibleLayersError`
 - `@localfiles/pdf/organize`: `organizePages`
 - `@localfiles/pdf/preview`: `openPdfPreview`
@@ -44,8 +44,6 @@ that gives each layer the state it has in its own document. That fails with the 
 cannot be kept, or if their intents differ. Hidden content stays in the file.
 Only the entries that such settings consist of are copied, never a page, a stream, or a
 private entry that they refer to.
-
-`StubLocalPdfAdapter` is a safe test and placeholder adapter. It validates obvious bad inputs and then reports unsupported operations.
 
 The package does not upload files, call the network, use the filesystem, collect telemetry, or assume server-side processing.
 
