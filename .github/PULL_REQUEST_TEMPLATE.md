@@ -10,6 +10,7 @@ Describe the problem and the focused change that solves it.
 - [ ] `pnpm test`
 - [ ] `pnpm test:e2e`
 - [ ] `pnpm build`
+- [ ] `pnpm test:production`
 
 ## Privacy and Security Impact
 

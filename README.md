@@ -62,13 +62,14 @@ is documented in the [redaction investigation](docs/investigations/redaction.md)
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm exec playwright install chromium webkit
+pnpm exec playwright install chromium firefox webkit
 pnpm format:check
 pnpm typecheck
 pnpm lint
 pnpm test
 pnpm test:e2e
 pnpm build
+pnpm test:production
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, review, testing, privacy,

@@ -9,7 +9,7 @@ Use Node.js 24 and pnpm 11.6.0. From the repository root:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm exec playwright install chromium webkit
+pnpm exec playwright install chromium firefox webkit
 ```
 
 See the [developer setup guide](docs/setup/developer-setup.md) for additional
@@ -44,7 +44,11 @@ pnpm lint
 pnpm test
 pnpm test:e2e
 pnpm build
+pnpm test:production
 ```
+
+`pnpm test:production` tests the files that `pnpm build` wrote, so build first. See its
+[README](tests/production/README.md).
 
 Add or update unit tests for logic changes and E2E coverage for material user
 workflow changes. Keep fixtures small, synthetic, and safe to publish.

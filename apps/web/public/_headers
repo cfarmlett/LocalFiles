@@ -1,0 +1,4 @@
+# Cloudflare Pages sends these headers with every file, and does not publish this one.
+# The policy and its exceptions are explained in docs/security/content-security-policy.md.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
