@@ -28,6 +28,8 @@ export type PdfOrganizedPage = Readonly<{
 
 export type PdfOrganizeRequest = Readonly<{
   document: Uint8Array;
+  /** Only after confirmation for this exact deletion. */
+  keepUncertainResources?: true;
   /**
    * How many pages the user was shown. Page numbers mean nothing if this library
    * sees different pages, so a mismatch is an error.
@@ -80,7 +82,11 @@ export async function organizePages(
   let pages: readonly PDFPageLeaf[];
 
   if (pageIndexes.length < pageCount) {
-    ({ output, ...losses } = await extractDocument(source, pageIndexes));
+    ({ output, ...losses } = await extractDocument(
+      source,
+      pageIndexes,
+      request.keepUncertainResources,
+    ));
     pages = output.getPages().map(({ node }) => node);
   } else {
     pages = arrangePages(source, pageIndexes);
