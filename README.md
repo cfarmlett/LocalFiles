@@ -15,7 +15,7 @@ limits.
 ## Project Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-`main`. This checkout declares version `1.7.2`.
+`main`. This checkout declares version `1.8.0`.
 
 ## Implemented Features
 
@@ -34,6 +34,10 @@ Split and Organize stop by default if they cannot safely separate shared content
 **Review risk** offers a one-time choice to keep uncertain content. Someone may
 recover text or pictures from excluded pages even when the result looks right.
 Cancel if those pages must stay private.
+
+Inspect PDF never changes a PDF. It finds signatures but does not verify them, does not read
+text in pictures (OCR), and is not a comprehensive forensic analysis. If it notices that a
+part cannot be read, it says that the result may be incomplete.
 
 Browser redaction is intentionally excluded from V1. The current browser-only
 architecture does not meet the project's definition of successful redaction, and

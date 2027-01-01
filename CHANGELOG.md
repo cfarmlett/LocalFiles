@@ -15,6 +15,33 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
+## 1.8.0
+
+Adds **Inspect PDF**, a read-only tool that shows what a PDF contains beside its pages. It
+never changes the PDF, and nothing leaves your browser.
+
+- **What the PDF contains:** document properties and XMP metadata, attached files, links,
+  comments and other annotations, layers, form fields, scripts and other actions, signatures,
+  and signs of earlier saved versions.
+- **The text of each page**, next to its picture. Pages with a picture but no text, without
+  any text, and pages that cannot be read are told apart.
+- **Pages to browse and magnify.** Findings that belong to a page lead to it.
+- **Incomplete results say so.** If LocalFiles notices that a part cannot be read, it does not
+  claim that there is nothing. It says "Uncertain", "At least", or "Maybe incomplete", and
+  long lists say how many entries they leave out.
+
+Inspect PDF runs no scripts or actions, and opens no links or attached files.
+
+### Limits
+
+- **It finds signatures, but does not verify them.** Names, dates, and certification are what
+  the PDF claims. Anyone can write these there.
+- **It is not a comprehensive forensic analysis.** It does not prove that a PDF is safe or
+  free of hidden content, and it cannot notice all damage.
+- **It does not read text in pictures (OCR).** Scanned pages have no text here.
+- Text can be out of order in columns, in tables, and in Arabic or Hebrew. Encrypted PDFs
+  cannot be opened, as in all tools.
+
 ## 1.7.2 - 2027-01-01
 
 Split PDF and Organize Pages still stop by default when they cannot safely

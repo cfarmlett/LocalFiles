@@ -8,6 +8,12 @@ Ideas become commitments only when they are moved into a defined release.
 User-visible candidates live in [the feature backlog](docs/FEATURE_BACKLOG.md),
 and unresolved technical questions live in `docs/investigations`.
 
+## Now: Release Version 1.8.0
+
+Inspect PDF passed its independent closure review. Verify the branch preview and obtain
+owner acceptance before dating the release. Signature verification, OCR, and AI features
+are not part of it.
+
 ## Current: Learn From V1.7
 
 Version `1.7.2` adds a one-time shared-content exception in Split and
@@ -27,8 +33,8 @@ remain a deferred feasibility question.
 
 - Apply feedback-driven usability and visual polish.
 - Make output naming and export behavior more predictable.
-- Evaluate document inspection and verifiable sanitization without weakening
-  the local-processing model or overstating guarantees.
+- Learn from the use of Inspect PDF with real documents, and evaluate verifiable
+  sanitization, without weakening the local-processing model or overstating guarantees.
 
 ## Later: Extend Page Preview and Visual Editing
 
@@ -47,8 +53,8 @@ requirements, explicit user control, accessibility, and maintenance cost.
 
 ## Explore: Capabilities That Need Research
 
-Document inspection, verifiable sanitization, redaction, a desktop application,
-and AI-assisted document features require separate trust and feasibility work
+Verifiable sanitization, redaction, a desktop application, and AI-assisted document
+features require separate trust and feasibility work
 before they can enter a release plan. AI-assisted tools are a lower near-term
 priority. Investigation does not imply commitment.
 
