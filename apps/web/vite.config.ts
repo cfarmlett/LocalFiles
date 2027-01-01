@@ -8,6 +8,7 @@ const licenseFile = "third-party-licenses.txt";
 
 /** Parts of PDF.js in the app that have licenses of their own. */
 const pdfJsLicenses = [
+  "cmaps/LICENSE",
   "standard_fonts/LICENSE_FOXIT",
   "wasm/LICENSE_JBIG2",
   "wasm/LICENSE_OPENJPEG",

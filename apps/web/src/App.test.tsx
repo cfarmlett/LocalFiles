@@ -11,6 +11,7 @@ describe("App shell", () => {
       "Split PDF",
       "Merge PDF",
       "Remove Metadata",
+      "Inspect PDF",
       "Redact PDF",
       "Privacy",
     ]);
@@ -20,6 +21,7 @@ describe("App shell", () => {
       "Split PDF",
       "Merge PDF",
       "Remove Metadata",
+      "Inspect PDF",
     ]);
   });
 

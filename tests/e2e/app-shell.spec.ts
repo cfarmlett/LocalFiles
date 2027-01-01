@@ -281,6 +281,7 @@ const toolNavigationDestinations: readonly NavigationDestination[] = [
   { id: "split", label: "Split PDF" },
   { id: "merge", label: "Merge PDF" },
   { id: "metadata", label: "Remove Metadata" },
+  { id: "inspect", label: "Inspect PDF" },
 ];
 
 function destinationIntroduction(page: Page, id: string): Locator {
@@ -566,7 +567,7 @@ test("the tools menu is keyboard operable and dismissible", async ({
   const button = toolMenuButton(page);
   const firstLink = toolMenuLink(page, "Organize Pages");
   const secondLink = toolMenuLink(page, "Split PDF");
-  const metadataLink = toolMenuLink(page, "Remove Metadata");
+  const lastLink = toolMenuLink(page, "Inspect PDF");
 
   await button.focus();
   await page.keyboard.press("Enter");
@@ -580,15 +581,15 @@ test("the tools menu is keyboard operable and dismissible", async ({
   await page.keyboard.press("ArrowDown");
   await expect(firstLink).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect(metadataLink).toBeFocused();
+  await expect(lastLink).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(firstLink).toBeFocused();
   await page.keyboard.press("End");
-  await expect(metadataLink).toBeFocused();
+  await expect(lastLink).toBeFocused();
 
   // Tabbing past the last tool leaves the menu and closes it.
   await page.keyboard.press("Tab");
-  await expect(metadataLink).toBeHidden();
+  await expect(lastLink).toBeHidden();
   await expect(page.locator("#workspace-file-input")).toBeFocused();
 
   await button.click();
@@ -670,7 +671,7 @@ test("PDF workflows share an accessible file picker", async ({ page }) => {
 
   const fileInputs = page.locator('.section input[type="file"]');
 
-  await expect(fileInputs).toHaveCount(4);
+  await expect(fileInputs).toHaveCount(5);
 
   for (let index = 0; index < 4; index += 1) {
     const fileInput = fileInputs.nth(index);
@@ -686,7 +687,7 @@ test("PDF workflows share an accessible file picker", async ({ page }) => {
   await expect(page.locator("#split-file-input")).not.toHaveAttribute(
     "multiple",
   );
-  await expect(page.locator(".drop-zone__action")).toHaveCount(4);
+  await expect(page.locator(".drop-zone__action")).toHaveCount(5);
   await expect(
     page.locator("#split").getByLabel("Choose one PDF or drop it here"),
   ).toHaveAttribute("aria-describedby", "split-file-input-instructions");

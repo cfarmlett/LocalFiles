@@ -19,6 +19,7 @@ import { CarriedFilesBar } from "./CarriedFilesBar";
 import { FileDiscovery } from "./FileDiscovery";
 import { FileIntake, FileProblems } from "./FileIntake";
 import { getFilesForTool } from "./fileWorkspace";
+import { InspectPdfPage } from "./inspect/InspectPdfPage";
 import { MergePdfPage } from "./MergePdfPage";
 import { MetadataRemovalPage } from "./MetadataRemovalPage";
 import { OrganizePagesPage } from "./organize/OrganizePagesPage";
@@ -362,6 +363,15 @@ export function App() {
           carried={getCarriedFiles("metadata")}
           onClearFiles={clearFiles}
           onFilesPicked={getPickHandler("metadata")}
+        />
+      </Section>
+
+      <Section {...getToolSectionProps("inspect")} title="Inspect PDF">
+        <InspectPdfPage
+          key={sessionId}
+          carried={getCarriedFiles("inspect")}
+          onClearFiles={clearFiles}
+          onFilesPicked={getPickHandler("inspect")}
         />
       </Section>
 

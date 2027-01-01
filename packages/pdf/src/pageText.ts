@@ -15,6 +15,11 @@ export type PdfPageText = Readonly<{
   text: string;
   /** Much of the text has no meaning outside of its font, so it is not usable. */
   isGarbled: boolean;
+  /**
+   * It has Arabic, Hebrew, or similar text. Many PDFs store that as it looks from left
+   * to right, so that words or letters come out in the wrong order.
+   */
+  hasRightToLeft: boolean;
 }>;
 
 export type ReadPageTextOptions = Readonly<{
@@ -26,6 +31,7 @@ export type ReadPageTextOptions = Readonly<{
 /** A line further away than this many times its height begins a new paragraph. */
 const paragraphDistance = 1.75;
 const garbledShare = 0.1;
+const rightToLeft = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
 
 /** Reads page after page, so that only one is in memory besides its text. */
 export async function readPageTexts(
@@ -62,6 +68,7 @@ async function readPageText(
     );
 
     return {
+      hasRightToLeft: rightToLeft.test(text),
       isGarbled: isGarbled(text),
       pageNumber,
       status: text === "" ? "none" : "text",
@@ -69,7 +76,13 @@ async function readPageText(
     };
   } catch {
     // One damaged page is no reason to give up on the others.
-    return { isGarbled: false, pageNumber, status: "failed", text: "" };
+    return {
+      hasRightToLeft: false,
+      isGarbled: false,
+      pageNumber,
+      status: "failed",
+      text: "",
+    };
   }
 }
 
@@ -85,15 +98,18 @@ export type TextPart = Pick<
 export function joinTextItems(items: readonly TextPart[]): string {
   let text = "";
   let lineStart: TextPart | undefined;
-  let isNewLine = false;
+  let isNewLine = true;
 
   for (const item of items) {
     if (item.str.trim() !== "") {
-      if (isNewLine && lineStart !== undefined) {
-        text += isParagraphBreak(lineStart, item) ? "\n\n" : "\n";
+      // PDF.js can take text that was turned for the rest of the same line.
+      const isTurned = lineStart !== undefined && !isParallel(lineStart, item);
+
+      if (lineStart !== undefined && (isNewLine || isTurned)) {
+        text += isTurned || isFarApart(lineStart, item) ? "\n\n" : "\n";
       }
 
-      if (isNewLine || lineStart === undefined) {
+      if (isNewLine || isTurned) {
         lineStart = item;
         isNewLine = false;
       }
@@ -110,26 +126,31 @@ export function joinTextItems(items: readonly TextPart[]): string {
     .trim();
 }
 
-function isParagraphBreak(line: TextPart, next: TextPart): boolean {
-  // The direction in which the letters stand, because text can be turned.
-  const [, , upX, upY, x, y] = line.transform as number[];
-  const [, , nextUpX, nextUpY, nextX, nextY] = next.transform as number[];
-  const length = Math.hypot(upX, upY);
-  const nextLength = Math.hypot(nextUpX, nextUpY);
+/** The direction in which the letters stand, and how large they are. */
+function getUp({ transform }: TextPart) {
+  const [, , x, y] = transform as number[];
 
-  if (length === 0 || nextLength === 0) {
-    return false;
-  }
+  return { size: Math.hypot(x, y), x, y };
+}
 
-  const isTurned =
-    (upX * nextUpX + upY * nextUpY) / (length * nextLength) < 0.9;
-  const distance = ((x - nextX) * upX + (y - nextY) * upY) / length;
+function isParallel(line: TextPart, next: TextPart): boolean {
+  const up = getUp(line);
+  const nextUp = getUp(next);
+
+  return up.x * nextUp.x + up.y * nextUp.y >= 0.9 * up.size * nextUp.size;
+}
+
+function isFarApart(line: TextPart, next: TextPart): boolean {
+  const up = getUp(line);
+  const [, , , , x, y] = line.transform as number[];
+  const [, , , , nextX, nextY] = next.transform as number[];
+  const distance =
+    up.size === 0 ? 0 : ((x - nextX) * up.x + (y - nextY) * up.y) / up.size;
 
   return (
-    isTurned ||
     // Further up, as at the top of the next column.
-    distance < -length / 2 ||
-    distance > Math.max(length, nextLength) * paragraphDistance
+    distance < -up.size / 2 ||
+    distance > Math.max(up.size, getUp(next).size) * paragraphDistance
   );
 }
 

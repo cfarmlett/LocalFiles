@@ -49,6 +49,7 @@ describe("readPageTexts", () => {
     expect(reported).toEqual([1, 2, 3]);
     expect(pages).toEqual(
       [1, 2, 3].map((pageNumber) => ({
+        hasRightToLeft: false,
         isGarbled: false,
         pageNumber,
         status: "text",
@@ -134,6 +135,20 @@ describe("readPageTexts", () => {
     ).toMatchObject({ isGarbled: true, status: "text" });
   });
 
+  it("says when there is text from right to left", async () => {
+    const font =
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 70 0 R >>";
+    const map =
+      "1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <41> <5A> <05D0> endbfrange";
+
+    expect(
+      await readFirst({
+        ...page("BT /F1 18 Tf 40 200 Td (ABC) Tj ET", font),
+        70: ["", map],
+      }),
+    ).toMatchObject({ hasRightToLeft: true, isGarbled: false });
+  });
+
   it("keeps turned text together", async () => {
     const { text } = await readFirst(
       page(
@@ -194,6 +209,15 @@ describe("joinTextItems", () => {
         line("three", 220),
       ]),
     ).toBe("Title\n\none\ntwo\n\nthree");
+  });
+
+  it("keeps turned text apart, even without the end of a line before it", () => {
+    expect(
+      joinTextItems([
+        { ...line("in the table", 200), hasEOL: false },
+        { ...line("along the side", 200), transform: [0, 10, -10, 0, 90, 20] },
+      ]),
+    ).toBe("in the table\n\nalong the side");
   });
 
   it("drops control characters, repeated spaces, and empty lines of its own", () => {

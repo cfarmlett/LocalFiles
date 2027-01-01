@@ -47,7 +47,12 @@ describe("getToolOptions", () => {
   it("offers every single-PDF tool for one PDF with several pages", () => {
     const options = getToolOptions([readyFile("report", 3)]);
 
-    expect(ids(options.ready)).toEqual(["organize", "split", "metadata"]);
+    expect(ids(options.ready)).toEqual([
+      "organize",
+      "split",
+      "metadata",
+      "inspect",
+    ]);
     expect(ids(options.needsMoreFiles)).toEqual(["merge"]);
     expect(options.needsMorePages).toEqual([]);
   });
@@ -55,7 +60,7 @@ describe("getToolOptions", () => {
   it("does not offer tools that cannot change a one-page PDF", () => {
     const options = getToolOptions([readyFile("cover", 1)]);
 
-    expect(ids(options.ready)).toEqual(["organize", "metadata"]);
+    expect(ids(options.ready)).toEqual(["organize", "metadata", "inspect"]);
     expect(ids(options.needsMorePages)).toEqual(["split"]);
   });
 
@@ -63,7 +68,12 @@ describe("getToolOptions", () => {
     const options = getToolOptions([readyFile("a", 1), readyFile("b", 4)]);
 
     expect(ids(options.ready)).toEqual(["merge"]);
-    expect(ids(options.needsChoice)).toEqual(["organize", "split", "metadata"]);
+    expect(ids(options.needsChoice)).toEqual([
+      "organize",
+      "split",
+      "metadata",
+      "inspect",
+    ]);
   });
 });
 
