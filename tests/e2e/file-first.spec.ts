@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "playwright/test";
 import { readFile } from "node:fs/promises";
 
+import { appOrigin } from "./origin";
+
 /** Builds a small synthetic PDF with blank pages. */
 function makePdf(
   pageCount: number,
@@ -1296,7 +1298,7 @@ test("files stay in memory and nothing is transmitted or stored", async ({
   page.on("request", (request) => {
     const url = new URL(request.url());
     const isLocalAsset =
-      url.origin === "http://127.0.0.1:5173" &&
+      url.origin === appOrigin &&
       request.method() === "GET" &&
       request.postData() === null;
 
@@ -1332,7 +1334,7 @@ test("files stay in memory and nothing is transmitted or stored", async ({
     databases: [],
     localStorage: 0,
     sessionStorage: 0,
-    url: "http://127.0.0.1:5173/#merge",
+    url: `${appOrigin}/#merge`,
   });
 
   await page.reload();

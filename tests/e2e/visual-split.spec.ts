@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
+import { appOriginPattern } from "./origin";
+
 const { PDFDocument } = createRequire(
   join(process.cwd(), "packages/pdf/package.json"),
 )("pdf-lib") as {
@@ -673,7 +675,7 @@ test("pages are shown without telling anyone about the PDF", async ({
   expect(
     requests.filter(
       (url) =>
-        !/^(data:|(blob:)?http:\/\/127\.0\.0\.1:5173\/)/.test(url) ||
+        !new RegExp(`^(data:|(blob:)?${appOriginPattern}/)`).test(url) ||
         url.includes("confidential"),
     ),
   ).toEqual([]);
