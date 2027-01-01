@@ -72,6 +72,7 @@ switching to a branch or version without it, run `pnpm install`.
 | Workflow planning        | `apps/web/src/*Workflow.ts`                                                                 | Mostly pure requests, plans, and output names            |
 | Shared browser helpers   | `apps/web/src/exportResults.ts`, `pdfObjectUrl.ts`, `asyncOperationToken.ts`                | Object URLs of generated PDFs and other transient state  |
 | Shared PDF output        | `apps/web/src/PdfOutputActions.tsx`, `ExportResultPanel.tsx`                                | Open and Download for each PDF, and the list of results  |
+| Shared content risk      | `apps/web/src/PageRisk.tsx`                                                                 | Single-use review dialog for Split and Organize          |
 | Shared tool controls     | `apps/web/src/BarButton.tsx`, `PositionForm.tsx`, `useBarNews.ts`, `icons.tsx`              | Bar buttons, Undo and Redo with their keys, and icons    |
 | Dragging                 | `apps/web/src/useDrag.ts`                                                                   | Dragging pages or PDFs with a mouse or a finger          |
 | Page thumbnail grids     | `apps/web/src/pageGrid`                                                                     | Page sizes, visible rows, thumbnails, and magnification  |
@@ -101,6 +102,10 @@ pages of only one PDF are shown at a time. Previews never decide what is merged:
 `mergeWorkflow.ts` gets the files of the list, in its order and without the removed
 ones. Those stay selected, in Merge PDF and for all tools.
 
+Split uses the preview plan for export and any confirmed retry. Preserve the
+selected file, range order, duplicates and overlaps. Core's range normalizer
+sorts and merges them.
+
 Each application and package directory has a short README for its local
 boundary. Use those before adding package-level prose here.
 
@@ -115,9 +120,6 @@ They are not prerequisites for new features.
 - When adding a file reader, compare the input and error handling in the three
   `*Workflow.ts` files. Share equivalent behavior only. Selection, cancellation
   and replacement have different timing across tools.
-- If changing Split planning, compare `getSplitPreview` and `getSplitRequest`
-  before reusing a plan for export. Preserve the selected file, range order,
-  duplicates and overlaps. Core's range normalizer sorts and merges them.
 - If another grid or browser test needs them, check the repeated keyboard offsets
   and synthetic PDF cross-reference writers. Keep tool-specific focus behavior
   and deliberately malformed fixtures separate.

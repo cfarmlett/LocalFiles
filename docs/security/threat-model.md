@@ -115,9 +115,18 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 - Decide what a kept page uses by reading its content by the rules of PDF, never by searching
   it for text. Treat a use as certain only if it is written in a way for which every viewer it
   was compared with is known to find it. That one of them does is not enough. Treat all else as
-  unclear, and create no file if a removed page uses the same object and no kept page certainly
-  uses it. This rests on tests with known kinds of content. It is not a proof that viewers
-  agree on every PDF.
+  unclear. By default create no file if a removed page may use that object and
+  no kept page certainly uses it. This rests on tests with known kinds of content.
+  It is not a proof that viewers agree on every PDF.
+- Only for `inseparable-pages`, allow a single explicitly confirmed retry retaining
+  uncertain resources. Recoverable excluded content can be invisible. Identify and
+  warn on each affected Split output and once at ZIP download, or on the Organize
+  result. Never loosen other filters or release part of a failed batch.
+  Reuse the exact request and bytes, including those transferred back by the
+  Organize worker. Discard pending consent and release the retry on dismissal,
+  intake, changes, navigation or a new attempt. Never persist it. Consume it
+  before starting work and reject stale results as usual. See
+  [UX-011](../investigations/protective-refusals.md).
 - Do not confuse this with a viewer that stops early on a damaged page, as PDF.js does at a
   pattern that does not exist. What the page uses after that is not unclear: other viewers
   show it, so it stays, even if the preview does not show it.

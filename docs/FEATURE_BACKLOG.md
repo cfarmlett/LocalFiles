@@ -68,12 +68,12 @@ pages back. No wrong file is created.
 
 ### UX-011: Override a Protective Refusal
 
-**Status:** Investigating. The owner approved it for 1.7.2 on 2026-12-31.
+**Status:** Split and Organize implemented for 1.7.2, awaiting independent implementation review.
 
 Sometimes LocalFiles could create a file, but refuses because it cannot establish its usual
 assurances about confidentiality or document integrity. For example, it may be unclear whether
-a page that is kept uses content of a page that is left out. Investigate whether the user can
-go on in such a case after an explicit, appropriately worded warning.
+a page that is kept uses content of a page that is left out. Only this refusal has
+a one-time exception, after review and explicit confirmation.
 
 - Safe behavior stays the default. Existing protections stay unless they are explicitly
   overridden.
@@ -82,10 +82,14 @@ go on in such a case after an explicit, appropriately worded warning.
   off for good or everywhere.
 - Protective refusals are kept apart from operations that are technically impossible, which
   cannot be overridden.
-- All tools handle this in the same way.
+- Split identifies affected positions in the exact batch and warns on those files
+  and the ZIP. Organize retries from the bytes the worker read. A correct appearance
+  cannot establish that excluded content is gone.
 
-The [refusal inventory and proposed confirmations](investigations/protective-refusals.md)
-are awaiting a design decision. No override is implemented.
+See the [refusal inventory and review criteria](investigations/protective-refusals.md).
+Merge remains deferred. Check all intents and identify every loss of alternatives
+before comparing default-only output across viewers and print. Keep refusing
+conflicting intents.
 
 ### UX-012: Tell PDFs With the Same Name Apart
 

@@ -13,7 +13,14 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
-No changes yet.
+- The maintenance cleanup through `975d96b` passed independent review. Vitest
+  runs each workspace test once, the production build checks types once and
+  Split avoids copying the ZIP buffer. Adapter validation tests now exercise
+  the production implementation. Obsolete code and instructions were removed.
+- Split PDF and Organize Pages still stop by default if they cannot separate
+  shared content safely. A one-time confirmation can keep uncertain resources.
+  Affected files can contain recoverable content from excluded pages, even
+  when it is invisible. Merge layer refusals are unchanged.
 
 ## 1.7.1 - 2026-12-31
 
