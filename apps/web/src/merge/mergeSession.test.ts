@@ -18,7 +18,6 @@ const items = [..."abcdef"].map<MergeFileItem>((id) => ({
   bytes: new Uint8Array(),
   file: new File([], "same name.pdf"),
   id,
-  status: "ready",
 }));
 
 const pick = (ids: string) =>

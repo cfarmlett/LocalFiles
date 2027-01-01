@@ -5,15 +5,11 @@ import {
   type PdfDocumentMetadata,
 } from "@localfiles/pdf";
 
-export type MergeFileStatus = "ready" | "reading" | "error";
-
 export type MergeFileItem = Readonly<{
   id: string;
   file: File;
   bytes: Uint8Array;
   metadata?: PdfDocumentMetadata;
-  status: MergeFileStatus;
-  error?: string;
 }>;
 
 export type MergeResult = Readonly<{
@@ -140,7 +136,6 @@ export async function buildMergeFileItem(
     file,
     bytes,
     metadata,
-    status: "ready",
   };
 }
 

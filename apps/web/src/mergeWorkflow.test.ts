@@ -27,7 +27,6 @@ function createItem(id: string, name: string): MergeFileItem {
     file: createFile(name),
     bytes: new Uint8Array([id.charCodeAt(0)]),
     metadata: { pageCount: 1 },
-    status: "ready",
   };
 }
 
