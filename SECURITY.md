@@ -8,8 +8,7 @@ especially important.
 ## Supported Versions
 
 Only the current public version on `main` at [localfiles.org](https://localfiles.org)
-is supported. The following table applies when version `1.7.2` goes live.
-Until then, `1.7.1` remains supported.
+is supported.
 
 | Version           | Supported |
 | ----------------- | --------- |

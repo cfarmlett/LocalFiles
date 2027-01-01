@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.7.2
+## 1.7.2 - 2027-01-01
 
 Split PDF and Organize Pages still stop by default when they cannot safely
 separate shared content. **Review risk** identifies the affected files.
@@ -30,6 +30,8 @@ documents. Processing stays in your browser.
   keep their usual protections. Nothing downloads automatically.
 - The dialog opens at the beginning of the warning on short screens, with the
   actions in view. Long filenames wrap so creation buttons stay reachable.
+  Organize Pages keeps selected-page controls and download actions in view
+  on narrow screens, including with larger text.
 - Split avoids allocating a second archive-sized buffer for ZIP downloads.
 - The maintenance cleanup through `975d96b` passed independent review. Vitest
   runs each workspace test once, the production build checks types once and
