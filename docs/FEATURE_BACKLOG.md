@@ -128,25 +128,20 @@ it does now. Ask PDF is an experiment that is not part of LocalFiles; see the
 
 ### UX-015: Web Links and Page References in Inspect PDF
 
-**Status:** Deferred until after 1.8.0. The owner proposed it on 2027-01-01, when accepting the
-preview of 1.8.0, and approved this way of organizing the results. Implementation is not yet
-authorized. It does not block anything.
+**Status:** Implemented for 1.8.1. Awaiting independent implementation review.
 
 **Priority:** Medium
 
-Inspect PDF lists a link to a web address both under Links to web addresses and under Comments
-and annotations. List it once, where people look for it:
+- Links to web addresses has every web link, once for each place. Each one on a page leads to
+  that page. For the others, it says whether a bookmark or the document itself has the link, if
+  that is known.
+- Comments and annotations counts these links, but only lists one again if it says more than its
+  address, such as a description, an author, or a second action.
+- Attached files, scripts, other actions, form fields, and signatures now lead to their pages too,
+  wherever these can be determined.
 
-- Show web links in their own section, each with a reference that leads to its page wherever
-  the page is known.
-- Do not repeat the same web links under Comments and annotations.
-- Keep the number of annotations accurate, and say that web links are listed separately.
-- Keep every comment, and all other details of annotations.
-- Keep links on different pages as separate entries, even if they lead to the same address.
-
-More generally, give every item a reference that leads to its page, wherever the page can be
-identified reliably. Annotations and object-level XMP metadata have one now. Say nothing about a
-page that is not certain.
+The [PDF inspection investigation](investigations/pdf-inspection.md#page-references) says what has
+no page reference, and why.
 
 ### FN-001: Consistent Output Filenames
 
@@ -204,25 +199,36 @@ read documents in a worker that can be ended. Do not promise secure erasure.
 
 ### PRIV-002: Stricter Automated Privacy Checks
 
-**Status:** Deferred. Found in the review of 1.7.0 (F8).
+**Status:** Implemented for 1.8.1. Awaiting independent implementation review.
 
 **Priority:** Medium
 
-The browser tests of Split PDF and Merge PDF would miss some unintended requests to the site
-itself, such as one with document data but without the filename. No such request was observed.
-Check all four tools in the built application against an exact list of allowed requests and
-methods, with workers and browser storage included.
+[Tests of the production build](../tests/production/README.md) use all five tools, in
+Chromium, Firefox, and WebKit. They compare every request with an exact list, those of workers
+included, and look for anything that was stored. 22 deliberate violations show that the tests
+notice them, where the browser has the feature in question.
 
 ### SEC-001: Content Security Policy
 
-**Status:** Deferred. Found in the review of 1.7.0 (F9).
+**Status:** Implemented for 1.8.1. Awaiting independent implementation review, and then
+[checks on a Cloudflare preview and in Safari](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site).
 
 **Priority:** Medium
 
-The site sends no content security policy, framing restriction, or HSTS header. The review
-found no sign that this caused harm. Evaluate a restrictive policy as a further layer of
-protection, with the production build and a preview. Give particular attention to workers,
-WebAssembly, opening PDFs, and downloads.
+The [content security policy](security/content-security-policy.md) permits only what LocalFiles
+uses, and no other site can show it in a frame. The HSTS header is not part of this. It concerns
+the whole domain and is hard to undo, so the owner decides about it separately.
+
+### CI-001: WebKit Tests That Never End
+
+**Status:** Deferred. The cause is outside of LocalFiles.
+
+**Priority:** Low
+
+About once in 200 runs, a browser test in WebKit passes all of its checks and then runs into its time
+limit, because closing the browser never ends. See the
+[findings](RELEASE_HISTORY.md#webkit-tests-that-never-end). Until it is corrected in Playwright
+or WebKit, repeat a run that fails only in this way. Check this again when Playwright is updated.
 
 ## New Local Capabilities
 
