@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.8.0
 
-Release date: 2027-01-01.
+Released on 2027-01-01 from `c6db90f`, tagged `v1.8.0`.
 
 Adds Inspect PDF, a read-only tool. Beside the pages, it shows document properties and XMP
 metadata, attached files, links, annotations, layers, form fields, scripts and other actions,
@@ -81,9 +81,10 @@ not a loss of visible content: Inspect PDF does not change the PDF.
 
 ### Production verification
 
-Still to be done after the merge: compare the files that localfiles.org serves with the accepted
-build, and repeat the offline checks there, including the Japanese, Chinese, and Korean text
-extraction that needs the character maps.
+After the rebase and merge, all seven files served by localfiles.org matched the accepted build
+byte for byte, including the 168 character maps, with no added scripts. In Chromium, Firefox,
+and WebKit, Japanese, Chinese, and Korean text was read correctly, and all five tools worked with
+network access blocked after loading. They made no further requests and stored nothing.
 
 ## 1.7.2
 
