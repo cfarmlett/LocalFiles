@@ -8,16 +8,11 @@ Ideas become commitments only when they are moved into a defined release.
 User-visible candidates live in [the feature backlog](docs/FEATURE_BACKLOG.md),
 and unresolved technical questions live in `docs/investigations`.
 
-## Now: Release Version 1.7.2
-
-The maintenance cleanup and one-time shared-content exception in Split and
-Organize passed independent review. Verify the branch preview and obtain owner
-acceptance before dating the release. [Merge layer overrides](docs/investigations/protective-refusals.md)
-remain a feasibility question outside this release.
-
 ## Current: Learn From V1.7
 
-Version `1.7.1` is public at [localfiles.org](https://localfiles.org).
+Version `1.7.2` adds a one-time shared-content exception in Split and
+Organize. [Merge layer overrides](docs/investigations/protective-refusals.md)
+remain a deferred feasibility question.
 
 - Fix trust, correctness, accessibility, and workflow issues found through
   feedback.

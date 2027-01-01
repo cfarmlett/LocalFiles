@@ -6,7 +6,7 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. Version `1.7.2` is in preparation.
+the latest `main`. This release is version `1.7.2`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.7.2
 
-Awaiting owner preview acceptance. The release date remains open.
+Release date: 2027-01-01.
 
 Split PDF and Organize Pages refuse uncertain shared content by default. Only
 after an explicit warning and confirmation can the same request be retried
@@ -30,7 +30,7 @@ The [privacy model](../PRIVACY.md) explains other limitations. Technical errors
 still stop processing. Merge still refuses incompatible layer settings.
 [Future feasibility work](investigations/protective-refusals.md) is deferred.
 
-Split avoids a redundant archive-sized allocation. Development builds avoid
+Split avoids a redundant archive-sized allocation. Production builds avoid
 repeated TypeScript checks and Vitest avoids duplicate workspace discovery.
 The mobile dialog keeps its actions visible while the warning scrolls. Long
 filenames wrap without pushing the main action off screen.
@@ -48,6 +48,19 @@ filenames wrap without pushing the main action off screen.
   `63961dc83dc8acef94c6f8aaa5d402c3bcc2a2cb`. The corrections cover WebKit
   dialog scrolling, long filenames, navigation during review or processing,
   and distinguishing copying failures from protective refusals.
+
+### Preview acceptance
+
+After closure review, Linux CI exposed overflow in the Organize Pages toolbar.
+The CSS correction lets labels and controls wrap on narrow screens. Both the
+width and height checks passed without changing the tests.
+
+The owner completed all smoke checks and accepted the Cloudflare preview at
+`5963d2878b5d1e2de063e7c4c29e4b88f5db36c1`. All five preview files matched
+the local build byte for byte. All four tools worked in Chromium, Firefox
+and WebKit with network access blocked after loading. Checks covered the
+default refusal, cancellation, confirmed exports and warnings beside affected
+results and ZIP downloads.
 
 ## 1.7.1
 
