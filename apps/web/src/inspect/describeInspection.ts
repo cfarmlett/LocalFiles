@@ -190,7 +190,10 @@ function describeScripts({ hasXfaForm, scripts }: PdfInspection): Fact {
   const fact = describeFinding("Scripts", scripts, {
     describe: (script) => ({
       label: `Runs ${triggers[script.trigger]}`,
-      value: join(script.detail, unused(script)),
+      value: join(
+        script.isDetailUnreadable ? "It could not be read" : script.detail,
+        unused(script),
+      ),
     }),
     found: formatCount(scripts.count, "script"),
     note: "LocalFiles does not run them. Other PDF viewers may.",
@@ -224,7 +227,12 @@ function describeActions({ actions }: PdfInspection): Fact {
   return describeFinding("Other actions", actions, {
     describe: (action) => ({
       label: `${actionLabels[action.type] ?? action.type}, ${triggers[action.trigger]}`,
-      value: join(action.detail, unused(action)),
+      value: join(
+        action.isDetailUnreadable
+          ? "Its details could not be read"
+          : action.detail,
+        unused(action),
+      ),
     }),
     found: formatCount(actions.count, "action"),
     note: "LocalFiles does not carry them out. Other PDF viewers may.",
@@ -287,9 +295,11 @@ function describeFields({ fields, hasXfaForm }: PdfInspection): Fact {
         note: "The PDF also has an XFA form, which is not examined. Some viewers show it in place of the pages.",
         status: "found",
         summary:
-          fields.count === 0
-            ? "An XFA form"
-            : `${fact.summary}, and an XFA form`,
+          fields.count > 0
+            ? `${fact.summary}, and an XFA form`
+            : fields.isComplete
+              ? "An XFA form"
+              : "An XFA form. There may also be fields that could not be read.",
       }
     : fact;
 }
@@ -590,7 +600,7 @@ function describeProperties({ info, otherProperties }: PdfInspection): Fact {
       value: "There is a value, but it cannot be read",
     }),
   );
-  otherProperties.forEach(({ name, value }) =>
+  otherProperties.items.forEach(({ name, value }) =>
     details.push({
       label: name,
       value: value ?? "There is a value that is not text",
@@ -600,11 +610,28 @@ function describeProperties({ info, otherProperties }: PdfInspection): Fact {
   return details.length === 0
     ? { status: "none", summary: "None found", title: "Standard properties" }
     : {
-        details,
+        ...listProperties(
+          details,
+          details.length + otherProperties.count - otherProperties.items.length,
+        ),
         status: "found",
-        summary: formatCount(details.length, "property", "properties"),
         title: "Standard properties",
       };
+}
+
+/** How many properties there are, and how many of them are listed if that is not all. */
+function listProperties(
+  details: readonly Detail[],
+  count: number,
+): Readonly<{ details: readonly Detail[]; summary: string }> {
+  const total = formatCount(count, "property", "properties");
+
+  return details.length < count
+    ? {
+        details: [...details, { label: `And ${count - details.length} more` }],
+        summary: `${total}. Listed here: ${details.length}`,
+      }
+    : { details, summary: total };
 }
 
 /** The properties in XMP metadata, or why they cannot be shown. */
@@ -614,7 +641,7 @@ function describeXmpProperties(
 ): Readonly<{
   details?: readonly Detail[];
   problem?: string;
-  /** How many there are, and how many of them are listed if that is not all. */
+  /** How many there are. */
   summary?: string;
 }> {
   if (xmp.status === "unreadable") {
@@ -638,20 +665,13 @@ function describeXmpProperties(
     };
   }
 
-  const { count, items } = properties;
-  const details: readonly Detail[] = items.map(({ name, value }) => ({
-    label: name,
-    value: value ?? "Empty",
-  }));
-
-  const total = formatCount(count, "property", "properties");
-
-  return items.length < count
-    ? {
-        details: [...details, { label: `And ${count - items.length} more` }],
-        summary: `${total}. Listed here: ${items.length}`,
-      }
-    : { details, summary: total };
+  return listProperties(
+    properties.items.map(({ name, value }) => ({
+      label: name,
+      value: value ?? "Empty",
+    })),
+    properties.count,
+  );
 }
 
 function describeDocumentXmp({ xmp }: PdfInspection, readXmp: ReadXmp): Fact {
