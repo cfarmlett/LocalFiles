@@ -51,6 +51,7 @@ The current architecture should treat files selected by users as local browser d
 - Content of removed pages staying in a generated file, where it is not shown but
   can be recovered
 - Metadata values staying in a generated file after their fields were removed
+- Users taking a result of Inspect PDF for proof that a PDF is safe or has no hidden content
 - Content that a PDF hides on a layer becoming visible in a generated file, or users
   taking a hidden layer for removed content
 
@@ -64,7 +65,8 @@ PDF tooling is a high-risk dependency area because parsers handle complex, attac
 - Supply-chain compromise during install, build, or release
 
 LocalFiles uses two PDF libraries. `pdf-lib` reads and writes documents in every
-tool. PDF.js reads and draws pages in Organize Pages, Split PDF, and Merge PDF. Merge
+tool. PDF.js reads and draws pages in Organize Pages, Split PDF, Merge PDF, and Inspect
+PDF, where it also reads their text. Merge
 PDF uses it to draw the first pages of PDFs in or near the visible part of the list.
 It draws up to two covers at a time and closes each preview after drawing it. Both
 libraries handle untrusted files, so security updates for either need prompt attention.
@@ -136,6 +138,9 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 - Copy the settings that hide layers together with the pages that use them, and create
   no file if several merged documents have layer settings that cannot all be kept. Say
   plainly that hidden layers stay in the file.
+- Show what Inspect PDF finds as plain text. Never run a script or an action, open an
+  attached file, or make an address from a PDF a link. Say "none" only if every object
+  could be read, and never say that a signature is valid.
 - Avoid rendering untrusted filenames or metadata as HTML.
 - Keep PDF processing behind adapter interfaces.
 - Keep dependencies small, reviewable, and documented.

@@ -1,6 +1,7 @@
 # PDF Inspection and Text Investigation
 
-**Status:** Prototype on the branch `prototype/document-inspection`, not released.
+**Status:** The owner accepted the prototype on 2026-12-31. It is integrated with 1.7.2 on the
+branch `feature/inspect-pdf`, planned for 1.8.0, and not released.
 
 Investigation does not imply a commitment to ship.
 
@@ -46,7 +47,7 @@ all objects of the file. It always assumes that every object can be read.
 | Encryption, restrictions | That a PDF is encrypted, which LocalFiles refuses                            |                                                                                    | Which restrictions, or anything else about it                                               |
 | Text                     | Pages whose fonts say which characters they use                              | Order of columns and tables; right-to-left writing; fonts without that information | Text in pictures (OCR); text drawn as shapes                                                |
 
-LocalFiles refuses encrypted PDFs in all tools. This prototype did not change that.
+LocalFiles refuses encrypted PDFs in all tools. Inspect PDF does not change that.
 
 ### What PDF.js Alone Would Miss
 
