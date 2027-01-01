@@ -480,7 +480,11 @@
   }
 
   .organize-bar__tools .bar-button {
+    /* Break multiword labels before spending another row on buttons. */
+    flex: 1 0 min-content;
     min-width: 0;
+    max-width: max-content;
+    white-space: normal;
   }
 
   .organize-bar__tools .bar-button span {
