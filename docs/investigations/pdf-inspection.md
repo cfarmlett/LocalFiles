@@ -1,9 +1,7 @@
 # PDF Inspection and Text Investigation
 
-**Status:** The owner accepted the prototype on 2026-12-31. It is integrated with 1.7.2 on the
-branch `feature/inspect-pdf`, planned for 1.8.0, and not released. An independent review of
-1282d7c found five defects. They and three related gaps are corrected, and await a closure
-review.
+**Status:** The owner accepted the prototype on 2026-12-31. Inspect PDF is part of 1.8.0, and
+[its independent closure review passed](../RELEASE_HISTORY.md#180).
 
 Investigation does not imply a commitment to ship.
 
@@ -22,8 +20,9 @@ Each library sees what the other one does not:
 - **PDF.js** interprets fonts and drawing commands. The text comes from it:
   `packages/pdf/src/text.ts`.
 
-Only both together tell an empty page from a scanned or a damaged one. PDF.js gives
-empty text for a page with missing or damaged commands, without an error.
+PDF.js gives empty text for a page with missing or damaged commands, without an error. Only
+both together can tell such a page from an empty or a scanned one, and only if the damage
+is [noticed](#incomplete-results).
 
 A count of zero means "none" only if every object could be read. If not, Inspect PDF
 says that the PDF may contain some. A PDF is never changed, its scripts never run, and
@@ -102,18 +101,18 @@ inspection, because they leave out without notice:
 text, and the text. It can be cancelled, and then frees the document and its worker.
 Nothing is stored or sent.
 
-| Case                                     | Result                                                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Latin, Greek, Cyrillic, Hindi, ligatures | Right                                                                                      |
-| Japanese, Chinese, Korean                | Right, but only with the character maps of PDF.js. Without them, the text is silently lost |
-| Arabic, Hebrew                           | Often in the wrong order. Inspect PDF calls such text doubtful                             |
-| Several columns                          | In the order of the file, usually column by column. Nothing is guessed                     |
-| Turned text                              | Right, as a paragraph of its own                                                           |
-| Tables                                   | Row by row, without the structure                                                          |
-| Fonts that do not name their characters  | Wrong letters. Detected, and called doubtful                                               |
-| Scanned pages                            | No text. Called "Picture, no text"                                                         |
-| Damaged pages                            | Called unreadable, never empty                                                             |
-| Pages damaged in part                    | The text that can be read. Called "Maybe incomplete"                                       |
+| Case                                     | Result                                                                                                                |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Latin, Greek, Cyrillic, Hindi, ligatures | Right                                                                                                                 |
+| Japanese, Chinese, Korean                | Right, but only with the character maps of PDF.js. Without them, the text is silently lost                            |
+| Arabic, Hebrew                           | Often in the wrong order. Inspect PDF calls such text doubtful                                                        |
+| Several columns                          | In the order of the file, usually column by column. Nothing is guessed                                                |
+| Turned text                              | Right, as a paragraph of its own                                                                                      |
+| Tables                                   | Row by row, without the structure                                                                                     |
+| Fonts that do not name their characters  | Wrong letters. Detected, and called doubtful                                                                          |
+| Scanned pages                            | No text. Called "Picture, no text"                                                                                    |
+| Damaged pages                            | If the damage is noticed: called unreadable, not empty. If not: can look like a page without text, or have wrong text |
+| Pages damaged in part                    | The text that can be read. Called "Maybe incomplete"                                                                  |
 
 Time for a dense PDF, as measured on the production build on a desktop computer:
 

@@ -6,12 +6,58 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. This release is version `1.7.2`.
+the latest `main`. Version `1.8.0` is in preparation.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
+
+## 1.8.0
+
+Awaiting owner preview acceptance. The release date remains open.
+
+Adds Inspect PDF, a read-only tool. Beside the pages, it shows document properties and XMP
+metadata, attached files, links, annotations, layers, form fields, scripts and other actions,
+signatures, and signs of earlier saved versions. It also shows the text of each page. All
+of it is read in the browser. Scripts, actions, links, and attached files are never run or
+opened.
+
+**Finding a signature is not verifying it, and the inspection is not a comprehensive
+forensic analysis.** It does not prove that a PDF is safe or free of hidden content. Text in
+pictures is not read (OCR). If LocalFiles notices that a part cannot be read, the result says
+that it may be incomplete. Not all damage can be noticed. The
+[investigation](investigations/pdf-inspection.md) lists what can be detected, and how
+reliably.
+
+Ask PDF, an experiment with local AI, is not part of this release.
+
+### Independent reviews
+
+- Codex Sol reviewed the candidate at `1282d7c783ac590c3a1a1e659238525dca0e3ce8` and failed
+  it. The app broke on a PDF without pages. Unreadable annotations were shown as "None found",
+  and partly readable pages as complete. Certification was stated as a fact, and a cut
+  list of XMP properties gave a wrong number.
+- `5dc5e62f387b2beb24a46f55b968ceafaef279af` corrects these five findings.
+- `b16e8c76e1d8d2c4aba003bbf6d9bd94081bf853` corrects three related gaps: cut lists of added
+  standard properties, form fields that cannot be read, and actions that cannot be read.
+- Codex Sol passed the closure review at `b16e8c76e1d8d2c4aba003bbf6d9bd94081bf853`. All eight
+  corrections held in the production build, and nothing in the other tools got worse. The
+  review asked for a check that the release build contains the character maps for
+  Japanese, Chinese, and Korean text.
+
+### Character maps in the release build
+
+Without these maps, such text would be lost without notice. In the closure review, two builds in
+a deep scratch directory lacked them, without an error, and one in a shorter directory had them.
+This could not be reproduced. Clean builds of `b16e8c7` in directories of 75, 105, and 130
+characters, and a build from the reviewer's own copy, all had the 168 maps. The cause is most
+likely in the environment of those two builds, and is not known.
+
+The build for 1.8.0 has all 168 maps, and reads Japanese, Chinese, and Korean test PDFs with the
+network blocked. The same test fails for a copy of the build without the maps. The usual browser
+tests use the development server, so they would not notice missing maps. Repeat this test on the
+preview and on the live site.
 
 ## 1.7.2
 
