@@ -199,6 +199,10 @@
   display: flex;
 }
 
+.organize-bar__tools {
+  flex-wrap: wrap;
+}
+
 .organize-bar__session {
   flex: none;
   gap: 4px;
@@ -417,6 +421,8 @@
   }
 
   .organize-bar__session .pdf-output-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
     margin-left: auto;
   }
 
