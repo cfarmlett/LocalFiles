@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "playwright/test";
 import { readFile } from "node:fs/promises";
 
+import { appOrigin, appOriginPattern } from "./origin";
+
 type TestPage = Readonly<{ rotate?: number }>;
 
 /**
@@ -937,7 +939,7 @@ test("pages are drawn and saved without telling anyone about the PDF", async ({
   expect(
     requests.filter(
       (request) =>
-        !/^GET (http:\/\/127\.0\.0\.1:5173\/|data:|blob:http:\/\/127\.0\.0\.1:5173\/)/.test(
+        !new RegExp(`^GET (data:|(blob:)?${appOriginPattern}/)`).test(
           request,
         ) || request.includes("confidential"),
     ),
@@ -957,7 +959,7 @@ test("pages are drawn and saved without telling anyone about the PDF", async ({
     databases: [],
     localStorage: 0,
     sessionStorage: 0,
-    url: "http://127.0.0.1:5173/#organize",
+    url: `${appOrigin}/#organize`,
   });
 });
 
