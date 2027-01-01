@@ -17,10 +17,19 @@ import {
   type PDFPageLeaf,
 } from "pdf-lib";
 
+import {
+  getAnnotationDicts,
+  readAnnotations,
+  type PdfAnnotation,
+} from "./annotations";
 import { readNameTree, toDict } from "./documentFeatures";
 import { readDocumentInfo, type PdfDocumentInfo } from "./documentInfo";
 import { assertDocumentBytes, loadPdfDocument } from "./index";
+import { findXmpOwners, type PdfObjectType } from "./objectXmp";
 import { countEarlierVersions, readHeaderVersion } from "./savedVersions";
+
+export type { PdfAnnotation, PdfLinkTarget } from "./annotations";
+export type { PdfObjectType } from "./objectXmp";
 
 /**
  * What was looked for. Without items, it is absent only if the search was complete:
@@ -68,13 +77,19 @@ export type PdfFieldGroup = Readonly<{
   filledCount: number;
 }>;
 
-export type PdfAnnotationGroup = Readonly<{
-  /** The name in the document, such as "Highlight" or "FileAttachment". */
-  type: string;
-  count: number;
-  hiddenCount: number;
-  pageNumbers: readonly number[];
-}>;
+/** XMP metadata as text. Without any, it is undefined where this is used. */
+export type PdfXmp =
+  | Readonly<{ status: "unreadable" }>
+  | Readonly<{ status: "found"; text: string; isShortened: boolean }>;
+
+/** The XMP metadata of one part of the document, such as a picture. */
+export type PdfObjectXmp = Leftover &
+  Readonly<{
+    objectType: PdfObjectType;
+    /** Where it is used. Empty if that cannot be told. */
+    pageNumbers: readonly number[];
+    xmp: PdfXmp;
+  }>;
 
 /** That there is a signature. Whether it is valid is not checked. */
 export type PdfSignature = Leftover &
@@ -114,17 +129,15 @@ export type PdfInspection = Readonly<{
   /** Entries beside the eight standard ones. */
   otherProperties: readonly PdfProperty[];
   /** The XMP metadata of the document as a whole. */
-  xmp:
-    | Readonly<{ status: "none" | "unreadable" }>
-    | Readonly<{ status: "found"; text: string; isShortened: boolean }>;
+  xmp: PdfXmp | Readonly<{ status: "none" }>;
   /** XMP metadata of pages, pictures, and other parts. */
-  otherXmpCount: number;
+  objectXmp: Finding<PdfObjectXmp>;
   files: Finding<PdfAttachedFile>;
   layers: Finding<PdfLayer>;
   fields: Finding<PdfFieldGroup>;
   /** A second form in another format, which is not examined. */
   hasXfaForm: boolean;
-  annotations: Finding<PdfAnnotationGroup>;
+  annotations: Finding<PdfAnnotation>;
   signatures: Finding<PdfSignature>;
   changeLimit?: PdfChangeLimit;
   scripts: Finding<PdfActionItem>;
@@ -138,8 +151,10 @@ export type PdfInspection = Readonly<{
 }>;
 
 const maxItems = 200;
+/** A book can have thousands of links. */
+const maxAnnotations = 5_000;
 const maxTextLength = 500;
-const maxXmpLength = 200_000;
+const maxXmpLength = 500_000;
 
 const name = (text: string) => PDFName.of(text);
 
@@ -221,7 +236,7 @@ class Inspector {
     const isAddress = ({ type }: PdfActionItem) => type === "URI";
     const scripts = this.toFinding(actions.filter(isScript));
 
-    return {
+    const found: Omit<PdfInspection, "info"> = {
       actions: this.toFinding(
         actions.filter((action) => !isScript(action) && !isAddress(action)),
       ),
@@ -231,12 +246,11 @@ class Inspector {
       fields: this.readFields(form),
       files: this.readFiles(),
       hasXfaForm,
-      info: readDocumentInfo(this.document),
       isTagged: this.catalog.has(name("StructTreeRoot")),
       language: this.readText(this.catalog.get(name("Lang"))) || undefined,
       layers: this.readLayers(),
       otherProperties: this.readOtherProperties(),
-      otherXmpCount: this.countOtherXmp(),
+      objectXmp: this.readObjectXmp(),
       pageCount: this.pages.length,
       pages: this.pages.map((page, index) => this.readPage(page, index + 1)),
       // Forms in the other format can have scripts of their own.
@@ -249,6 +263,10 @@ class Inspector {
       webAddresses: this.toFinding(actions.filter(isAddress)),
       xmp: this.readXmp(),
     };
+
+    // Last, because pdf-lib adds an object if the document has no properties. Its number
+    // can be one that something in the document refers to in vain.
+    return { ...found, info: readDocumentInfo(this.document) };
   }
 
   private collectDicts(
@@ -282,11 +300,12 @@ class Inspector {
   private toFinding<Item>(
     items: readonly Item[],
     count = items.length,
+    limit = maxItems,
   ): Finding<Item> {
     return {
       count,
       isComplete: this.unreadableObjectCount === 0,
-      items: items.slice(0, maxItems),
+      items: items.slice(0, limit),
     };
   }
 
@@ -294,7 +313,10 @@ class Inspector {
    * Text of the document, to be shown. It is cut off, and without characters that
    * could make it look like something else, such as another file type.
    */
-  private readText(object: PDFObject | undefined): string {
+  private readText(
+    object: PDFObject | undefined,
+    { keepsLines = false, maxLength = maxTextLength } = {},
+  ): string {
     const value = this.context.lookup(object);
     let text = "";
 
@@ -313,11 +335,13 @@ class Inspector {
       // Without a readable text, it is as if there was none.
     }
 
-    const shown = text.replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim();
+    const shown = (
+      keepsLines
+        ? text.replace(/\r\n?/g, "\n").replace(/(?:[^\P{Cc}\n]|\p{Cf})+/gu, " ")
+        : text.replace(/[\p{Cc}\p{Cf}]+/gu, " ")
+    ).trim();
 
-    return shown.length > maxTextLength
-      ? `${shown.slice(0, maxTextLength)}…`
-      : shown;
+    return shown.length > maxLength ? `${shown.slice(0, maxLength)}…` : shown;
   }
 
   private readOptionalText(
@@ -524,34 +548,24 @@ class Inspector {
       return { status: "none" };
     }
 
-    const stream = this.context.lookup(entry);
-
-    try {
-      const text =
-        stream instanceof PDFStream ? decodeStreamText(stream).trim() : "";
-
-      return text === ""
-        ? { status: "unreadable" }
-        : {
-            isShortened: text.length > maxXmpLength,
-            status: "found",
-            text: text.slice(0, maxXmpLength),
-          };
-    } catch {
-      return { status: "unreadable" };
-    }
+    return readXmpStream(this.context.lookup(entry));
   }
 
-  private countOtherXmp(): number {
-    const main = this.context.lookup(this.catalog.get(name("Metadata")));
-    const mainDict = main instanceof PDFStream ? main.dict : undefined;
+  private readObjectXmp(): Finding<PdfObjectXmp> {
+    const owners = findXmpOwners(
+      this.context,
+      this.catalog,
+      this.pages,
+      this.dicts,
+    );
 
-    return [...this.dicts.keys()].filter(
-      (dict) =>
-        dict !== mainDict &&
-        this.context.lookup(dict.get(name("Type"))) === name("Metadata") &&
-        this.context.lookup(dict.get(name("Subtype"))) === name("XML"),
-    ).length;
+    return this.toFinding(
+      owners.slice(0, maxItems).map(({ stream, ...owner }) => ({
+        ...owner,
+        xmp: readXmpStream(stream),
+      })),
+      owners.length,
+    );
   }
 
   // Files
@@ -628,17 +642,15 @@ class Inspector {
 
   // Forms and annotations
 
-  private readPageAnnotations(page: PDFPageLeaf): readonly PDFDict[] {
-    return this.readArray(page.get(name("Annots")))
-      .map((annotation) => toDict(this.context, annotation))
-      .filter((annotation) => annotation !== undefined);
-  }
-
   private readFields(form: PDFDict | undefined): Finding<PdfFieldGroup> {
     // Viewers also show fields that are missing in the list of the form.
     const widgets = this.pages
-      .flatMap((page) => this.readPageAnnotations(page))
-      .filter((annotation) => this.getSubtype(annotation) === "Widget");
+      .flatMap((page) => getAnnotationDicts(this.context, page))
+      .filter(
+        (annotation) =>
+          this.context.lookup(annotation.get(name("Subtype"))) ===
+          name("Widget"),
+      );
     const roots = new Set(
       [...this.readArray(form?.get(name("Fields"))), ...widgets]
         .map((field) => this.getTopField(toDict(this.context, field)))
@@ -724,53 +736,15 @@ class Inspector {
     return top;
   }
 
-  private getSubtype(annotation: PDFDict): string {
-    return this.readText(annotation.get(name("Subtype"))) || "Unknown";
-  }
-
-  private readAnnotations(): Finding<PdfAnnotationGroup> {
-    const groups = new Map<
-      string,
-      { count: number; hiddenCount: number; pages: Set<number> }
-    >();
-    let count = 0;
-
-    this.pages.forEach((page, index) => {
-      for (const annotation of this.readPageAnnotations(page)) {
-        const type = this.getSubtype(annotation);
-
-        // Form fields are counted apart, and a window belongs to its comment.
-        if (type === "Widget" || type === "Popup") {
-          continue;
-        }
-
-        const group = groups.get(type) ?? {
-          count: 0,
-          hiddenCount: 0,
-          pages: new Set(),
-        };
-        const flags = this.context.lookup(annotation.get(name("F")));
-        // "Hidden" and "NoView" (ISO 32000-2, table 167).
-        const isHidden =
-          flags instanceof PDFNumber && (flags.asNumber() & 0b100010) !== 0;
-
-        count += 1;
-        group.count += 1;
-        group.hiddenCount += isHidden ? 1 : 0;
-        group.pages.add(index + 1);
-        groups.set(type, group);
-      }
+  private readAnnotations(): Finding<PdfAnnotation> {
+    const annotations = readAnnotations({
+      catalog: this.catalog,
+      context: this.context,
+      pages: this.pages,
+      readText: (...options) => this.readText(...options),
     });
 
-    return this.toFinding(
-      [...groups].map(([type, group]) => ({
-        count: group.count,
-        hiddenCount: group.hiddenCount,
-        pageNumbers: [...group.pages].slice(0, maxItems),
-        type,
-      })),
-      count,
-    );
+    return this.toFinding(annotations, annotations.length, maxAnnotations);
   }
 
   // Signatures
@@ -948,4 +922,21 @@ function decodeStreamText(stream: PDFStream): string {
         : "utf-8";
 
   return new TextDecoder(encoding).decode(bytes);
+}
+
+function readXmpStream(stream: PDFObject | undefined): PdfXmp {
+  try {
+    const text =
+      stream instanceof PDFStream ? decodeStreamText(stream).trim() : "";
+
+    return text === ""
+      ? { status: "unreadable" }
+      : {
+          isShortened: text.length > maxXmpLength,
+          status: "found",
+          text: text.slice(0, maxXmpLength),
+        };
+  } catch {
+    return { status: "unreadable" };
+  }
 }

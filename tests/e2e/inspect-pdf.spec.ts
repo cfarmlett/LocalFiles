@@ -266,6 +266,200 @@ test("finds words, and can be used with the keyboard", async ({ page }) => {
   ).toBeVisible();
 });
 
+/** Annotations, as entries of a page. */
+const annots = (...annotations: readonly string[]) =>
+  `/Annots [${annotations.map((entries) => `<< /Type /Annot /Rect [0 0 9 9] ${entries} >>`).join(" ")}]`;
+const pageWith = (object: number, entries: string) =>
+  `<< /Type /Page /Parent 2 0 R /Contents ${object + 1} 0 R ${entries} >>`;
+const xmp = (value: string): readonly [string, string] => [
+  "/Type /Metadata /Subtype /XML",
+  `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/">${value}</rdf:Description></rdf:RDF></x:xmpmeta>`,
+];
+
+test("lists annotations by kind, and leads to their pages and back", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  const comment = `Beginning ${"long comment ".repeat(200)}end`;
+
+  await open(
+    page,
+    pdf(
+      "notes.pdf",
+      pages(["one", "two", "three"], {
+        11: pageWith(
+          11,
+          annots(
+            "/Subtype /Link /Dest [15 0 R /Fit]",
+            "/Subtype /Link /A << /S /URI /URI (https://example.com/a) >>",
+            `/Subtype /Text /T (Ada) /Contents (${comment})`,
+          ),
+        ),
+        13: pageWith(
+          13,
+          annots(
+            "/Subtype /Highlight",
+            "/Subtype /Text /Contents (<img src=x onerror=alert\\(1\\)>)",
+            "/Subtype /Link /Dest [99 0 R /Fit]",
+          ),
+        ),
+      }),
+    ),
+  );
+
+  const annotations = fact(page, "Comments and annotations");
+  const entries = annotations.locator(".entry");
+
+  await expect(annotations).toContainText(
+    "6 items: 2 notes and comments, 1 highlight or other mark, 1 link to a web address, 1 link within this PDF, 1 other link",
+  );
+  await expect(tool(page).getByText("3 pages. Text: 3.")).toBeVisible();
+  page.on("request", (request) => requests.push(request.url()));
+
+  // With the keyboard alone.
+  await annotations.locator("summary").first().focus();
+  await page.keyboard.press("Enter");
+  await expect(annotations.getByRole("heading")).toHaveText([
+    "Notes and comments 2",
+    "Highlights and other marks 1",
+    "Links to web addresses 1",
+    "Links within this PDF 1",
+    "Other links 1",
+  ]);
+  await expect(entries.nth(0)).toContainText("Author stated as Ada");
+  await expect(entries.nth(0)).not.toContainText("end");
+  await page.keyboard.press("Tab");
+  await expect(
+    entries.nth(0).getByRole("button", { name: "Page 1: Note" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(entries.nth(0)).toContainText("end");
+
+  // What a PDF says is only ever text.
+  await expect(entries.nth(1)).toContainText("<img src=x");
+  await expect(annotations.locator("img, a")).toHaveCount(0);
+  await expect(entries.nth(2)).toHaveText(/^Page 2Highlight\s*$/);
+  await expect(entries.nth(5)).toContainText("could not be determined");
+
+  const target = annotations.getByRole("button", {
+    name: "Page 3: where the link leads",
+  });
+
+  await target.focus();
+  await page.keyboard.press("Enter");
+  await expect(pageButton(page, 3)).toBeFocused();
+  await expect(pageButton(page, 3)).toBeInViewport();
+  await expect(panel(page).locator("pre")).toHaveText("three");
+  await panel(page).getByRole("button", { name: "Back to the list" }).click();
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+
+  // The same page again, after looking at another one.
+  await pageButton(page, 1).click();
+  await expect(
+    panel(page).getByRole("button", { name: "Back to the list" }),
+  ).toHaveCount(0);
+  await target.click();
+  await expect(panel(page).locator("pre")).toHaveText("three");
+  expect(requests.filter((url) => !/^(data|blob):/.test(url))).toEqual([]);
+});
+
+test("stays quick with thousands of annotations", async ({ page }) => {
+  const count = 3000;
+
+  await open(
+    page,
+    pdf(
+      "links.pdf",
+      pages(["one", "two"], {
+        11: pageWith(
+          11,
+          annots(
+            ...Array.from({ length: count }, (_, index) =>
+              index === count - 1
+                ? "/Subtype /Text /Contents (The only comment)"
+                : "/Subtype /Link /Dest [13 0 R /Fit]",
+            ),
+          ),
+        ),
+      }),
+    ),
+  );
+
+  const annotations = fact(page, "Comments and annotations");
+  const entries = annotations.locator(".entry");
+
+  await expect(annotations).toContainText(`${count} items`);
+  await expect(entries).toHaveCount(0);
+  await annotations.locator("summary").click();
+  await expect(entries).toHaveCount(501);
+  await expect(entries.first()).toContainText("The only comment");
+
+  const more = annotations.getByRole("button", { name: "Show 500 more" });
+
+  await more.click();
+  await expect(entries).toHaveCount(1001);
+  // The list scrolls by itself, so the rest of the page stays within reach.
+  expect(
+    await annotations
+      .locator(".fact__entries")
+      .evaluate((list) => [
+        list.clientHeight < 500,
+        list.scrollHeight > 10_000,
+      ]),
+  ).toEqual([true, true]);
+});
+
+test("tells metadata of the document from that of its objects", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+
+  page.on("request", (request) => requests.push(request.url()));
+  await open(
+    page,
+    pdf(
+      "metadata.pdf",
+      pages(["one", "two", "three"], {
+        11: pageWith(11, "/Metadata 70 0 R"),
+        13: pageWith(13, "/Metadata 71 0 R"),
+        15: pageWith(15, "/Metadata 98 0 R"),
+        70: xmp(
+          "<dc:creator><rdf:Seq><rdf:li>Ada</rdf:li><rdf:li>Noor</rdf:li></rdf:Seq></dc:creator>",
+        ),
+        // Would fetch a file if it was treated like any other XML.
+        71: [
+          "/Type /Metadata /Subtype /XML",
+          '<!DOCTYPE x [<!ENTITY a SYSTEM "https://example.com/secret">]><x>&a;</x>',
+        ],
+      }),
+    ),
+  );
+
+  const ofDocument = fact(page, "Document-level XMP metadata");
+  const ofObjects = fact(page, "Object-level XMP metadata");
+  const entries = ofObjects.locator(".entry");
+
+  await expect(ofDocument).toContainText("None found");
+  await expect(ofObjects).toContainText(
+    "Found in 3 objects, 1 of them not readable",
+  );
+  await ofObjects.locator("summary").first().click();
+  await entries.nth(0).locator("summary").click();
+  await expect(entries.nth(0)).toContainText("Author (dc:creator)");
+  await expect(entries.nth(0)).toContainText("Ada, Noor");
+  await entries.nth(1).locator("summary").click();
+  await expect(entries.nth(1)).toContainText("not written as it should be");
+  await expect(entries.nth(2)).toContainText("Its metadata could not be read");
+  await entries
+    .nth(1)
+    .getByRole("button", { name: "Page 2: The page itself" })
+    .click();
+  await expect(panel(page).locator("pre")).toHaveText("two");
+  expect(requests.filter((url) => url.includes("example.com"))).toEqual([]);
+});
+
 test("never shows one PDF under the name of another", async ({ page }) => {
   await open(
     page,
@@ -342,10 +536,41 @@ test("fits a phone", async ({ page }) => {
     page,
     pdf(
       `${"long-name-".repeat(12)}.pdf`,
-      pages(["Words"], {}, `/Lang (${"x".repeat(200)})`),
+      pages(
+        ["Words"],
+        {
+          11: pageWith(
+            11,
+            `/Metadata 70 0 R ${annots(
+              `/Subtype /Text /Contents (${"y".repeat(900)})`,
+              `/Subtype /Link /A << /S /URI /URI (https://example.com/${"z".repeat(200)}) >>`,
+            )}`,
+          ),
+          70: xmp(`<dc:title>${"t".repeat(900)}</dc:title>`),
+        },
+        `/Lang (${"x".repeat(200)})`,
+      ),
     ),
   );
   await expect(panel(page).locator("pre")).toHaveText("Words");
+
+  for (const title of [
+    "Comments and annotations",
+    "Object-level XMP metadata",
+  ]) {
+    await fact(page, title).locator("summary").first().click();
+  }
+
+  await fact(page, "Object-level XMP metadata")
+    .getByText("Show its metadata")
+    .click();
+
+  for (const button of await tool(page)
+    .getByRole("button", { name: "Show all" })
+    .all()) {
+    await button.click();
+  }
+
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,

@@ -23,8 +23,15 @@ import {
 } from "./pageTextState";
 import type { InspectedDocument } from "./useInspection";
 
+/** A page that the user wants to see, and the button that asked for it. */
+export type PageRequest = Readonly<{
+  button: HTMLElement;
+  pageNumber: number;
+}>;
+
 export type PageTextViewerProps = Readonly<{
   document: InspectedDocument;
+  request?: PageRequest;
   thumbnails: ThumbnailStore | undefined;
 }>;
 
@@ -39,6 +46,7 @@ const summaryOrder: readonly PageTextState[] = [
 /** The pages, and beside them the text that was read from the one that is chosen. */
 export function PageTextViewer({
   document: { inspection, pageTexts, text },
+  request,
   thumbnails,
 }: PageTextViewerProps) {
   const { pages } = inspection;
@@ -48,6 +56,17 @@ export function PageTextViewer({
   /** Each new number moves the focus to the chosen page. */
   const [focusRequest, setFocusRequest] = useState(0);
   const [search, setSearch] = useState("");
+  const [handledRequest, setHandledRequest] = useState<PageRequest>();
+
+  if (request !== handledRequest) {
+    setHandledRequest(request);
+
+    if (request !== undefined) {
+      setActiveIndex(clamp(request.pageNumber, 1, pages.length) - 1);
+      setFocusRequest(focusRequest + 1);
+    }
+  }
+
   const pageNumbers = useMemo(
     () => pages.map(({ pageNumber }) => pageNumber),
     [pages],
@@ -245,6 +264,15 @@ export function PageTextViewer({
             <span>{describePageSize(activePage)}</span>
           </h4>
           <p className="page-text__note">{pageTextNotes[activeState]}</p>
+          {request?.pageNumber !== activePage.pageNumber ? null : (
+            <button
+              className="text-button page-text__back"
+              onClick={() => request.button.focus()}
+              type="button"
+            >
+              Back to the list
+            </button>
+          )}
           {activeText === "" ? null : (
             <pre className="page-text__content" dir="auto" tabIndex={0}>
               {activeText}

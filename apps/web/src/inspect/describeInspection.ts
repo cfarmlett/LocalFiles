@@ -1,10 +1,13 @@
 import type {
   Finding,
   PdfActionItem,
+  PdfAnnotation,
   PdfChangeLimit,
   PdfFieldType,
   PdfInspection,
+  PdfObjectType,
   PdfPageFacts,
+  PdfXmp,
 } from "@localfiles/pdf/inspect";
 
 import { formatCount, formatSize } from "../fileWorkspace";
@@ -20,21 +23,43 @@ export type FactStatus = "found" | "none" | "unknown" | "fact";
 
 export type Detail = Readonly<{ label: string; value?: string }>;
 
+/** One of many things in the document, which can be looked up on its page. */
+export type Entry = Readonly<{
+  label: string;
+  /** Where it is. */
+  pageNumber?: number;
+  /** Where it leads, if it is a link to another page. */
+  targetPage?: number;
+  /** Words from the document, however long. */
+  text?: string;
+  note?: string;
+  /** More about it, which is only worked out when the user asks for it. */
+  getDetails?: () => readonly Detail[];
+}>;
+
+export type EntryGroup = Readonly<{
+  title?: string;
+  entries: readonly Entry[];
+}>;
+
 export type Fact = Readonly<{
   title: string;
   status: FactStatus;
   summary: string;
   details?: readonly Detail[];
+  entryGroups?: readonly EntryGroup[];
   /** What the user has to know to judge it. */
   note?: string;
 }>;
 
 export type FactGroup = Readonly<{ title: string; facts: readonly Fact[] }>;
 
+export type ReadXmp = (text: string) => XmpProperties;
+
 /** Puts what was found into words. It never turns "not found" into "not there". */
 export function describeInspection(
   inspection: PdfInspection,
-  xmpProperties: XmpProperties,
+  readXmp: ReadXmp,
 ): readonly FactGroup[] {
   return [
     {
@@ -54,7 +79,8 @@ export function describeInspection(
     {
       facts: [
         describeProperties(inspection),
-        describeXmp(inspection, xmpProperties),
+        describeDocumentXmp(inspection, readXmp),
+        describeObjectXmp(inspection, readXmp),
       ],
       title: "Properties",
     },
@@ -268,40 +294,195 @@ function describeFields({ fields, hasXfaForm }: PdfInspection): Fact {
     : fact;
 }
 
-const annotationLabels: Readonly<Record<string, [string, string?]>> = {
-  Caret: ["insertion mark"],
-  Circle: ["circle"],
-  FileAttachment: ["attached file"],
-  FreeText: ["text box", "text boxes"],
-  Highlight: ["highlight"],
-  Ink: ["drawing"],
-  Line: ["line"],
-  Link: ["link"],
-  PolyLine: ["line with corners", "lines with corners"],
-  Polygon: ["polygon"],
-  Redact: [
-    "mark for redaction, not carried out",
-    "marks for redaction, not carried out",
-  ],
-  Square: ["rectangle"],
-  Squiggly: ["wavy underline"],
-  Stamp: ["stamp"],
-  StrikeOut: ["strikethrough"],
-  Text: ["note"],
-  Underline: ["underline"],
+/** What a person adds while reading, be it with words of their own or not. */
+const markupLabels: Readonly<Record<string, string>> = {
+  Caret: "Insertion mark",
+  Circle: "Circle",
+  Highlight: "Highlight",
+  Ink: "Drawing",
+  Line: "Line",
+  PolyLine: "Line with corners",
+  Polygon: "Polygon",
+  Redact: "Mark for redaction, not carried out",
+  Square: "Rectangle",
+  Squiggly: "Wavy underline",
+  Stamp: "Stamp",
+  StrikeOut: "Strikethrough",
+  Underline: "Underline",
+};
+const otherLabels: Readonly<Record<string, string>> = {
+  "3D": "3D object",
+  FileAttachment: "Attached file",
+  Movie: "Video",
+  PrinterMark: "Mark for printing",
+  RichMedia: "Embedded media",
+  Screen: "Area for media",
+  Sound: "Sound",
+  Watermark: "Watermark",
 };
 
+type AnnotationKind =
+  | "comment"
+  | "markup"
+  | "web-link"
+  | "page-link"
+  | "other-link"
+  | "other";
+
+/** In the order in which they are shown: what people wrote comes first. */
+const annotationKinds: readonly Readonly<{
+  kind: AnnotationKind;
+  title: string;
+  /** For the summary, such as "2 notes and comments". */
+  names: readonly [string, string];
+}>[] = [
+  {
+    kind: "comment",
+    names: ["note or comment", "notes and comments"],
+    title: "Notes and comments",
+  },
+  {
+    kind: "markup",
+    names: ["highlight or other mark", "highlights and other marks"],
+    title: "Highlights and other marks",
+  },
+  {
+    kind: "web-link",
+    names: ["link to a web address", "links to web addresses"],
+    title: "Links to web addresses",
+  },
+  {
+    kind: "page-link",
+    names: ["link within this PDF", "links within this PDF"],
+    title: "Links within this PDF",
+  },
+  {
+    kind: "other-link",
+    names: ["other link", "other links"],
+    title: "Other links",
+  },
+  { kind: "other", names: ["other item", "other items"], title: "Other items" },
+];
+
+function getAnnotationKind({ target, type }: PdfAnnotation): AnnotationKind {
+  if (type === "Link") {
+    return target?.kind === "web"
+      ? "web-link"
+      : target?.kind === "page"
+        ? "page-link"
+        : "other-link";
+  }
+
+  return type === "Text" || type === "FreeText"
+    ? "comment"
+    : Object.hasOwn(markupLabels, type)
+      ? "markup"
+      : "other";
+}
+
+function describeAnnotation(annotation: PdfAnnotation): Entry {
+  const { author, isHidden, name, pageNumber, text, type } = annotation;
+  const hidden = isHidden ? "Hidden on the page" : undefined;
+
+  if (type === "Link") {
+    return {
+      ...describeLink(annotation),
+      // Written for people who cannot see the page.
+      note: join(text && `Described as “${text}”`, hidden),
+      pageNumber,
+    };
+  }
+
+  const isComment = getAnnotationKind(annotation) === "comment";
+
+  return {
+    label: annotation.isReply
+      ? "Reply"
+      : type === "Text"
+        ? "Note"
+        : type === "FreeText"
+          ? "Text box"
+          : Object.hasOwn(markupLabels, type)
+            ? markupLabels[type]
+            : Object.hasOwn(otherLabels, type)
+              ? otherLabels[type]
+              : `Item of the type “${type}”`,
+    note: join(
+      name && (type === "Stamp" ? `Stamp “${name}”` : `File “${name}”`),
+      text === undefined && isComment ? "No text" : undefined,
+      author && `Author stated as ${author}`,
+      hidden,
+    ),
+    pageNumber,
+    text,
+  };
+}
+
+function describeLink({
+  target,
+}: PdfAnnotation): Pick<Entry, "label" | "targetPage" | "text"> {
+  switch (target?.kind) {
+    case "page":
+      return { label: "Link to", targetPage: target.pageNumber };
+    case "web":
+      return {
+        label:
+          target.address === undefined
+            ? "Link to a web address that cannot be read"
+            : "Web link",
+        text: target.address,
+      };
+    case "file":
+      return { label: "Link to another file", text: target.name };
+    case "action":
+      return {
+        label:
+          target.type === "JavaScript"
+            ? "Link that runs a script"
+            : `Link with an action: ${(actionLabels[target.type] ?? target.type).toLowerCase()}`,
+      };
+    default:
+      return { label: "Link whose destination could not be determined" };
+  }
+}
+
 function describeAnnotations({ annotations }: PdfInspection): Fact {
-  return describeFinding("Comments and annotations", annotations, {
-    describe: ({ count, hiddenCount, pageNumbers, type }) => ({
-      label: formatCount(count, ...(annotationLabels[type] ?? [`"${type}"`])),
-      value: join(
-        describePageNumbers(pageNumbers),
-        hiddenCount > 0 ? `${hiddenCount} hidden` : undefined,
-      ),
-    }),
-    found: formatCount(annotations.count, "item"),
+  const { count, isComplete, items } = annotations;
+  const title = "Comments and annotations";
+
+  if (count === 0) {
+    return describeFinding(title, annotations, {
+      describe: () => ({ label: "" }),
+      found: "",
+    });
+  }
+
+  const groups = annotationKinds.flatMap(({ kind, names, title }) => {
+    const entries = items
+      .filter((annotation) => getAnnotationKind(annotation) === kind)
+      .map(describeAnnotation);
+
+    return entries.length === 0 ? [] : [{ entries, names, title }];
   });
+  const total = formatCount(count, "item");
+  const parts = groups.map(({ entries, names }) =>
+    formatCount(entries.length, ...names),
+  );
+
+  return {
+    entryGroups: [
+      ...groups,
+      ...(items.length < count
+        ? [{ entries: [], title: `And ${count - items.length} more` }]
+        : []),
+    ],
+    note: "Annotations are everything that is laid over a page, such as links, notes, and highlights. Only some of them have words that a person wrote.",
+    status: "found",
+    summary: `${isComplete ? total : `At least ${total}`}${
+      items.length < count ? ". Among the first" : ""
+    }: ${parts.join(", ")}`,
+    title,
+  };
 }
 
 const limits: Readonly<Record<PdfChangeLimit, string>> = {
@@ -418,45 +599,133 @@ function describeProperties({ info, otherProperties }: PdfInspection): Fact {
       };
 }
 
-function describeXmp(
-  { otherXmpCount, xmp }: PdfInspection,
-  properties: XmpProperties,
-): Fact {
-  const title = "XMP metadata";
-  const note =
-    otherXmpCount === 0
-      ? undefined
-      : `${formatCount(otherXmpCount, "other part")} of the PDF, such as a picture, ${
-          otherXmpCount === 1 ? "has" : "have"
-        } XMP metadata of ${otherXmpCount === 1 ? "its" : "their"} own, which is not listed.`;
-
-  if (xmp.status === "none") {
-    return note === undefined
-      ? { status: "none", summary: "None found", title }
-      : { note, status: "found", summary: "None for the whole PDF", title };
+/** The properties in XMP metadata, or why they cannot be shown. */
+function describeXmpProperties(
+  xmp: PdfXmp,
+  readXmp: ReadXmp,
+): Readonly<{ details?: readonly Detail[]; problem?: string }> {
+  if (xmp.status === "unreadable") {
+    return { problem: "There is some, but it could not be read" };
   }
 
-  if (xmp.status === "unreadable" || properties === undefined) {
+  // What is cut off in the middle cannot be taken apart.
+  const properties = xmp.isShortened ? undefined : readXmp(xmp.text);
+
+  if (properties === undefined) {
     return {
-      details:
-        xmp.status === "found"
-          ? [{ label: "Beginning", value: xmp.text.slice(0, 500) }]
-          : undefined,
-      note,
-      status: "unknown",
-      summary: "The PDF has some, but it could not be read",
-      title,
+      details: [
+        {
+          label: "Beginning, as it is written",
+          value: `${xmp.text.slice(0, 2000)}…`,
+        },
+      ],
+      problem: xmp.isShortened
+        ? "There is some, but it is too long to be listed"
+        : "There is some, but it is not written as it should be",
     };
   }
 
   return {
     details: properties.map(({ name, value }) => ({
       label: name,
-      value: value ?? "Empty, or not text",
+      value: value ?? "Empty",
     })),
-    note,
+  };
+}
+
+function describeDocumentXmp({ xmp }: PdfInspection, readXmp: ReadXmp): Fact {
+  const fact = {
+    note: "XMP is additional descriptive information stored within a PDF, such as its title, its author, and the programs that made it.",
+    title: "Document-level XMP metadata",
+  };
+
+  if (xmp.status === "none") {
+    return { ...fact, status: "none", summary: "None found" };
+  }
+
+  const { details = [], problem } = describeXmpProperties(xmp, readXmp);
+
+  return problem === undefined
+    ? {
+        ...fact,
+        details,
+        status: "found",
+        summary: formatCount(details.length, "property", "properties"),
+      }
+    : { ...fact, details, status: "unknown", summary: problem };
+}
+
+const objectLabels: Readonly<Record<PdfObjectType, string>> = {
+  "color-profile": "Color profile",
+  content: "Part of the page content",
+  drawing: "Drawing",
+  file: "Attached file",
+  font: "Font",
+  page: "The page itself",
+  picture: "Picture",
+  unknown: "Object of an unknown kind",
+};
+
+function describeObjectXmp(
+  { objectXmp }: PdfInspection,
+  readXmp: ReadXmp,
+): Fact {
+  const title = "Object-level XMP metadata";
+  const { count, isComplete, items } = objectXmp;
+
+  if (count === 0) {
+    return describeFinding(title, objectXmp, {
+      describe: () => ({ label: "" }),
+      found: "",
+    });
+  }
+
+  const unreadable = items.filter(
+    ({ xmp }) => xmp.status === "unreadable",
+  ).length;
+
+  return {
+    entryGroups: [
+      {
+        entries: items.map(({ isUnused, objectType, pageNumbers, xmp }) => ({
+          getDetails:
+            xmp.status === "unreadable"
+              ? undefined
+              : () => {
+                  const { details = [], problem } = describeXmpProperties(
+                    xmp,
+                    readXmp,
+                  );
+
+                  return problem === undefined
+                    ? details
+                    : [{ label: problem }, ...details];
+                },
+          label: objectLabels[objectType],
+          note: join(
+            pageNumbers.length > 1
+              ? `On ${describePageNumbers(pageNumbers).toLowerCase()}`
+              : undefined,
+            pageNumbers.length === 0 && !isUnused
+              ? "Its page could not be determined"
+              : undefined,
+            isUnused ? "Left over, no longer used" : undefined,
+            xmp.status === "unreadable"
+              ? "Its metadata could not be read"
+              : undefined,
+          ),
+          pageNumber: pageNumbers[0],
+        })),
+      },
+      ...(items.length < count
+        ? [{ entries: [], title: `And ${count - items.length} more` }]
+        : []),
+    ],
+    note: "Single parts of a PDF, such as a picture, can bring along information of their own, for example about the program or the camera that they come from.",
     status: "found",
-    summary: formatCount(properties.length, "property", "properties"),
+    summary: `Found in ${isComplete ? "" : "at least "}${formatCount(count, "object")}${
+      unreadable === 0 ? "" : `, ${unreadable} of them not readable`
+    }`,
     title,
   };
 }

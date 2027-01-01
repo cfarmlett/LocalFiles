@@ -5,13 +5,11 @@ import type { PdfInspection } from "@localfiles/pdf/inspect";
 import type { PdfPageText } from "@localfiles/pdf/text";
 
 import { inspectDocument, readDocumentText } from "./inspectDocument";
-import { readXmpProperties, type XmpProperties } from "./xmp";
 
 /** All that is known about one file. It always names the file it is about. */
 export type InspectedDocument = Readonly<{
   file: File;
   inspection: PdfInspection;
-  xmpProperties: XmpProperties;
   /** From the first page on, as far as they have been read. */
   pageTexts: readonly PdfPageText[];
   text: "reading" | "ready" | "failed";
@@ -71,18 +69,8 @@ async function inspect(
   let reportedAt = performance.now();
   const reportText = (text: InspectedDocument["text"]) => {
     signal.throwIfAborted();
-    report({
-      file,
-      inspection,
-      pageTexts: [...pageTexts],
-      text,
-      xmpProperties,
-    });
+    report({ file, inspection, pageTexts: [...pageTexts], text });
   };
-  const xmpProperties =
-    inspection.xmp.status === "found"
-      ? readXmpProperties(inspection.xmp.text)
-      : undefined;
 
   reportText("reading");
 
