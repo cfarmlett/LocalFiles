@@ -20,6 +20,8 @@ Maintenance, with clearer lists in Inspect PDF. No tool creates other files than
   to say, such as a description. The same address on several pages stays several entries.
 - **More findings lead to their pages:** attached files, scripts, other actions, form fields, and
   signatures, wherever the page is certain. If it is not, none is given.
+- **Inspect PDF tells former addresses of links apart.** Some PDFs keep the address that a link had
+  before it was changed. It is labeled as such, and not counted as a link.
 - **The site tells browsers to refuse what LocalFiles does not need**, such as requests by its code
   to any address, and being shown inside another site.
 - **Stricter tests.** Every tool is tested as it is built for the site, for unexpected requests

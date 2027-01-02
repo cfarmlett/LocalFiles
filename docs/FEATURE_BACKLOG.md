@@ -128,7 +128,8 @@ it does now. Ask PDF is an experiment that is not part of LocalFiles; see the
 
 ### UX-015: Web Links and Page References in Inspect PDF
 
-**Status:** Implemented for 1.8.1. Awaiting independent implementation review.
+**Status:** Implemented for 1.8.1, and [corrected after the independent
+review](RELEASE_HISTORY.md#independent-review-for-181). Awaiting the closure review.
 
 **Priority:** Medium
 
@@ -139,9 +140,22 @@ it does now. Ask PDF is an experiment that is not part of LocalFiles; see the
   address, such as a description, an author, or a second action.
 - Attached files, scripts, other actions, form fields, and signatures now lead to their pages too,
   wherever these can be determined.
+- The address that a link had before it was changed is labeled as a former one, and not counted as
+  a link. Only what the outline of the document has is called a bookmark.
 
 The [PDF inspection investigation](investigations/pdf-inspection.md#page-references) says what has
 no page reference, and why.
+
+### UX-016: Form Fields Recognized by Their Entries Alone
+
+**Status:** Candidate. Found while correcting UX-015 for 1.8.1.
+
+**Priority:** Low
+
+If a part of a PDF is on no page, and has a name and events like those of a form field (`/T` and
+`/AA`), Inspect PDF says that a web link in its events is in a form field. It does not check
+whether the form of the document has that field. The address itself is right, and the count of form
+fields is not affected. Use the list of fields of the document instead, as for bookmarks.
 
 ### FN-001: Consistent Output Filenames
 
@@ -199,18 +213,20 @@ read documents in a worker that can be ended. Do not promise secure erasure.
 
 ### PRIV-002: Stricter Automated Privacy Checks
 
-**Status:** Implemented for 1.8.1. Awaiting independent implementation review.
+**Status:** Implemented for 1.8.1, and [corrected after the independent
+review](RELEASE_HISTORY.md#independent-review-for-181). Awaiting the closure review.
 
 **Priority:** Medium
 
 [Tests of the production build](../tests/production/README.md) use all five tools, in
 Chromium, Firefox, and WebKit. They compare every request with an exact list, those of workers
-included, and look for anything that was stored. 22 deliberate violations show that the tests
-notice them, where the browser has the feature in question.
+included, every address of the page, and anything that was stored, also if that only happens when the
+page is left. 31 deliberate violations show that the tests notice them, where the browser has the
+feature in question.
 
 ### SEC-001: Content Security Policy
 
-**Status:** Implemented for 1.8.1. Awaiting independent implementation review, and then
+**Status:** Implemented for 1.8.1. The independent review requested no correction. Awaiting
 [checks on a Cloudflare preview and in Safari](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site).
 
 **Priority:** Medium

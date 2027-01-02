@@ -15,7 +15,8 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## Prepared for 1.8.1
 
-Implemented, but not reviewed, previewed, or released. The version is still `1.8.0`.
+Implemented and corrected after an independent review, but not previewed or released. The closure
+review is still to come. The version is still `1.8.0`.
 
 - [UX-015](FEATURE_BACKLOG.md#ux-015-web-links-and-page-references-in-inspect-pdf): web links and page
   references in Inspect PDF.
@@ -25,8 +26,33 @@ Implemented, but not reviewed, previewed, or released. The version is still `1.8
 - [SEC-001](FEATURE_BACKLOG.md#sec-001-content-security-policy): a
   [content security policy](security/content-security-policy.md).
 
+### Independent review for 1.8.1
+
+The review of `79efa08a0382d94cbfa653875fc52f7d109d95e4` was a conditional pass. The corrections follow.
+The new tests for leaving, for the path, and for both findings in Inspect PDF fail on that commit:
+
+- **Written on leaving.** The privacy tests read storage only before the page was left. A build that
+  wrote the filename to local storage on `pagehide` passed. Now everything that outlives the page is
+  read again after leaving it, and after going back to it.
+- **Path of the address.** They compared only what follows the path, and took any lowercase word for a
+  section. A build that put the filename in the path passed. Now each address that the page has
+  had, even for a moment, must be one of a fixed list.
+- **Service worker.** The control registered a text file, which browsers refuse, so it only showed
+  that the request is noticed. Now a valid worker is registered in all three browsers. The test looks
+  it up by itself, and both the request and the registration have to be reported.
+- **Former address of a link.** Inspect PDF took the address that a link had before it was changed
+  (`/PA`) for a second action of the link. It is now labeled as former and counted apart, also if it
+  is a script or another action. It is no longer a reason to say that a link starts more than one
+  action.
+- **Bookmarks.** Anything with a title and a parent was called a bookmark. Now only what the outline
+  of the document leads to is one. Other web links stay in the list, and say that their
+  place could not be determined. This includes bookmarks behind a damaged part of the outline.
+
+Found on the way and not changed: [UX-016](FEATURE_BACKLOG.md#ux-016-form-fields-recognized-by-their-entries-alone).
+
 ### Required before the release
 
+- The closure review of these corrections.
 - All [checks of the policy on the Cloudflare preview](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site),
   and again on the live site. Only Cloudflare Pages applies the file with the policy.
 - Open PDF in Safari on an Apple device.
