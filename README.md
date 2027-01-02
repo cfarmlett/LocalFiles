@@ -15,7 +15,7 @@ limits.
 ## Project Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-`main`. This checkout declares version `1.8.0`.
+`main`. This checkout declares version `1.8.1`.
 
 ## Implemented Features
 

@@ -6,37 +6,38 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. This release is version `1.8.0`.
+the latest `main`. Version `1.8.1` is in preparation.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
 as historical tag metadata rather than treated as a separate release. The root
 `package.json` remains authoritative.
 
-## Prepared for 1.8.1
+## 1.8.1
 
-Implemented and corrected after an independent review, but not previewed or released. The closure
-review is still to come. The version is still `1.8.0`.
+Awaiting owner preview acceptance. The release date remains open.
+
+Maintenance. No tool creates other files than before.
 
 - [UX-015](FEATURE_BACKLOG.md#ux-015-web-links-and-page-references-in-inspect-pdf): web links and page
   references in Inspect PDF.
 - [PRIV-002](FEATURE_BACKLOG.md#priv-002-stricter-automated-privacy-checks) and the character maps:
   [tests of the production build](../tests/production/README.md). They run within the required
-  check `Playwright E2E`. They have not run on GitHub or on Linux yet.
+  check `Playwright E2E`.
 - [SEC-001](FEATURE_BACKLOG.md#sec-001-content-security-policy): a
   [content security policy](security/content-security-policy.md).
 
-### Independent review for 1.8.1
+### Independent reviews for 1.8.1
 
 The review of `79efa08a0382d94cbfa653875fc52f7d109d95e4` was a conditional pass. The corrections follow.
 The new tests for leaving, for the path, and for both findings in Inspect PDF fail on that commit:
 
 - **Written on leaving.** The privacy tests read storage only before the page was left. A build that
-  wrote the filename to local storage on `pagehide` passed. Now everything that outlives the page is
-  read again after leaving it, and after going back to it.
+  wrote the filename to local storage on `pagehide` passed. Now storage is sampled again after
+  leaving the page, and after going back to it.
 - **Path of the address.** They compared only what follows the path, and took any lowercase word for a
-  section. A build that put the filename in the path passed. Now each address that the page has
-  had, even for a moment, must be one of a fixed list.
+  section. A build that put the filename in the path passed. Now each address that the browser
+  reports for the main frame must be one of a fixed list.
 - **Service worker.** The control registered a text file, which browsers refuse, so it only showed
   that the request is noticed. Now a valid worker is registered in all three browsers. The test looks
   it up by itself, and both the request and the registration have to be reported.
@@ -48,15 +49,20 @@ The new tests for leaving, for the path, and for both findings in Inspect PDF fa
   of the document leads to is one. Other web links stay in the list, and say that their
   place could not be determined. This includes bookmarks behind a damaged part of the outline.
 
-Found on the way and not changed: [UX-016](FEATURE_BACKLOG.md#ux-016-form-fields-recognized-by-their-entries-alone).
+The closure review passed at `a1f788ca6d0779fc08c61e1040fc2341fc1c62b7`. Its one finding, which did
+not block the release, was that the privacy tests were described as more complete than they are.
+The [description](../tests/production/README.md) now says what they sample and what they can miss.
+The tests themselves are unchanged.
+
+Found on the way and deferred: [UX-016](FEATURE_BACKLOG.md#ux-016-form-fields-recognized-by-their-entries-alone).
 
 ### Required before the release
 
-- The closure review of these corrections.
 - All [checks of the policy on the Cloudflare preview](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site),
   and again on the live site. Only Cloudflare Pages applies the file with the policy.
 - Open PDF in Safari on an Apple device.
-- A first run of the new tests on GitHub.
+- A passing first run of the new tests on GitHub, which is also their first on Linux.
+- Owner acceptance of the preview.
 
 ### WebKit tests that never end
 

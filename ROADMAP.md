@@ -8,6 +8,12 @@ Ideas become commitments only when they are moved into a defined release.
 User-visible candidates live in [the feature backlog](docs/FEATURE_BACKLOG.md),
 and unresolved technical questions live in `docs/investigations`.
 
+## Now: Release Version 1.8.1
+
+Maintenance: clearer web links and page references in Inspect PDF, a content security policy, and
+tests of the production build. It passed its independent closure review. Verify the branch preview,
+check Open PDF in Safari, and obtain owner acceptance before dating the release.
+
 ## Current: Learn From V1.8
 
 Version `1.8.0` adds Inspect PDF, a read-only tool. Signature verification, OCR, and AI

@@ -13,6 +13,10 @@ retained as historical metadata, not treated as a separate release. Version
 
 ## Unreleased
 
+No changes yet.
+
+## 1.8.1
+
 Maintenance, with clearer lists in Inspect PDF. No tool creates other files than before.
 
 - **Inspect PDF lists web links once.** Links to web addresses has all of them, with a reference
@@ -24,8 +28,8 @@ Maintenance, with clearer lists in Inspect PDF. No tool creates other files than
   before it was changed. It is labeled as such, and not counted as a link.
 - **The site tells browsers to refuse what LocalFiles does not need**, such as requests by its code
   to any address, and being shown inside another site.
-- **Stricter tests.** Every tool is tested as it is built for the site, for unexpected requests
-  and storage, and for Japanese, Chinese, and Korean text.
+- **Stricter tests.** Every tool is tested as it is built for the site, for unexpected requests,
+  addresses, and stored data at several points, and for Japanese, Chinese, and Korean text.
 
 ## 1.8.0 - 2027-01-01
 

@@ -11,19 +11,24 @@ The browser tests in `tests/e2e` use the development server. They would not noti
 lacks something, sends something else, or does not work under the policy of the site.
 
 [`server.ts`](server.ts) serves the build with the headers in its `_headers` file, and is also the
-proxy of the browser. So it sees every request by pages, workers, and the browser on behalf
-of the page, to any address. Nothing leaves the computer.
+proxy of the browser. So it sees the requests that pages, workers, and the browser on behalf of the
+page send through it, to any address, until shortly after the page is left. Nothing leaves the
+computer.
 
 - **`privacy.spec.ts`** uses every tool, including overridden refusals, with a PDF whose words,
   name, properties, and links all contain the same marker. Afterwards, only an exact list of files
   may have been requested, each once, with `GET`, and without anything of the PDF. Nothing may be
   in cookies, storage, caches, or databases, and no service worker may be registered. Every tool
   also has to work without a network once it is loaded.
-  - All that outlives the page is read while it is open, again after it was left, and once more
-    after going back to it. So what is only written on leaving is found too.
-  - Every address that the page has had is compared with a list, including its path: the start page,
-    alone or with the name of a section. If the application gets a new section, add it to
-    `sections` in [`privacy.ts`](privacy.ts).
+  - **Storage is sampled**, not watched: while the page is open, after it was left, and after going
+    back to it. What is written on leaving and stays is found.
+  - **The addresses of the main frame** that the browser reports are compared with a list, including
+    their path: the start page, alone or with the name of a section. If the application gets a new
+    section, add it to `sections` in [`privacy.ts`](privacy.ts).
+  - **What can be missed:** something that is stored and removed again between two samples, and
+    anything after the last one. Also some attempts while the page is left, if they are blocked:
+    peer connections, and violations of the policy, which only the page itself notes. A request
+    that reaches the proxy in that time is found.
 - **`security-policy.spec.ts`** checks the
   [content security policy](../../docs/security/content-security-policy.md).
 - **`character-maps.spec.ts`** reads Japanese, Chinese, and Korean text that needs the character

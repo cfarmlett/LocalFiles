@@ -147,8 +147,9 @@ Any server-side feature should be opt-in, clearly labeled before upload, technic
 - Keep dependencies small, reviewable, and documented.
 - Avoid storing documents in browser storage unless the user explicitly asks for persistence.
 - Add tests for privacy-sensitive assumptions, such as no upload path in local workflows.
-  [`tests/production`](../../tests/production/README.md) uses every tool of the built application
-  and permits only an exact list of requests, and no storage. Show that each such test notices a
+  [`tests/production`](../../tests/production/README.md) uses every tool of the built application,
+  permits only an exact list of requests, and samples the storage at several points, where it has to
+  be empty. Show that each such test notices a
   violation.
 - Let browsers refuse what the application does not need, with the
   [content security policy](content-security-policy.md). Never loosen it in advance for a
