@@ -128,8 +128,8 @@ it does now. Ask PDF is an experiment that is not part of LocalFiles; see the
 
 ### UX-015: Web Links and Page References in Inspect PDF
 
-**Status:** Implemented for 1.8.1, and [corrected after the independent
-review](RELEASE_HISTORY.md#independent-review-for-181). Awaiting the closure review.
+**Status:** Complete in 1.8.1. [The independent closure review
+passed](RELEASE_HISTORY.md#independent-reviews-for-181).
 
 **Priority:** Medium
 
@@ -148,7 +148,7 @@ no page reference, and why.
 
 ### UX-016: Form Fields Recognized by Their Entries Alone
 
-**Status:** Candidate. Found while correcting UX-015 for 1.8.1.
+**Status:** Deferred. Found while correcting UX-015 for 1.8.1.
 
 **Priority:** Low
 
@@ -213,20 +213,25 @@ read documents in a worker that can be ended. Do not promise secure erasure.
 
 ### PRIV-002: Stricter Automated Privacy Checks
 
-**Status:** Implemented for 1.8.1, and [corrected after the independent
-review](RELEASE_HISTORY.md#independent-review-for-181). Awaiting the closure review.
+**Status:** Complete in 1.8.1. [The independent closure review
+passed](RELEASE_HISTORY.md#independent-reviews-for-181).
 
 **Priority:** Medium
 
 [Tests of the production build](../tests/production/README.md) use all five tools, in
-Chromium, Firefox, and WebKit. They compare every request with an exact list, those of workers
-included, every address of the page, and anything that was stored, also if that only happens when the
-page is left. 31 deliberate violations show that the tests notice them, where the browser has the
-feature in question.
+Chromium, Firefox, and WebKit. Until shortly after the page is left, they compare the requests that
+pass their proxy, those of workers included, and the addresses that the browser reports for the
+main frame with exact lists. They sample the storage of the browser while the page is open, after
+it was left, and after going back to it. 31 deliberate violations show that the tests notice them,
+where the browser has the feature in question.
+
+This is not continuous monitoring. Something stored and removed between two samples can be missed,
+and so can some blocked attempts while the page is left. See [what can be
+missed](../tests/production/README.md).
 
 ### SEC-001: Content Security Policy
 
-**Status:** Implemented for 1.8.1. The independent review requested no correction. Awaiting
+**Status:** Complete in 1.8.1, subject to the
 [checks on a Cloudflare preview and in Safari](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site).
 
 **Priority:** Medium
