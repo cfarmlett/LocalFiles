@@ -100,6 +100,7 @@ export function hasReadableActions(
     const isActing = actingAnnotations.has(
       context.lookup(dict.get(name("Subtype"))),
     );
+    // What only looks like one counts too. It can belong to a damaged part of the outline.
     const isBookmark = dict.has(name("Title")) && dict.has(name("Parent"));
     const isField =
       dict.has(name("FT")) ||

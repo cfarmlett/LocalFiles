@@ -200,17 +200,44 @@ function describeFiles({ files }: PdfInspection): Fact {
   });
 }
 
-const triggers: Readonly<Record<PdfActionTrigger, string>> = {
-  click: "when something is clicked",
-  event: "on its own, such as when a page is shown or a field is left",
-  open: "when the PDF is opened",
-};
+const triggers: Readonly<Record<Exclude<PdfActionTrigger, "former">, string>> =
+  {
+    click: "when something is clicked",
+    event: "on its own, such as when a page is shown or a field is left",
+    open: "when the PDF is opened",
+  };
+
+const formerNote =
+  "From before the link was changed. The link no longer uses it";
+
+/** Such as "3 links, and 1 former address". What is former is never counted as in use. */
+function countUses(
+  { count, formerCount }: Readonly<{ count: number; formerCount: number }>,
+  current: string,
+  former: string,
+): string {
+  const formerText = formatCount(
+    formerCount,
+    `former ${former}`,
+    `former ${former}${former.endsWith("s") ? "es" : "s"}`,
+  );
+
+  return formerCount === 0
+    ? formatCount(count, current)
+    : formerCount === count
+      ? formerText
+      : `${formatCount(count - formerCount, current)}, and ${formerText}`;
+}
 
 function describeScripts({ hasXfaForm, scripts }: PdfInspection): Fact {
   const fact = describeFinding("Scripts", scripts, {
     describe: (script) => ({
-      label: `Runs ${triggers[script.trigger]}`,
+      label:
+        script.trigger === "former"
+          ? "Former script of a link"
+          : `Runs ${triggers[script.trigger]}`,
       note: join(
+        script.trigger === "former" ? formerNote : undefined,
         script.isDetailUnreadable ? "It could not be read" : undefined,
         allPages(script.pageNumbers),
         unused(script),
@@ -218,7 +245,7 @@ function describeScripts({ hasXfaForm, scripts }: PdfInspection): Fact {
       pageNumber: script.pageNumbers[0],
       text: script.detail,
     }),
-    found: formatCount(scripts.count, "script"),
+    found: countUses(scripts, "script", "script"),
     note: "LocalFiles does not run them. Other PDF viewers may.",
   });
 
@@ -249,8 +276,12 @@ const actionLabels: Readonly<Record<string, string>> = {
 function describeActions({ actions }: PdfInspection): Fact {
   return describeFinding("Other actions", actions, {
     describe: (action) => ({
-      label: `${actionLabels[action.type] ?? action.type}, ${triggers[action.trigger]}`,
+      label:
+        action.trigger === "former"
+          ? `Former action of a link: ${(actionLabels[action.type] ?? action.type).toLowerCase()}`
+          : `${actionLabels[action.type] ?? action.type}, ${triggers[action.trigger]}`,
       note: join(
+        action.trigger === "former" ? formerNote : undefined,
         action.isDetailUnreadable ? "Its details could not be read" : undefined,
         allPages(action.pageNumbers),
         unused(action),
@@ -258,7 +289,7 @@ function describeActions({ actions }: PdfInspection): Fact {
       pageNumber: action.pageNumbers[0],
       text: action.detail,
     }),
-    found: formatCount(actions.count, "action"),
+    found: countUses(actions, "action", "action"),
     note: "LocalFiles does not carry them out. Other PDF viewers may.",
   });
 }
@@ -287,12 +318,17 @@ const webAddressTitle = "Links to web addresses";
 function describeWebAddresses({ webAddresses }: PdfInspection): Fact {
   return describeFinding(webAddressTitle, webAddresses, {
     describe: (link) => ({
-      label: describePlace(link),
+      label:
+        link.trigger === "former"
+          ? "Former address of a link"
+          : describePlace(link),
       note: join(
         link.address === undefined ? "Its address cannot be read" : undefined,
         link.trigger === "click"
           ? undefined
-          : `Opened ${triggers[link.trigger]}`,
+          : link.trigger === "former"
+            ? formerNote
+            : `Opened ${triggers[link.trigger]}`,
         link.place === undefined && !link.isUnused
           ? "Its place in the PDF could not be determined"
           : undefined,
@@ -301,7 +337,7 @@ function describeWebAddresses({ webAddresses }: PdfInspection): Fact {
       pageNumber: link.pageNumber,
       text: link.address,
     }),
-    found: formatCount(webAddresses.count, "link"),
+    found: countUses(webAddresses, "link", "address"),
   });
 }
 
