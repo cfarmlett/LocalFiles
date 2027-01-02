@@ -13,6 +13,7 @@ type Annotation = PdfInspection["annotations"]["items"][number];
 
 const nothing: Finding<never> = { count: 0, isComplete: true, items: [] };
 const uncertain: Finding<never> = { count: 0, isComplete: false, items: [] };
+const noActions = { ...nothing, formerCount: 0 };
 const page = (pageNumber: number) =>
   ({
     content: "readable",
@@ -23,7 +24,7 @@ const page = (pageNumber: number) =>
     size: { height: 842, width: 595 },
   }) as const;
 const plain: PdfInspection = {
-  actions: nothing,
+  actions: noActions,
   annotations: { ...nothing, webLinkCount: 0 },
   earlierVersionCount: 0,
   fields: nothing,
@@ -36,10 +37,10 @@ const plain: PdfInspection = {
   objectXmp: nothing,
   pageCount: 1,
   pages: [page(1)],
-  scripts: nothing,
+  scripts: noActions,
   signatures: nothing,
   unreadableObjectCount: 0,
-  webAddresses: nothing,
+  webAddresses: noActions,
   xmp: { status: "none" },
 };
 
@@ -79,9 +80,9 @@ describe("describeInspection", () => {
         summary: "None found",
       });
 
-      const fact = getFacts({ [key]: { ...uncertain, webLinkCount: 0 } }).get(
-        title,
-      );
+      const fact = getFacts({
+        [key]: { ...uncertain, formerCount: 0, webLinkCount: 0 },
+      }).get(title);
 
       expect(fact?.status).toBe("unknown");
       expect(fact?.summary).toMatch(/may contain some/);
@@ -211,7 +212,10 @@ describe("describeInspection", () => {
   );
 
   it("tells of a form that is not examined", () => {
-    const facts = getFacts({ hasXfaForm: true, scripts: uncertain });
+    const facts = getFacts({
+      hasXfaForm: true,
+      scripts: { ...uncertain, formerCount: 0 },
+    });
 
     expect(facts.get("Form fields")).toMatchObject({
       status: "found",
@@ -279,6 +283,7 @@ describe("describeInspection", () => {
     } as const;
     const find = (...items: PdfInspection["scripts"]["items"]) => ({
       count: items.length,
+      formerCount: 0,
       isComplete: true,
       items,
     });
@@ -296,12 +301,81 @@ describe("describeInspection", () => {
     );
   });
 
+  it("keeps former actions of links apart from those in use", () => {
+    const former = {
+      detail: "calc.exe",
+      isDetailUnreadable: false,
+      isUnused: false,
+      pageNumbers: [2],
+      trigger: "former",
+      type: "Launch",
+    } as const;
+    const link = {
+      address: "https://example.com",
+      isUnused: false,
+      pageNumber: 2,
+      place: "link",
+    } as const;
+    const note = "From before the link was changed. The link no longer uses it";
+    const describe = (...items: PdfInspection["webAddresses"]["items"]) =>
+      getFacts({
+        webAddresses: {
+          count: items.length,
+          formerCount: items.filter(({ trigger }) => trigger === "former")
+            .length,
+          isComplete: true,
+          items,
+        },
+      }).get("Links to web addresses");
+    const mixed = describe(
+      { ...link, trigger: "click" },
+      { ...link, trigger: "former" },
+      { ...link, trigger: "former" },
+    );
+
+    expect(mixed?.summary).toBe("1 link, and 2 former addresses");
+    expect(getEntries(mixed)).toMatchObject([
+      { label: "Link", note: undefined, pageNumber: 2 },
+      { label: "Former address of a link", note, pageNumber: 2 },
+      { label: "Former address of a link", note, pageNumber: 2 },
+    ]);
+    expect(describe({ ...link, trigger: "former" })).toMatchObject({
+      status: "found",
+      summary: "1 former address",
+    });
+
+    const facts = getFacts({
+      actions: { count: 1, formerCount: 1, isComplete: false, items: [former] },
+      scripts: {
+        count: 1,
+        formerCount: 1,
+        isComplete: true,
+        items: [{ ...former, type: "JavaScript" }],
+      },
+    });
+
+    expect(facts.get("Other actions")?.summary).toBe(
+      "At least 1 former action",
+    );
+    expect(getEntries(facts.get("Other actions"))).toMatchObject([
+      {
+        label: "Former action of a link: opens a file or starts a program",
+        note,
+      },
+    ]);
+    expect(facts.get("Scripts")?.summary).toBe("1 former script");
+    expect(getEntries(facts.get("Scripts"))).toMatchObject([
+      { label: "Former script of a link", note },
+    ]);
+  });
+
   it("says of a web address where it is, as far as that is known", () => {
     const address = "https://example.com";
     const use = { address, isUnused: false, trigger: "click" } as const;
     const fact = getFacts({
       webAddresses: {
         count: 9,
+        formerCount: 0,
         isComplete: false,
         items: [
           { ...use, pageNumber: 1, place: "link" },

@@ -883,6 +883,130 @@ describe("links to web addresses", () => {
     ]);
   });
 
+  it("tell a former address of a link from where the link leads now", async () => {
+    const { annotations, webAddresses } = await read({
+      1: `/Annots [
+        ${link(`/A << /S /GoTo /D [13 0 R /Fit] >> /PA ${uri("page before")}`)}
+        ${link(`/Dest [12 0 R /Fit] /PA ${uri("place before")}`)}
+        ${webLink("now", `/PA ${uri("address before", `/Next ${uri("after that")}`)}`)}
+        ${webLink("current")}]`,
+    });
+
+    expect(
+      webAddresses.items.map(({ address, pageNumber, place, trigger }) => [
+        address?.replace("https://example.com/", ""),
+        trigger,
+        place,
+        pageNumber,
+      ]),
+    ).toEqual([
+      ["page before", "former", "link", 1],
+      ["place before", "former", "link", 1],
+      ["now", "click", "link", 1],
+      ["address before", "former", "link", 1],
+      ["after that", "former", "link", 1],
+      ["current", "click", "link", 1],
+    ]);
+    expect(webAddresses).toMatchObject({ count: 6, formerCount: 4 });
+    // Each link still has only one action.
+    expect(annotations).toMatchObject({
+      count: 4,
+      items: [
+        { hasFurtherActions: false, target: { kind: "page", pageNumber: 3 } },
+        { hasFurtherActions: false, target: { kind: "page", pageNumber: 2 } },
+      ],
+      webLinkCount: 2,
+    });
+  });
+
+  it("count a former address as a link only where one still leads there", async () => {
+    const { webAddresses } = await read(
+      {
+        1: `/Annots [${link("/PA 60 0 R")} ${link("/A 61 0 R /PA 61 0 R")}]`,
+        2: `/Annots [${link("/A 60 0 R")}
+             ${widget(2, `/FT /Btn /T (b) /PA ${uri("not of a link")}`)}]`,
+      },
+      { 60: uri("shared"), 61: uri("same") },
+    );
+
+    expect(
+      webAddresses.items.map(({ address, pageNumber, place, trigger }) => [
+        address?.replace("https://example.com/", ""),
+        trigger,
+        place,
+        pageNumber,
+      ]),
+    ).toEqual([
+      ["shared", "former", "link", 1],
+      ["same", "click", "link", 1],
+      ["shared", "click", "link", 2],
+      // Only links have former addresses. It cannot be told what this one is.
+      ["not of a link", "click", undefined, undefined],
+    ]);
+    expect(webAddresses.formerCount).toBe(1);
+  });
+
+  it("take for a bookmark only what the outline of the document has", async () => {
+    const bookmark = (title: string, entries: string) =>
+      `<< /Title (${title}) /A ${uri(title)} ${entries} >>`;
+    const lookalike = {
+      70: bookmark("private", "/Parent 71 0 R"),
+      71: "<< >>",
+    };
+    const readBookmarks = async (objects: object, catalog: string) => {
+      const { webAddresses } = await read(
+        {},
+        { ...lookalike, ...objects },
+        `${catalog} /Private 70 0 R`,
+      );
+
+      expect(webAddresses).toMatchObject({ isComplete: true });
+
+      return webAddresses.items.map(({ address, bookmark, place }) =>
+        [address?.replace("https://example.com/", ""), place, bookmark].join(),
+      );
+    };
+
+    // The document has no bookmarks at all.
+    expect(await readBookmarks({}, "")).toEqual(["private,,"]);
+
+    const outline = {
+      60: "<< /First 61 0 R /Last 64 0 R >>",
+      61: bookmark("one", "/Parent 60 0 R /First 62 0 R /Next 64 0 R"),
+      62: bookmark("one a", "/Parent 61 0 R /Next 63 0 R"),
+      63: bookmark("one b", "/Parent 61 0 R /Prev 62 0 R"),
+      // It leads back to the first one.
+      64: bookmark("two", "/Parent 60 0 R /Prev 61 0 R /Next 61 0 R"),
+    };
+
+    expect(await readBookmarks(outline, "/Outlines 60 0 R")).toEqual([
+      "one,bookmark,one",
+      "one a,bookmark,one a",
+      "one b,bookmark,one b",
+      "two,bookmark,two",
+      "private,,",
+    ]);
+
+    // Nothing leads to the last one in the way that viewers go. It is not left out.
+    expect(
+      (
+        await readBookmarks(
+          {
+            ...outline,
+            61: bookmark("one", "/Parent 60 0 R /First 62 0 R /Next 98 0 R"),
+          },
+          "/Outlines 60 0 R",
+        )
+      ).sort(),
+    ).toEqual([
+      "one a,bookmark,one a",
+      "one b,bookmark,one b",
+      "one,bookmark,one",
+      "private,,",
+      "two,,",
+    ]);
+  });
+
   it("are counted even if the address cannot be read", async () => {
     const { annotations, webAddresses } = await read({
       2: `/Annots [${link("/A << /S /URI /URI 98 0 R >>")} ${link("/A << /S /URI >>")}]`,
@@ -1199,6 +1323,33 @@ describe("actions", () => {
       "page: event: used",
       "unused: click: unused",
     ]);
+  });
+
+  it("does not take a former script of a link for one that runs", async () => {
+    const { annotations, scripts } = await inspect(
+      {
+        1: `/Annots [${link(`/A << /S /GoTo /D [12 0 R /Fit] >> /PA ${script("before")}`)}
+             ${link("/PA 60 0 R")}]`,
+        3: `/Annots [${link("/A 60 0 R")}]`,
+      },
+      { 60: script("both") },
+    );
+
+    expect(
+      scripts.items
+        .map(({ detail, pageNumbers, trigger }) => [
+          detail,
+          trigger,
+          ...pageNumbers,
+        ])
+        .sort(),
+    ).toEqual([
+      ["before", "former", 1],
+      // Only where it still runs.
+      ["both", "click", 3],
+    ]);
+    expect(scripts).toMatchObject({ count: 2, formerCount: 1 });
+    expect(annotations.items[0].hasFurtherActions).toBe(false);
   });
 
   it("gives web addresses and other actions apart, as text", async () => {

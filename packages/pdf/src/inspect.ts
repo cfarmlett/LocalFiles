@@ -78,6 +78,12 @@ export type PdfPageFacts = Readonly<{
   hasUnmappedFont: boolean;
 }>;
 
+/**
+ * Actions, or the places that start them. The count includes the former ones, which
+ * nothing starts any more. They have the trigger "former".
+ */
+type ActionFinding<Item> = Finding<Item> & Readonly<{ formerCount: number }>;
+
 export type PdfAttachedFile = Leftover &
   OnPages &
   Readonly<{ name: string; description?: string; size?: number }>;
@@ -187,10 +193,10 @@ export type PdfInspection = Readonly<{
   annotations: Finding<PdfAnnotation> & Readonly<{ webLinkCount: number }>;
   signatures: Finding<PdfSignature>;
   changeLimit?: PdfChangeLimit;
-  scripts: Finding<PdfActionItem>;
-  webAddresses: Finding<PdfWebAddress>;
+  scripts: ActionFinding<PdfActionItem>;
+  webAddresses: ActionFinding<PdfWebAddress>;
   /** Actions that reach beyond the pages, other than scripts and web addresses. */
-  actions: Finding<PdfActionItem>;
+  actions: ActionFinding<PdfActionItem>;
   /** Undefined if the structure of the file does not show it. */
   earlierVersionCount?: number;
   /** Parts of the file that cannot be read, so they can contain anything. */
@@ -337,19 +343,27 @@ class Inspector {
     );
     const isScript = ({ type }: PdfActionItem) => type === "JavaScript";
     // One that cannot be read can be of any kind.
-    const toActionFinding = <Item>(finding: Finding<Item>): Finding<Item> => ({
-      ...finding,
-      isComplete: finding.isComplete && this.hasReadableActions,
-    });
-    const scripts = toActionFinding(this.toFinding(actions.filter(isScript)));
+    const toActionFinding = <
+      Item extends Readonly<{ trigger: PdfActionTrigger }>,
+    >(
+      items: readonly Item[],
+      limit?: number,
+    ): ActionFinding<Item> => {
+      const finding = this.toFinding(items, items.length, limit);
+
+      return {
+        ...finding,
+        formerCount: items.filter(({ trigger }) => trigger === "former").length,
+        isComplete: finding.isComplete && this.hasReadableActions,
+      };
+    };
+    const scripts = toActionFinding(actions.filter(isScript));
     // Without the form, it is not known whether there is one in the other format.
     const isFormLost =
       form === undefined && this.isPresent(this.catalog.get(name("AcroForm")));
 
     const found: Omit<PdfInspection, "info"> = {
-      actions: toActionFinding(
-        this.toFinding(actions.filter((action) => !isScript(action))),
-      ),
+      actions: toActionFinding(actions.filter((action) => !isScript(action))),
       annotations: this.readAnnotations(new Set(webActions.keys())),
       changeLimit: this.readChangeLimit(),
       earlierVersionCount: countEarlierVersions(this.bytes),
@@ -373,7 +387,10 @@ class Inspector {
       version:
         this.readText(this.catalog.get(name("Version"))) ||
         readHeaderVersion(this.bytes),
-      webAddresses: toActionFinding(this.readWebAddresses(webActions)),
+      webAddresses: toActionFinding(
+        this.readWebAddresses(webActions),
+        maxPageItems,
+      ),
       xmp: this.readXmp(),
     };
 
@@ -943,7 +960,11 @@ class Inspector {
   ): PdfInspection["annotations"] {
     const actions = new Map<PDFDict, Set<PDFDict>>();
 
-    for (const { action, owner } of this.actionUses) {
+    for (const { action, owner, trigger } of this.actionUses) {
+      if (trigger === "former") {
+        continue;
+      }
+
       actions.set(owner, (actions.get(owner) ?? new Set()).add(action));
     }
 
@@ -1064,9 +1085,21 @@ class Inspector {
     const triggers = this.readTriggers();
     const actions = new Map<PDFDict, PdfActionItem>();
     const places = new Map<PDFDict, Set<number>>();
+    const isCurrent = ({ trigger }: ActionUse) => trigger !== "former";
+    // Another link can still start what is only a former action of one link.
+    const current = new Set(
+      this.actionUses.filter(isCurrent).map(({ action }) => action),
+    );
+    const former = new Set(
+      this.actionUses
+        .map(({ action }) => action)
+        .filter((action) => !current.has(action) && !triggers.has(action)),
+    );
 
-    for (const { action, pageNumber } of this.actionUses) {
-      if (pageNumber !== undefined) {
+    for (const use of this.actionUses) {
+      const { action, pageNumber } = use;
+
+      if (pageNumber !== undefined && (isCurrent(use) || former.has(action))) {
         places.set(action, (places.get(action) ?? new Set()).add(pageNumber));
       }
     }
@@ -1103,7 +1136,7 @@ class Inspector {
             (entry) => this.isPresent(entry) && !this.isReadableText(entry),
           ),
         pageNumbers: toSorted(places.get(dict) ?? []),
-        trigger: triggers.get(dict) ?? "click",
+        trigger: triggers.get(dict) ?? (former.has(dict) ? "former" : "click"),
         type,
       });
     }
@@ -1114,7 +1147,7 @@ class Inspector {
   /** By page, and last those without one. */
   private readWebAddresses(
     webActions: ReadonlyMap<PDFDict, PdfActionItem>,
-  ): Finding<PdfWebAddress> {
+  ): readonly PdfWebAddress[] {
     const placed = new Set<PDFDict>();
     const addresses: PdfWebAddress[] = [];
 
@@ -1144,11 +1177,7 @@ class Inspector {
       }
     }
 
-    return this.toFinding(
-      putLast(addresses, ({ place }) => place === "link"),
-      addresses.length,
-      maxPageItems,
-    );
+    return putLast(addresses, ({ place }) => place === "link");
   }
 
   /** The actions that do not wait for a click, and those that follow them. */

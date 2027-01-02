@@ -509,6 +509,53 @@ test("lists links to web addresses once, with their pages", async ({
   expect(requests.filter((url) => !/^(data|blob):/.test(url))).toEqual([]);
 });
 
+test("does not present former addresses and lookalikes as links in use", async ({
+  page,
+}) => {
+  const uri = (path: string) =>
+    `<< /S /URI /URI (https://example.com/${path}) >>`;
+
+  await open(
+    page,
+    pdf(
+      "former.pdf",
+      pages(
+        ["one", "two"],
+        {
+          11: pageWith(
+            11,
+            annots(
+              `/Subtype /Link /A << /S /GoTo /D [13 0 R /Fit] >> /PA ${uri("before")}`,
+              `/Subtype /Link /A ${uri("now")}`,
+            ),
+          ),
+          // The document has no bookmarks.
+          60: `<< /Title (Website) /Parent 61 0 R /A ${uri("private")} >>`,
+          61: "<< /Something 1 >>",
+        },
+        "/Private 60 0 R",
+      ),
+    ),
+  );
+
+  const links = fact(page, "Links to web addresses");
+  const annotations = fact(page, "Comments and annotations");
+
+  await expect(links).toContainText("2 links, and 1 former address");
+  await links.locator("summary").click();
+  await expect(links.locator(".entry")).toHaveText([
+    /^Page 1\s*Former address of a link\s*https:\/\/example\.com\/before\s*From before the link was changed\. The link no longer uses it$/,
+    /^Page 1\s*Link\s*https:\/\/example\.com\/now$/,
+    /^Link\s*https:\/\/example\.com\/private\s*Its place in the PDF could not be determined$/,
+  ]);
+
+  await annotations.locator("summary").click();
+  await expect(annotations.locator(".entry")).toHaveText([
+    /^Page 1\s*Link to\s*page 2$/i,
+  ]);
+  await expect(annotations).not.toContainText("Starts more than one action");
+});
+
 test("stays quick with thousands of links to web addresses", async ({
   page,
 }) => {

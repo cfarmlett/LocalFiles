@@ -20,8 +20,11 @@ export type PdfActionPlace =
   | "bookmark"
   | "document";
 
-/** On opening, on an event such as leaving a field, or on a click. */
-export type PdfActionTrigger = "open" | "event" | "click";
+/**
+ * On opening, on an event such as leaving a field, or on a click. Nothing starts a former
+ * action: a link keeps it from before some software changed where the link leads.
+ */
+export type PdfActionTrigger = "open" | "event" | "click" | "former";
 
 /** One place from which the document starts an action. Several can share the action. */
 export type ActionUse = Readonly<{
@@ -70,10 +73,12 @@ export function findActionUses(
 ): readonly ActionUse[] {
   const uses: ActionUse[] = [];
   const onPages = new Set<PDFDict>();
+  /** Returns the actions, which a later call can leave out. */
   const add = (
     starts: readonly (PDFObject | undefined)[],
     use: Omit<ActionUse, "action">,
-  ) => {
+    known: ReadonlySet<PDFDict> = new Set(),
+  ): ReadonlySet<PDFDict> => {
     const found = new Set<PDFDict>();
     const pending = [...starts].reverse();
 
@@ -87,12 +92,18 @@ export function findActionUses(
           .slice(0, maxFollowingActions)
           .reverse()
           .forEach((item) => pending.push(item));
-      } else if (action instanceof PDFDict && !found.has(action)) {
+      } else if (
+        action instanceof PDFDict &&
+        !found.has(action) &&
+        !known.has(action)
+      ) {
         found.add(action);
         uses.push({ ...use, action });
         pending.push(action.get(name("Next")));
       }
     }
+
+    return found;
   };
   const addEvents = (
     owner: PDFDict,
@@ -121,13 +132,16 @@ export function findActionUses(
             : "annotation";
 
       onPages.add(owner);
-      // "PA" is an address that the link had before some software changed it.
-      add([owner.get(name("A")), owner.get(name("PA"))], {
-        owner,
-        pageNumber,
-        place,
-        trigger: "click",
-      });
+
+      const use = { owner, pageNumber, place } as const;
+      const current = add([owner.get(name("A"))], { ...use, trigger: "click" });
+
+      // The address from before a web page became a part of the PDF (ISO 32000-2, table
+      // 176). Only links have one.
+      if (place === "link") {
+        add([owner.get(name("PA"))], { ...use, trigger: "former" }, current);
+      }
+
       addEvents(owner, place, pageNumber);
     }
   });
@@ -145,14 +159,21 @@ export function findActionUses(
 
   addEvents(catalog, "document");
 
+  for (const owner of findBookmarks(context, catalog)) {
+    add([owner.get(name("A"))], {
+      owner,
+      place: "bookmark",
+      trigger: "click",
+    });
+  }
+
   for (const owner of usedDicts) {
-    if (owner.has(name("Title")) && owner.has(name("Parent"))) {
-      add([owner.get(name("A"))], {
-        owner,
-        place: "bookmark",
-        trigger: "click",
-      });
-    } else if (owner.has(name("T")) && !onPages.has(owner)) {
+    if (
+      owner.has(name("T")) &&
+      !onPages.has(owner) &&
+      // It looks like a bookmark, be it one or not, and not like a field.
+      !(owner.has(name("Title")) && owner.has(name("Parent")))
+    ) {
       // A field of which the page only has the places where it is shown.
       (fieldPages.get(owner) ?? [undefined]).forEach((pageNumber) =>
         addEvents(owner, "field", pageNumber),
@@ -165,6 +186,41 @@ export function findActionUses(
   return uses.sort((a, b) =>
     getPage(a) === getPage(b) ? 0 : getPage(a) - getPage(b),
   );
+}
+
+/**
+ * The bookmarks that a viewer shows, in their order: those to which the outline of the
+ * document leads. Anything else can look like one. If the outline is damaged, those
+ * behind the damage are missing, because nothing shows that they still belong to it.
+ */
+function findBookmarks(
+  context: PDFContext,
+  catalog: PDFDict,
+): readonly PDFDict[] {
+  const root = toDict(context, catalog.get(name("Outlines")));
+  const visited = new Set<PDFDict | undefined>([root]);
+  const bookmarks: PDFDict[] = [];
+  const pending = [root?.get(name("First"))];
+
+  while (pending.length > 0) {
+    const item = toDict(context, pending.pop());
+
+    if (item === undefined || visited.has(item)) {
+      continue;
+    }
+
+    visited.add(item);
+
+    // Every bookmark has one.
+    if (item.has(name("Title"))) {
+      bookmarks.push(item);
+    }
+
+    // First those below it, and then the next one beside it.
+    pending.push(item.get(name("Next")), item.get(name("First")));
+  }
+
+  return bookmarks;
 }
 
 /** The pages that show each form field, and each group of fields. */
