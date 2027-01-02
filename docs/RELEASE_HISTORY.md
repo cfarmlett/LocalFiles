@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.8.1
 
-Release date: 2027-01-01.
+Released on 2027-01-01 from `a4888ad`, tagged `v1.8.1`.
 
 Maintenance. No tool creates other files than before.
 
@@ -83,9 +83,18 @@ The owner decided that these two do not block the release. Neither has been done
 
 ### Production verification
 
-Still to be done after the merge: compare the files that localfiles.org serves with the accepted
-build, and repeat the checks of the policy and the offline checks there. The settings of Cloudflare
-for the live site can differ from those for a preview.
+After the rebase and merge, all seven public files served by localfiles.org matched the accepted build
+byte for byte, including the 168 character maps. The policy arrived once and unchanged, with the page
+and with every file, and the browsers enforced it. Cloudflare added nothing to the page, and did
+not serve the contents of `_headers`.
+
+In Chromium, Firefox, and WebKit, all five tools worked with network access blocked after loading,
+including downloads of PDFs and ZIPs and the confirmed retries that keep shared content. They made no
+further requests, and nothing was found in the storage of the browser afterwards. Japanese, Chinese,
+and Korean text was read, and scans stored as JBIG2 and JPEG 2000 were drawn. Open PDF worked in
+Chromium and Firefox, and in the installed Chrome and Edge.
+
+The two [deferred checks](#deferred-checks) are still to be done.
 
 ### WebKit tests that never end
 
