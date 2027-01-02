@@ -100,7 +100,12 @@ to the first one and names the others. A page is never guessed:
 | Layers                                   | None. What is on a layer is not examined, so a page would be a guess                                     |
 | Properties, versions, actions on opening | None. They belong to the document                                                                        |
 
-- A web link in a bookmark is named with the title of the bookmark.
+- A web link in a bookmark is named with the title of the bookmark. Bookmarks are only what the
+  outline of the document leads to, from the first to the next and to those below. Something else
+  with a title and a parent is not one.
+- The address from before a link was changed (`/PA`) is listed with the page of the link, as a
+  former address. It is not counted as a link, and a viewer does not open it. The same holds if it is a
+  script or another action. Only links have such an entry.
 - A web link that something in the PDF leads to, but not in one of these ways, says that its place
   could not be determined. One that nothing leads to is called left over.
 - Of a chain of actions that follow each other, only the first 21 are connected with their place.
