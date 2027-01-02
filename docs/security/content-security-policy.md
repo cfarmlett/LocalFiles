@@ -77,7 +77,8 @@ points remain for every release that changes the policy, and for the first one t
 5. **Open PDF works in Safari**, on a Mac or an iPhone. WebKit on Windows has no PDF viewer, so
    no test covers this. Safari once blocked its own viewer under a policy without `object-src`.
    That was [corrected in 2021](https://bugs.webkit.org/show_bug.cgi?id=223576). If Open PDF fails
-   there, downloads still work, and the policy has to be reconsidered before the release.
+   there, downloads still work, and the policy has to be reconsidered. For 1.8.1, the owner
+   [deferred this check](../RELEASE_HISTORY.md#deferred-checks) until an Apple device is available.
 
 ## If Local AI Is Integrated
 

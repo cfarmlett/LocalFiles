@@ -6,7 +6,7 @@ the detailed source for verifiable release-by-release changes.
 ## Current Status
 
 LocalFiles is public at [localfiles.org](https://localfiles.org), which serves
-the latest `main`. Version `1.8.1` is in preparation.
+the latest `main`. This release is version `1.8.1`.
 
 The existing `v1.5.0-rc2` tag was created during the pre-public LocalFiles
 rename, but its tagged commit still declares version `1.5.0-rc1`. It is retained
@@ -15,7 +15,7 @@ as historical tag metadata rather than treated as a separate release. The root
 
 ## 1.8.1
 
-Awaiting owner preview acceptance. The release date remains open.
+Release date: 2027-01-01.
 
 Maintenance. No tool creates other files than before.
 
@@ -56,13 +56,36 @@ The tests themselves are unchanged.
 
 Found on the way and deferred: [UX-016](FEATURE_BACKLOG.md#ux-016-form-fields-recognized-by-their-entries-alone).
 
-### Required before the release
+### Preview acceptance
 
-- All [checks of the policy on the Cloudflare preview](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site),
-  and again on the live site. Only Cloudflare Pages applies the file with the policy.
-- Open PDF in Safari on an Apple device.
-- A passing first run of the new tests on GitHub, which is also their first on Linux.
-- Owner acceptance of the preview.
+The owner accepted the Cloudflare preview at `fb5514dea5a63184ddae3650f9f29fb89a478309` on
+2027-01-01. The manual smoke checks were satisfactory, except for the two deferred ones below.
+
+- All seven public files of the preview matched the local build byte for byte.
+- The [policy](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site)
+  arrived once and unchanged, with the page and with every file. Cloudflare added nothing to the
+  page, and did not serve the contents of `_headers`.
+- In Chromium, Firefox, and WebKit, all five tools worked with network access blocked after loading,
+  and made no further requests. Nothing was found in the storage of the browser afterwards.
+- Japanese, Chinese, and Korean text was read, and scans stored as JBIG2 and JPEG 2000 were drawn.
+- Open PDF worked in Chromium and Firefox, and in the installed Chrome and Edge.
+
+The [GitHub checks](https://github.com/cfarmlett/LocalFiles/actions/runs/53229836250) passed for the
+same commit. This was the first run of the tests of the production build on Linux.
+
+### Deferred checks
+
+The owner decided that these two do not block the release. Neither has been done:
+
+- **Open PDF in Safari on an Apple device**, until an Apple laptop is available. No automated test
+  covers this, because WebKit on Windows has no PDF viewer. If it fails there, reconsider the policy.
+- **A scanned PDF of the owner's own** in Inspect PDF. The automated checks of scans passed, as above.
+
+### Production verification
+
+Still to be done after the merge: compare the files that localfiles.org serves with the accepted
+build, and repeat the checks of the policy and the offline checks there. The settings of Cloudflare
+for the live site can differ from those for a preview.
 
 ### WebKit tests that never end
 
