@@ -25,6 +25,8 @@ import {
 export const expect = baseExpect.configure({ timeout: 15_000 });
 
 export type Visit = Readonly<{
+  /** Every address that the page has had, also if only for a moment. */
+  addresses: readonly string[];
   context: BrowserContext;
   page: Page;
   server: ProductionServer;
@@ -68,7 +70,17 @@ async function visitBuild(
     }
   });
 
-  return { context, page: await context.newPage(), server };
+  const page = await context.newPage();
+  const addresses: string[] = [];
+
+  // Also if a script changes the address, without loading anything.
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) {
+      addresses.push(frame.url());
+    }
+  });
+
+  return { addresses, context, page, server };
 }
 
 export const readNotes = (page: Page) =>

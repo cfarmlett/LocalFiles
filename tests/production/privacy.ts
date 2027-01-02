@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { Page } from "playwright/test";
 
 import { marker } from "./pdfs";
@@ -10,6 +12,15 @@ const toStableName = (path: string) =>
 
 /** Requested when the site is opened, before there is any document. */
 const startFiles = ["/", "index.css", "index.js"];
+
+/**
+ * What can follow the path "/" in the address: the sections of the application, and those of
+ * earlier tools, which still lead to a new one.
+ */
+export const sections = [
+  ...["home", "organize", "split", "merge", "metadata", "inspect"],
+  ...["redact", "privacy", "delete", "reorder", "rotate"],
+];
 
 /** The marker, as it is and in the usual ways to write it in an address or a header. */
 const markerForms = [
@@ -32,38 +43,67 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
 /**
  * What the page sent, kept, or tried to do, other than loading the named files of the
  * build, each one once. The list of files is exact: a request to the site itself is as
- * much of a problem as one to another site. Leaves the page.
+ * much of a problem as one to another site.
+ *
+ * Much of what tracks people happens when they leave. So this leaves the page, and then
+ * looks again at all that outlives it. At last, it goes back, because only the history of
+ * the browser has an address that was changed on leaving.
  */
 export async function findPrivacyProblems(
-  { context, page, server }: Visit,
+  { addresses, context, page, server }: Visit,
   engine: readonly string[],
 ): Promise<readonly string[]> {
   await settle();
 
-  const url = new URL(page.url());
   const problems = [
     ...(await readNotes(page)),
-    ...(await readStorage(page)),
-    ...(await context.cookies()).map(({ name }) => `cookie: ${name}`),
-    // The address and the title go into the history of the browser.
-    ...(/^#[a-z]*$/.test(url.hash || "#") && url.search === ""
-      ? []
-      : [`address: ${page.url()}`]),
+    // It goes into the history of the browser, as the address does.
     ...((await page.title()) === "LocalFiles.org" ? [] : ["title"]),
+    ...(await readKept()),
   ];
+  // A page of the same site has the same storage. This one has no code, and only this
+  // test knows its address.
+  const emptyPage = `${server.origin}/${randomUUID()}`;
 
-  // Much of what tracks people is sent when they leave.
-  await page.goto("about:blank");
+  await page.goto(emptyPage);
   await settle();
+  problems.push(...(await readKept()));
+
+  // Going back loads the application again, which is not part of what is examined.
+  const requests = server.requests.filter(({ url }) => url !== emptyPage);
+
+  await page.goBack();
+  problems.push(...(await readKept()));
 
   return [
-    ...problems,
-    ...findUnexpectedRequests(server.requests, server.origin, [
+    ...new Set([
+      ...problems,
+      ...addresses
+        .filter(
+          (address) =>
+            address !== emptyPage && !isExpectedAddress(address, server.origin),
+        )
+        .map((address) => `address: ${address}`),
+    ]),
+    ...findUnexpectedRequests(requests, server.origin, [
       ...startFiles,
       ...engine,
     ]),
   ];
+
+  async function readKept(): Promise<readonly string[]> {
+    return [
+      ...(await readStorage(page)),
+      ...(await context.cookies()).map(({ name }) => `cookie: ${name}`),
+    ];
+  }
 }
+
+/** Only the start page, with nothing but the name of a section. */
+const isExpectedAddress = (address: string, origin: string) =>
+  ["", "#", ...sections.map((id) => `#${id}`)].some(
+    (section) => address === `${origin}/${section}`,
+  );
 
 export function findUnexpectedRequests(
   requests: readonly SeenRequest[],

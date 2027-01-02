@@ -17,8 +17,13 @@ of the page, to any address. Nothing leaves the computer.
 - **`privacy.spec.ts`** uses every tool, including overridden refusals, with a PDF whose words,
   name, properties, and links all contain the same marker. Afterwards, only an exact list of files
   may have been requested, each once, with `GET`, and without anything of the PDF. Nothing may be
-  in cookies, storage, caches, databases, or the address. Every tool also has to work
-  without a network once it is loaded.
+  in cookies, storage, caches, or databases, and no service worker may be registered. Every tool
+  also has to work without a network once it is loaded.
+  - All that outlives the page is read while it is open, again after it was left, and once more
+    after going back to it. So what is only written on leaving is found too.
+  - Every address that the page has had is compared with a list, including its path: the start page,
+    alone or with the name of a section. If the application gets a new section, add it to
+    `sections` in [`privacy.ts`](privacy.ts).
 - **`security-policy.spec.ts`** checks the
   [content security policy](../../docs/security/content-security-policy.md).
 - **`character-maps.spec.ts`** reads Japanese, Chinese, and Korean text that needs the character
@@ -26,8 +31,10 @@ of the page, to any address. Nothing leaves the computer.
   matter.
 
 Each file also shows that it can fail. [`leaks.ts`](leaks.ts) adds one violation at a time to the
-build, and every one has to be found. The policy is taken away, and the character maps are
-emptied. If a new kind of request or storage becomes possible, add a leak for it first.
+build, and every one has to be found. What is written on leaving, and the service worker, are also
+looked up without the code that has to find them, to show that they really happen. The policy is
+taken away, and the character maps are emptied. If a new kind of request or storage becomes
+possible, add a leak for it first.
 
 If a tool gets a new file to load, add it to its list in [`visit.ts`](visit.ts) on purpose.
 

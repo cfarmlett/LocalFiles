@@ -90,6 +90,8 @@ export type ProductionServer = Readonly<{
 export type ServerOptions = Readonly<{
   /** Serves another build, such as one with a deliberate mistake. */
   changeFile?: (path: string, content: string) => string;
+  /** Files that the build does not have, by their address. */
+  extraFiles?: Readonly<Record<string, string>>;
   /** Instead of those of the build. */
   headers?: Readonly<Record<string, string>>;
   /**
@@ -108,10 +110,16 @@ export const otherSite = "http://elsewhere.test";
  */
 export async function startServer({
   changeFile = (_, content) => content,
+  extraFiles = {},
   headers,
   otherPage,
 }: ServerOptions = {}): Promise<ProductionServer> {
-  const build = readBuild();
+  const build = new Map([
+    ...readBuild(),
+    ...Object.entries(extraFiles).map(
+      ([path, content]) => [path, Buffer.from(content)] as const,
+    ),
+  ]);
   const allHeaders = headers ?? readHeaders(build);
   const requests: SeenRequest[] = [];
   const sockets = new Set<Socket>();
@@ -124,11 +132,17 @@ export async function startServer({
 
     response.writeHead(content === undefined ? 404 : 200, {
       "Cache-Control": "public, max-age=0, must-revalidate",
-      "Content-Type": contentTypes[extname(name)] ?? "application/octet-stream",
+      "Content-Type":
+        content === undefined
+          ? contentTypes[".txt"]
+          : (contentTypes[extname(name)] ?? "application/octet-stream"),
       ...allHeaders,
     });
     response.end(
-      content === undefined ? "" : changeFile(name, content.toString("utf8")),
+      content === undefined
+        ? // Without any text, a browser shows a page of its own, which has no storage.
+          "Not found"
+        : changeFile(name, content.toString("utf8")),
     );
   };
   const server: Server = createServer((request, response) => {
