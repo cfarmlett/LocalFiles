@@ -15,7 +15,7 @@ retained as historical metadata, not treated as a separate release. Version
 
 No changes yet.
 
-## 1.8.1
+## 1.8.1 - 2027-01-01
 
 Maintenance, with clearer lists in Inspect PDF. No tool creates other files than before.
 
@@ -30,6 +30,8 @@ Maintenance, with clearer lists in Inspect PDF. No tool creates other files than
   to any address, and being shown inside another site.
 - **Stricter tests.** Every tool is tested as it is built for the site, for unexpected requests,
   addresses, and stored data at several points, and for Japanese, Chinese, and Korean text.
+
+Open PDF has not yet been tested in Safari on an Apple device with the new rules for browsers.
 
 ## 1.8.0 - 2027-01-01
 

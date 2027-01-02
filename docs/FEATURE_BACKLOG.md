@@ -231,8 +231,8 @@ missed](../tests/production/README.md).
 
 ### SEC-001: Content Security Policy
 
-**Status:** Complete in 1.8.1, subject to the
-[checks on a Cloudflare preview and in Safari](security/content-security-policy.md#to-check-on-a-preview-and-on-the-live-site).
+**Status:** Complete in 1.8.1. The checks on the Cloudflare preview passed. Open PDF in Safari on an
+Apple device is not tested yet; the owner [deferred this check](RELEASE_HISTORY.md#deferred-checks).
 
 **Priority:** Medium
 

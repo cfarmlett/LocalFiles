@@ -8,23 +8,20 @@ Ideas become commitments only when they are moved into a defined release.
 User-visible candidates live in [the feature backlog](docs/FEATURE_BACKLOG.md),
 and unresolved technical questions live in `docs/investigations`.
 
-## Now: Release Version 1.8.1
-
-Maintenance: clearer web links and page references in Inspect PDF, a content security policy, and
-tests of the production build. It passed its independent closure review. Verify the branch preview,
-check Open PDF in Safari, and obtain owner acceptance before dating the release.
-
 ## Current: Learn From V1.8
 
-Version `1.8.0` adds Inspect PDF, a read-only tool. Signature verification, OCR, and AI
-features are not part of it. [Merge layer overrides](docs/investigations/protective-refusals.md)
-remain a deferred feasibility question.
+Version `1.8.0` adds Inspect PDF, a read-only tool. Version `1.8.1` makes its web links and page
+references clearer, and adds a content security policy and tests of the production build. Signature
+verification, OCR, and AI features are not part of either.
+[Merge layer overrides](docs/investigations/protective-refusals.md) remain a deferred feasibility question.
 
 - Fix trust, correctness, accessibility, and workflow issues found through
   feedback.
 - Test the main workflows, above all those that show pages, with a screen reader, and
   check the site in Safari on an iPhone or another Apple device when one is available.
   Automated tests are not a substitute for either.
+- Check Open PDF in Safari on an Apple device, [deferred from
+  1.8.1](docs/RELEASE_HISTORY.md#deferred-checks), once one is available.
 - Finish turning off Cloudflare's network error reporting. It was turned off in
   the dashboard, but the site still advertised it on 2026-12-29. Once the `NEL`
   response header is gone, update [PRIVACY.md](PRIVACY.md).
